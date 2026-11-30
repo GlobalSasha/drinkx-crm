@@ -16,6 +16,7 @@ import type { NotificationOut } from "@/lib/types";
 
 const KIND_LABEL: Record<string, string> = {
   lead_transferred: "Передача",
+  lead_participant: "Участие",
   enrichment_done: "AI Brief",
   enrichment_failed: "Ошибка AI",
   daily_plan_ready: "План дня",
@@ -28,6 +29,7 @@ const KIND_LABEL: Record<string, string> = {
 
 const KIND_STYLE: Record<string, string> = {
   lead_transferred: "bg-brand-soft text-brand-accent",
+  lead_participant: "bg-brand-soft text-brand-accent",
   enrichment_done: "bg-success/10 text-success",
   enrichment_failed: "bg-rose/10 text-rose",
   daily_plan_ready: "bg-brand-soft text-brand-accent",

@@ -66,6 +66,9 @@ vi.mock("@/lib/hooks/use-users", () => ({
   }),
 }));
 
+vi.mock("@/lib/hooks/use-lead-participants", () => ({
+  useLeadParticipants: () => ({ data: [] }),
+}));
 vi.mock("@/lib/hooks/use-tasks", () => ({
   useUpdateTask: () => ({ mutate: vi.fn(), isPending: false }),
 }));

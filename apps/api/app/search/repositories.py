@@ -39,7 +39,7 @@ async def _search_ilike(
                 FROM companies c
                 WHERE c.workspace_id = :wid AND c.is_archived = false
                   AND (c.name ILIKE :pat OR c.inn ILIKE :pat OR c.email ILIKE :pat OR c.phone ILIKE :pat)
-                  AND (CAST(:owner AS uuid) IS NULL OR EXISTS (SELECT 1 FROM leads l3 WHERE l3.company_id = c.id AND l3.assigned_to = CAST(:owner AS uuid)))
+                  AND (CAST(:owner AS uuid) IS NULL OR EXISTS (SELECT 1 FROM leads l3 WHERE l3.company_id = c.id AND (l3.assigned_to = CAST(:owner AS uuid) OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l3.id AND lp.user_id = CAST(:owner AS uuid)))))
                 LIMIT :lim)
 
                 UNION ALL
@@ -54,7 +54,7 @@ async def _search_ilike(
                 LEFT JOIN stages s ON s.id = l.stage_id
                 WHERE l.workspace_id = :wid
                   AND (l.company_name ILIKE :pat OR l.email ILIKE :pat OR l.phone ILIKE :pat OR l.inn ILIKE :pat)
-                  AND (CAST(:owner AS uuid) IS NULL OR l.assigned_to = CAST(:owner AS uuid))
+                  AND (CAST(:owner AS uuid) IS NULL OR (l.assigned_to = CAST(:owner AS uuid) OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l.id AND lp.user_id = CAST(:owner AS uuid))))
                 LIMIT :lim)
 
                 UNION ALL
@@ -72,7 +72,7 @@ async def _search_ilike(
                 FROM contacts ct
                 WHERE ct.workspace_id = :wid
                   AND (ct.name ILIKE :pat OR ct.email ILIKE :pat OR ct.phone ILIKE :pat)
-                  AND (CAST(:owner AS uuid) IS NULL OR EXISTS (SELECT 1 FROM leads l2 WHERE l2.id = ct.lead_id AND l2.assigned_to = CAST(:owner AS uuid)))
+                  AND (CAST(:owner AS uuid) IS NULL OR EXISTS (SELECT 1 FROM leads l2 WHERE l2.id = ct.lead_id AND (l2.assigned_to = CAST(:owner AS uuid) OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l2.id AND lp.user_id = CAST(:owner AS uuid)))))
                 LIMIT :lim)
 
                 UNION ALL
@@ -88,7 +88,7 @@ async def _search_ilike(
                 WHERE l.workspace_id = :wid AND a.type = 'file'
                   AND (a.payload_json->>'file_name' ILIKE :pat
                        OR a.payload_json->>'extracted_text' ILIKE :pat)
-                  AND (CAST(:owner AS uuid) IS NULL OR l.assigned_to = CAST(:owner AS uuid))
+                  AND (CAST(:owner AS uuid) IS NULL OR (l.assigned_to = CAST(:owner AS uuid) OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l.id AND lp.user_id = CAST(:owner AS uuid))))
                 LIMIT :lim)
                 """
             ),
@@ -128,7 +128,7 @@ async def _search_trgm(
                   FROM companies c, query q
                   WHERE c.workspace_id = q.workspace_id AND c.is_archived = false
                     AND (c.name % q.q OR c.inn ILIKE q.q_like OR c.website ILIKE q.q_like)
-                    AND (q.owner_id IS NULL OR EXISTS (SELECT 1 FROM leads l3 WHERE l3.company_id = c.id AND l3.assigned_to = q.owner_id))
+                    AND (q.owner_id IS NULL OR EXISTS (SELECT 1 FROM leads l3 WHERE l3.company_id = c.id AND (l3.assigned_to = q.owner_id OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l3.id AND lp.user_id = q.owner_id))))
 
                   UNION ALL
 
@@ -142,7 +142,7 @@ async def _search_trgm(
                   LEFT JOIN stages s ON s.id = l.stage_id, query q
                   WHERE l.workspace_id = q.workspace_id
                     AND (l.company_name % q.q OR l.email ILIKE q.q_like OR l.phone ILIKE q.q_like)
-                    AND (q.owner_id IS NULL OR l.assigned_to = q.owner_id)
+                    AND (q.owner_id IS NULL OR (l.assigned_to = q.owner_id OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l.id AND lp.user_id = q.owner_id)))
 
                   UNION ALL
 
@@ -163,7 +163,7 @@ async def _search_trgm(
                   FROM contacts ct, query q
                   WHERE ct.workspace_id = q.workspace_id
                     AND (ct.name % q.q OR ct.email ILIKE q.q_like OR ct.phone ILIKE q.q_like)
-                    AND (q.owner_id IS NULL OR EXISTS (SELECT 1 FROM leads l2 WHERE l2.id = ct.lead_id AND l2.assigned_to = q.owner_id))
+                    AND (q.owner_id IS NULL OR EXISTS (SELECT 1 FROM leads l2 WHERE l2.id = ct.lead_id AND (l2.assigned_to = q.owner_id OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l2.id AND lp.user_id = q.owner_id))))
 
                   UNION ALL
 
@@ -182,7 +182,7 @@ async def _search_trgm(
                   WHERE l.workspace_id = q.workspace_id AND a.type = 'file'
                     AND (a.payload_json->>'file_name' ILIKE q.q_like
                          OR a.payload_json->>'extracted_text' ILIKE q.q_like)
-                    AND (q.owner_id IS NULL OR l.assigned_to = q.owner_id)
+                    AND (q.owner_id IS NULL OR (l.assigned_to = q.owner_id OR EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l.id AND lp.user_id = q.owner_id)))
 
                 ) results
                 ORDER BY rank DESC NULLS LAST
@@ -230,6 +230,7 @@ async def search_taken_leads(
                 WHERE l.workspace_id = CAST(:wid AS uuid)
                   AND l.deleted_at IS NULL
                   AND l.assigned_to IS DISTINCT FROM CAST(:owner AS uuid)
+                  AND NOT EXISTS (SELECT 1 FROM lead_participants lp WHERE lp.lead_id = l.id AND lp.user_id = CAST(:owner AS uuid))
                   AND (
                     l.company_name % :q OR l.company_name ILIKE :q_like
                     OR l.inn ILIKE :q_like OR l.email ILIKE :q_like

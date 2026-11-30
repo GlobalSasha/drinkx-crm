@@ -50,7 +50,7 @@ async def notify_mentions(
     """Сообщить упомянутым. При правке текста пишем только тем, кого в нём
     раньше не было, и никогда не пишем автору."""
     from app.auth.models import User
-    from app.leads.access import may_access_lead
+    from app.leads.access import is_participant, may_access_lead
     from app.notifications.services import safe_notify
 
     users = (
@@ -61,6 +61,7 @@ async def notify_mentions(
     for user in find_mentions(text, users):
         if user.id == actor.id or user.id in already:
             continue
+        participant = await is_participant(db, lead_id=lead.id, user_id=user.id)
         await safe_notify(
             db,
             workspace_id=lead.workspace_id,
@@ -70,5 +71,5 @@ async def notify_mentions(
             body=f"{actor.name}: {text}"[:400],
             # Менеджеру чужой лид не открыть: ссылка привела бы на «не найдено»,
             # поэтому такому получателю приходит только текст вопроса.
-            lead_id=lead.id if may_access_lead(user, lead) else None,
+            lead_id=lead.id if may_access_lead(user, lead, participant=participant) else None,
         )

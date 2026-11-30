@@ -1138,6 +1138,7 @@ export interface RegenerateResponse {
 
 export type NotificationKind =
   | "lead_transferred"
+  | "lead_participant"
   | "enrichment_done"
   | "enrichment_failed"
   | "daily_plan_ready"
@@ -2371,4 +2372,11 @@ export interface TaskFileOut {
 export interface SignedDownloadOut {
   url: string;
   expires_in: number;
+}
+
+// ---- Участники лида ----
+export interface LeadParticipantOut {
+  user_id: string;
+  name: string | null;
+  added_at: string;
 }

@@ -14,6 +14,12 @@ vi.mock("@/lib/hooks/use-lead", () => ({
 vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/use-pipelines", () => ({ usePipelines: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-users", () => ({ useUsers: () => ({ data: undefined }) }));
+vi.mock("@/lib/hooks/use-lead-participants", () => ({
+  useLeadParticipants: () => ({ data: [] }),
+  useAddParticipant: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveParticipant: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./EnrichmentControl", () => ({ EnrichmentControl: () => null }));
 vi.mock("@/components/lead-card/PipelineMoveModal", () => ({ PipelineMoveModal: () => null }));
 

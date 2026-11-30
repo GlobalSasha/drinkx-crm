@@ -30,6 +30,8 @@ from app.leads.schemas import (
     MergeLeadsIn,
     MoveStageBlockedDetail,
     MoveStageIn,
+    ParticipantAddIn,
+    ParticipantOut,
     PrimaryContactIn,
     ScoreBreakdownOut,
     ScoreDetailsPatchIn,
@@ -119,6 +121,14 @@ async def list_leads(
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> LeadListOut:
+    scope = _resolve_assignee_scope(
+        explicit=assigned_to,
+        all_assignees=all_assignees,
+        q=q,
+        user_id=user.id,
+        role=user.role,
+        workspace_search=workspace_search,
+    )
     filters = dict(
         stage_id=stage_id,
         pipeline_id=pipeline_id,
@@ -126,14 +136,11 @@ async def list_leads(
         city=city,
         priority=priority,
         deal_type=deal_type,
-        assigned_to=_resolve_assignee_scope(
-            explicit=assigned_to,
-            all_assignees=all_assignees,
-            q=q,
-            user_id=user.id,
-            role=user.role,
-            workspace_search=workspace_search,
-        ),
+        assigned_to=scope,
+        # «Мои» — это и свои лиды, и те, где я участник. Когда руководитель
+        # смотрит конкретного менеджера, показываем только его лиды, чтобы
+        # один лид не считался у двоих.
+        with_participating=scope == user.id,
         q=q,
         form_id=form_id,
         page=page,
@@ -610,6 +617,7 @@ async def transfer_lead(
             lead_id,
             payload.to_user_id,
             payload.comment,
+            keep_as_participant=payload.keep_as_participant,
         )
     except LeadNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
@@ -625,6 +633,72 @@ async def transfer_lead(
         )
     await db.commit()
     return lead  # type: ignore[return-value]
+
+
+@router.get("/{lead_id}/participants", response_model=list[ParticipantOut])
+async def list_lead_participants(
+    lead_id: UUID,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(current_user)] = ...,
+) -> list[ParticipantOut]:
+    from app.leads import participants
+
+    lead = await _lead_or_404(db, lead_id, user)
+    return await participants.list_participants(db, lead)  # type: ignore[return-value]
+
+
+@router.post("/{lead_id}/participants", response_model=list[ParticipantOut])
+async def add_lead_participant(
+    lead_id: UUID,
+    payload: ParticipantAddIn,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(current_user)] = ...,
+) -> list[ParticipantOut]:
+    """Добавить участника. Может ответственный, руководитель или админ
+    (страж роутера пускает сюда только их: участник получает 403)."""
+    from app.leads import participants
+
+    lead = await _lead_or_404(db, lead_id, user)
+    try:
+        await participants.add_participant(db, lead=lead, actor=user, user_id=payload.user_id)
+    except participants.ParticipantForbidden:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Это меняет только ответственный за лид")
+    except participants.ParticipantInvalid:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="Этого сотрудника нельзя добавить: его нет в команде или он уже ответственный",
+        )
+    await db.commit()
+    return await participants.list_participants(db, lead)  # type: ignore[return-value]
+
+
+@router.delete("/{lead_id}/participants/{user_id}", response_model=list[ParticipantOut])
+async def remove_lead_participant(
+    lead_id: UUID,
+    user_id: UUID,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(current_user)] = ...,
+) -> list[ParticipantOut]:
+    """Убрать участника: ответственный, руководитель, админ — или сам
+    участник, когда выходит из лида."""
+    from app.leads import participants
+
+    lead = await _lead_or_404(db, lead_id, user)
+    try:
+        await participants.remove_participant(db, lead=lead, actor=user, user_id=user_id)
+    except participants.ParticipantForbidden:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Это меняет только ответственный за лид")
+    await db.commit()
+    return await participants.list_participants(db, lead)  # type: ignore[return-value]
+
+
+async def _lead_or_404(db: AsyncSession, lead_id: UUID, user: User):
+    from app.leads.repositories import get_by_id
+
+    lead = await get_by_id(db, lead_id, user.workspace_id)
+    if lead is None or lead.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+    return lead
 
 
 @router.post("/{lead_id}/move-stage", response_model=LeadOut)

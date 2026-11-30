@@ -138,7 +138,10 @@ async def quote_access_guard(
     except services.QuoteNotFound:
         # Обработчик ответит тем же 404 — здесь не раскрываем, есть ли КП.
         return
-    await ensure_lead_access(db, lead_id=quote.lead_id, user=user)
+    await ensure_lead_access(
+        db, lead_id=quote.lead_id, user=user,
+        write=request.method not in ("GET", "HEAD"),
+    )
 
 
 quotes_router = APIRouter(

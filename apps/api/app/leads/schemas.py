@@ -357,6 +357,18 @@ class LeadAssignOut(BaseModel):
 class TransferIn(BaseModel):
     to_user_id: UUID
     comment: str | None = None
+    # Прежний ответственный остаётся участником и дальше видит карточку.
+    keep_as_participant: bool = True
+
+
+class ParticipantOut(BaseModel):
+    user_id: UUID
+    name: str | None = None
+    added_at: datetime
+
+
+class ParticipantAddIn(BaseModel):
+    user_id: UUID
 
 
 class MoveStageIn(BaseModel):

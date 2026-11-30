@@ -28,9 +28,11 @@ const PRIORITY_VARIANT: Record<string, BadgeProps["variant"]> = {
 export function LeadLeftColumn({
   lead,
   onOpenTab,
+  readOnly = false,
 }: {
   lead: LeadOut;
   onOpenTab?: (tab: string) => void;
+  readOnly?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -48,7 +50,7 @@ export function LeadLeftColumn({
       </div>
 
       {/* Deal params (inline-editable) */}
-      <LeadInfoBlock lead={lead} />
+      <LeadInfoBlock lead={lead} readOnly={readOnly} />
 
       {/* Primary contact */}
       <PrimaryContactCard

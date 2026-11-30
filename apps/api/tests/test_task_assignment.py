@@ -234,10 +234,17 @@ async def test_the_lead_owner_can_close_a_task_the_head_created(db, workspace):
 async def test_a_managers_task_on_a_colleagues_lead_stays_on_the_manager(db, workspace):
     """Менеджер без явного исполнителя ставит задачу себе, даже если
     лид принадлежит коллеге — иначе задача уедет владельцу карточки в
-    обход правила «ставить другим может только руководитель»."""
+    обход правила «ставить другим может только руководитель».
+
+    С 30.11.2026 задачу к чужому лиду ставит только тот, кто его видит, —
+    здесь менеджер участник лида коллеги."""
+    from app.leads.models import LeadParticipant
+
     manager = await _make_user(db, workspace.id, "manager", "Kirill")
     peer = await _make_user(db, workspace.id, "manager", "Peer")
     lead = await _make_lead(db, workspace.id, assigned_to=peer.id)
+    db.add(LeadParticipant(lead_id=lead.id, user_id=manager.id))
+    await db.flush()
 
     task = await _create_task(db, workspace, manager, lead_id=lead.id)
 

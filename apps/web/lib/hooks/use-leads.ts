@@ -192,15 +192,22 @@ export function useTransferLead() {
   return useMutation<
     LeadOut,
     ApiError,
-    { leadId: string; to_user_id: string; comment?: string | null }
+    {
+      leadId: string;
+      to_user_id: string;
+      comment?: string | null;
+      keep_as_participant?: boolean;
+    }
   >({
-    mutationFn: ({ leadId, to_user_id, comment }) =>
+    mutationFn: ({ leadId, to_user_id, comment, keep_as_participant }) =>
       api.post<LeadOut>(`/leads/${leadId}/transfer`, {
         to_user_id,
         comment: comment ?? null,
+        keep_as_participant: keep_as_participant ?? true,
       }),
     onSuccess: (_lead, vars) => {
       qc.invalidateQueries({ queryKey: ["lead", vars.leadId] });
+      qc.invalidateQueries({ queryKey: ["lead-participants", vars.leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
     },
   });

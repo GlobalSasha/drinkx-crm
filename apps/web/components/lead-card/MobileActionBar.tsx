@@ -78,6 +78,8 @@ interface Props {
   onComment: () => void;
   onTask: () => void;
   onStageSelect: (stage: Stage) => void;
+  /** Участник лида: стадию меняет ответственный, кнопки «Стадия» нет. */
+  readOnly?: boolean;
 }
 
 /** Phone-only sticky action row: Позвонить · Написать · Комментарий ·
@@ -89,6 +91,7 @@ export function MobileActionBar({
   onComment,
   onTask,
   onStageSelect,
+  readOnly = false,
 }: Props) {
   const { data: contacts = [] } = useContacts(lead.id);
   const editing = useEditingField();
@@ -156,6 +159,7 @@ export function MobileActionBar({
           <CheckSquare size={20} aria-hidden />
           Задача
         </button>
+        {!readOnly && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className={ITEM} disabled={openStages.length === 0}>
@@ -177,6 +181,7 @@ export function MobileActionBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
     </nav>
   );

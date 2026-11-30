@@ -99,6 +99,8 @@ interface Props {
   onDelete: () => void;
   onStageSelect: (stage: Stage) => void;
   onRename: (name: string) => void;
+  // Участник лида: этап, название и действия с лидом меняет ответственный.
+  readOnly?: boolean;
   // Rendered under the meta row, in the same column as the title
   // (the funnel progress row).
   children?: ReactNode;
@@ -134,6 +136,7 @@ export function LeadCardHeader({
   onDelete,
   onStageSelect,
   onRename,
+  readOnly = false,
   children,
 }: Props) {
   const usersQuery = useUsers();
@@ -159,6 +162,7 @@ export function LeadCardHeader({
   }
 
   function startEditName() {
+    if (readOnly) return;
     setNameValue(lead.company_name);
     setEditingName(true);
     setTimeout(() => nameInputRef.current?.focus(), 50);
@@ -221,14 +225,15 @@ export function LeadCardHeader({
           ) : (
             <h1
               onClick={startEditName}
-              className="min-w-0 type-page-title text-brand-primary cursor-text hover:text-brand-accent-text transition-colors truncate"
-              title={`${lead.company_name} — нажмите, чтобы изменить`}
+              className={`min-w-0 type-page-title text-brand-primary truncate ${readOnly ? "" : "cursor-text hover:text-brand-accent-text transition-colors"}`}
+              title={readOnly ? lead.company_name : `${lead.company_name} — нажмите, чтобы изменить`}
             >
               {lead.company_name}
             </h1>
           )}
         </div>
 
+        {!readOnly && (
         <div className="flex flex-wrap items-center gap-2 sm:justify-end sm:shrink-0">
           {lead.assignment_status === "pool" && (
             <Button
@@ -316,6 +321,7 @@ export function LeadCardHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        )}
       </div>
 
       {/* Row 2: stage selector, status chips, then plain-text meta. */}
@@ -324,7 +330,7 @@ export function LeadCardHeader({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              disabled={isClosed}
+              disabled={isClosed || readOnly}
               className={`${CHIP} bg-white text-brand-primary border border-brand-border hover:bg-brand-bg transition-colors disabled:opacity-50 ${C.focusRing}`}
             >
               <span
@@ -333,7 +339,7 @@ export function LeadCardHeader({
                 aria-hidden
               />
               {displayStage?.name ?? "—"}
-              <ChevronDown size={12} className="text-brand-muted" />
+              {!readOnly && <ChevronDown size={12} className="text-brand-muted" />}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
