@@ -170,3 +170,28 @@ async def test_transfer_keeps_previous_owner_as_participant(db, team):
                     json={"to_user_id": str(vlada.id), "keep_as_participant": False})
     assert r.status_code == 200, r.text
     assert (await _call(db, anton, "GET", f"/leads/{lead.id}")).status_code == 404
+
+
+async def test_participant_tags_colleagues_in_a_comment(db, team):
+    """Антон пишет комментарий и отмечает @Дмитрий и @Влада. Обоим приходит
+    уведомление; ссылка на лид — только тому, кто лид видит."""
+    from sqlalchemy import select
+
+    from app.notifications.models import Notification
+
+    dmitry, anton, vlada, lead = team
+    await _call(db, dmitry, "POST", f"/leads/{lead.id}/participants",
+                json={"user_id": str(anton.id)})
+
+    r = await _call(db, anton, "POST", f"/leads/{lead.id}/activities",
+                    json={"type": "comment", "body": "@Дмитрий @Влада клиент просит КП до пятницы"})
+    assert r.status_code == 201, r.text
+
+    notes = {
+        n.user_id: n
+        for n in (await db.execute(
+            select(Notification).where(Notification.kind == "mention")
+        )).scalars()
+    }
+    assert notes[dmitry.id].lead_id == lead.id
+    assert vlada.id in notes and notes[vlada.id].lead_id is None

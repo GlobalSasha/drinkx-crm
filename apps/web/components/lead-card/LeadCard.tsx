@@ -381,8 +381,8 @@ function EditableLeadCard({ leadId }: Props) {
               />
             </TabsContent>
             <TabsContent value="tasks"><TasksTab leadId={lead.id} /></TabsContent>
-            <TabsContent value="contacts"><ContactsTab lead={lead} /></TabsContent>
-            <TabsContent value="quote"><QuoteTab lead={lead} /></TabsContent>
+            <TabsContent value="contacts"><ContactsTab lead={lead} readOnly={!canManage} /></TabsContent>
+            <TabsContent value="quote"><QuoteTab lead={lead} readOnly={!canManage} /></TabsContent>
             <TabsContent value="notes"><NotesTab leadId={lead.id} /></TabsContent>
             <TabsContent value="archive"><ArchiveTab leadId={lead.id} /></TabsContent>
           </div>
