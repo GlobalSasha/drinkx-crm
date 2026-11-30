@@ -450,13 +450,23 @@ async def _resolve_assignee(
     workspace_id: uuid.UUID,
     actor: User,
     assignee_user_id: uuid.UUID | None,
+    lead=None,
 ):
     """Проверить исполнителя. Ставить задачу другому человеку может
-    только руководитель или админ — менеджер заводит задачи себе."""
+    руководитель или админ. Менеджер заводит задачи себе — кроме своего
+    лида: там ответственный ставит задачу участнику лида."""
     if assignee_user_id is None or assignee_user_id == actor.id:
         return assignee_user_id
     if actor.role not in ("admin", "head"):
-        raise ActivityForbidden(assignee_user_id)
+        from app.leads.access import is_participant
+
+        owner_to_participant = (
+            lead is not None
+            and lead.assigned_to == actor.id
+            and await is_participant(db, lead_id=lead.id, user_id=assignee_user_id)
+        )
+        if not owner_to_participant:
+            raise ActivityForbidden(assignee_user_id)
 
     from sqlalchemy import select
 
@@ -519,13 +529,23 @@ async def create_task(
     if actor.role == "manager" and assignee_user_id is None:
         assignee_user_id = actor.id
 
-    assignee_user_id = await _resolve_assignee(
-        db, workspace_id=workspace_id, actor=actor, assignee_user_id=assignee_user_id
-    )
+    lead = None
     if lead_id is not None:
         lead = await _get_lead_or_raise(db, lead_id, workspace_id)
         if lead.deleted_at is not None:
             raise LeadNotFound(lead_id)
+        # Задачу к лиду ставит тот, кто этот лид видит: ответственный,
+        # участник, руководитель. Чужой лид — «нет такого».
+        from app.leads.access import is_participant, may_access_lead
+
+        participant = await is_participant(db, lead_id=lead.id, user_id=actor.id)
+        if not may_access_lead(actor, lead, participant=participant):
+            raise LeadNotFound(lead_id)
+
+    assignee_user_id = await _resolve_assignee(
+        db, workspace_id=workspace_id, actor=actor, assignee_user_id=assignee_user_id,
+        lead=lead,
+    )
 
     activity = Activity(
         lead_id=lead_id,
@@ -673,6 +693,7 @@ async def update_task_by_id(
             workspace_id=workspace_id,
             actor=actor,
             assignee_user_id=assignee_user_id,
+            lead=lead,
         )
         await _notify_assignee(
             db,
@@ -724,6 +745,16 @@ async def create_activity(
     lead = await _get_lead_or_raise(db, lead_id, workspace_id)
     _validate_type(payload_dict.get("type", ""))
     is_task = payload_dict.get("type") == ActivityType.task.value
+    from app.leads.access import is_participant, may_manage_lead
+
+    # Участник лида (не ответственный) пишет в ленту только своё: комментарий,
+    # звонок, задачу, файл. Смену этапа и системные строки — нет.
+    if (
+        payload_dict.get("type") not in _PARTICIPANT_TYPES
+        and not may_manage_lead(actor, lead)
+        and await is_participant(db, lead_id=lead.id, user_id=actor.id)
+    ):
+        raise ActivityForbidden(lead_id)
     if is_task:
         # Срок необязателен. Он требовался только здесь, и та же задача,
         # заведённая через POST /tasks, сохранялась без срока — один и тот
@@ -750,6 +781,7 @@ async def create_activity(
             workspace_id=workspace_id,
             actor=actor,
             assignee_user_id=assignee_user_id,
+            lead=lead,
         )
 
     activity = await repo.create(db, lead_id, actor.id, payload_dict)
@@ -768,6 +800,15 @@ async def create_activity(
             db, lead=lead, actor=actor, text=payload_dict.get("body") or ""
         )
     return activity
+
+
+_PARTICIPANT_TYPES = {
+    ActivityType.comment.value,
+    ActivityType.task.value,
+    ActivityType.phone.value,
+    ActivityType.file.value,
+    ActivityType.reminder.value,
+}
 
 
 def effective_assignee_id(activity: Activity, lead=None) -> uuid.UUID | None:

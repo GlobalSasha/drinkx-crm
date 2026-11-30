@@ -20,13 +20,24 @@ import {
   Loader2,
   Pencil,
   GitBranch,
+  Users,
+  X,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { DEAL_BRANDS, type CommercialModel, type DealBrand, type LeadOut } from "@/lib/types";
 import { useUpdateDealFields } from "@/lib/hooks/use-lead-v2";
 import { useUpdateLead } from "@/lib/hooks/use-lead";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
+import {
+  useAddParticipant,
+  useLeadParticipants,
+  useRemoveParticipant,
+} from "@/lib/hooks/use-lead-participants";
+import { canManageLead } from "@/lib/lead-roles";
+import { apiErrorDetail } from "@/lib/api-error";
+import { UserSelect } from "@/components/ui/UserSelect";
 import {
   SEGMENT_OPTIONS,
   dealTypeLabel,
@@ -39,6 +50,8 @@ import { EnrichmentControl } from "./EnrichmentControl";
 
 interface Props {
   lead: LeadOut;
+  /** Участник лида: поля не правятся, правит ответственный. */
+  readOnly?: boolean;
 }
 
 const PRIORITY_OPTIONS = ["A", "B", "C", "D"] as const;
@@ -73,7 +86,7 @@ function formatRub(value: number | string | null | undefined): string {
   );
 }
 
-export function LeadInfoBlock({ lead }: Props) {
+export function LeadInfoBlock({ lead, readOnly = false }: Props) {
   const updateLead = useUpdateLead(lead.id);
   const updateDeal = useUpdateDealFields(lead.id);
   const { data: me } = useMe();
@@ -148,13 +161,14 @@ export function LeadInfoBlock({ lead }: Props) {
         )}
       </CardHeader>
 
-      <EnrichmentControl leadId={lead.id} />
+      {!readOnly && <EnrichmentControl leadId={lead.id} />}
 
       {/* Editable company narrative — "что это за клиент" */}
       <DescriptionField
         value={description}
         subtitle={subtitle}
         onSave={onDescription}
+        readOnly={readOnly}
       />
 
       {/* Flat property list — single surface inside the card (no nested
@@ -162,6 +176,7 @@ export function LeadInfoBlock({ lead }: Props) {
           a block-in-a-block. */}
       <div className="mt-4 divide-y divide-brand-border/70">
         <Row
+          readOnly={readOnly}
           icon={<GitBranch size={15} className={C.color.muted} />}
           label="Воронка"
           value={currentPipeline?.name ?? null}
@@ -170,6 +185,7 @@ export function LeadInfoBlock({ lead }: Props) {
           onOpen={() => setPipelineMoveOpen(true)}
         />
         <Row
+          readOnly={readOnly}
           icon={<Tag size={15} className={C.color.muted} />}
           label="Модель сделки"
           value={
@@ -187,6 +203,7 @@ export function LeadInfoBlock({ lead }: Props) {
           }
         />
         <Row
+          readOnly={readOnly}
           icon={<CircleDollarSign size={15} className={C.color.muted} />}
           label={
             lead.commercial_model === "rental"
@@ -209,6 +226,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ min: 0, step: "1", placeholder: "2400000" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Hash size={15} className={C.color.muted} />}
           label="Количество"
           value={lead.deal_quantity?.toString() ?? null}
@@ -218,6 +236,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ min: 0, step: "1", placeholder: "3" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Package size={15} className={C.color.muted} />}
           label="Оборудование"
           value={lead.deal_equipment ?? null}
@@ -226,6 +245,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 50, placeholder: "S100" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Bookmark size={15} className={C.color.muted} />}
           label="Бренд"
           value={lead.deal_brand ?? null}
@@ -235,6 +255,7 @@ export function LeadInfoBlock({ lead }: Props) {
           options={[...DEAL_BRANDS]}
         />
         <Row
+          readOnly={readOnly}
           icon={<Tag size={15} className={C.color.muted} />}
           label="Направление сделки"
           value={lead.deal_type ? dealTypeLabel(lead.deal_type) : null}
@@ -246,6 +267,7 @@ export function LeadInfoBlock({ lead }: Props) {
           optionLabel={(v) => DEAL_TYPE_LABELS[v] ?? v}
         />
         <Row
+          readOnly={readOnly}
           icon={<TrendingUp size={15} className={C.color.muted} />}
           label="Приоритет"
           value={lead.priority ?? null}
@@ -255,6 +277,7 @@ export function LeadInfoBlock({ lead }: Props) {
           options={[...PRIORITY_OPTIONS]}
         />
         <Row
+          readOnly={readOnly}
           icon={<Layers size={15} className={C.color.muted} />}
           label="Сегмент"
           value={lead.segment ?? null}
@@ -265,6 +288,7 @@ export function LeadInfoBlock({ lead }: Props) {
           options={segmentOptions}
         />
         <Row
+          readOnly={readOnly}
           icon={<Flag size={15} className={C.color.muted} />}
           label="Страна"
           value={lead.country ?? null}
@@ -273,6 +297,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 80, placeholder: "Россия" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<MapPin size={15} className={C.color.muted} />}
           label="Город"
           value={lead.city ?? null}
@@ -281,6 +306,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 120, placeholder: "Москва" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Navigation size={15} className={C.color.muted} />}
           label="Адрес"
           value={lead.address ?? null}
@@ -289,6 +315,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 500, placeholder: "ул. Тверская, 1" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Fingerprint size={15} className={C.color.muted} />}
           label="ИНН"
           value={lead.inn ?? null}
@@ -297,6 +324,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 20, placeholder: "7707083893" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Globe size={15} className={C.color.muted} />}
           label="Сайт"
           value={lead.website ?? null}
@@ -305,6 +333,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 512, placeholder: "example.ru" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Mail size={15} className={C.color.muted} />}
           label="Email"
           value={lead.email ?? null}
@@ -314,6 +343,7 @@ export function LeadInfoBlock({ lead }: Props) {
           inputProps={{ maxLength: 254, placeholder: "info@example.ru" }}
         />
         <Row
+          readOnly={readOnly}
           icon={<Phone size={15} className={C.color.muted} />}
           label="Телефон"
           value={lead.phone ?? null}
@@ -327,8 +357,9 @@ export function LeadInfoBlock({ lead }: Props) {
           label="Ответственный"
           value={assignedLabel}
           readOnly
-          hint={lead.assigned_to ? "Изменяется через «Передать»" : undefined}
+          hint={lead.assigned_to && !readOnly ? "Изменяется через «Передать»" : undefined}
         />
+        <ParticipantsRow lead={lead} />
       </div>
 
       {pipelineMoveOpen && (
@@ -347,16 +378,19 @@ function DescriptionField({
   value,
   subtitle,
   onSave,
+  readOnly = false,
 }: {
   value: string;
   subtitle: string;
   onSave: (v: string | null) => Promise<unknown>;
+  readOnly?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
 
   function startEdit() {
+    if (readOnly) return;
     setDraft(value);
     setEditing(true);
   }
@@ -392,16 +426,18 @@ function DescriptionField({
   return (
     <div
       onClick={startEdit}
-      className="group cursor-text rounded-xl -mx-2 px-2 py-1.5 hover:bg-brand-bg transition-colors"
+      className={`group rounded-xl -mx-2 px-2 py-1.5 ${readOnly ? "" : "cursor-text hover:bg-brand-bg transition-colors"}`}
     >
       <div className="flex items-start gap-2">
         <p className={`flex-1 type-body leading-relaxed break-words ${value ? C.color.text : C.color.muted}`}>
-          {value || "Описание не задано — нажмите, чтобы добавить"}
+          {value || (readOnly ? "Описание не задано" : "Описание не задано — нажмите, чтобы добавить")}
         </p>
-        <Pencil
-          size={12}
-          className="text-brand-muted opacity-0 coarse:opacity-100 group-hover:opacity-100 transition-opacity mt-1 shrink-0"
-        />
+        {!readOnly && (
+          <Pencil
+            size={12}
+            className="text-brand-muted opacity-0 coarse:opacity-100 group-hover:opacity-100 transition-opacity mt-1 shrink-0"
+          />
+        )}
       </div>
       {subtitle && (
         <p className={`type-hint ${C.color.muted} mt-1`}>{subtitle}</p>
@@ -543,6 +579,143 @@ function Row({
             )}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Участники лида: список имён, «Добавить» и (×) для ответственного,
+ * руководителя и админа; «Выйти из лида» для самого участника.
+ */
+function ParticipantsRow({ lead }: { lead: LeadOut }) {
+  const router = useRouter();
+  const { data: me } = useMe();
+  const usersQuery = useUsers();
+  const participants = useLeadParticipants(lead.id);
+  const add = useAddParticipant(lead.id);
+  const remove = useRemoveParticipant(lead.id);
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const list = participants.data ?? [];
+  const canManage = canManageLead(me, lead);
+  const isParticipant = !!me && lead.assigned_to !== me.id && list.some((p) => p.user_id === me.id);
+  const taken = new Set([lead.assigned_to, ...list.map((p) => p.user_id)]);
+  const options = (usersQuery.data?.items ?? []).filter((u) => !taken.has(u.id));
+
+  function onAdd(userId: string | null) {
+    if (!userId) return;
+    setError(null);
+    add.mutate(
+      { user_id: userId },
+      {
+        onSuccess: () => setPicking(false),
+        onError: (e) => setError(apiErrorDetail(e, "Не удалось добавить участника")),
+      },
+    );
+  }
+
+  function onRemove(userId: string) {
+    setError(null);
+    remove.mutate(
+      { user_id: userId },
+      { onError: (e) => setError(apiErrorDetail(e, "Не удалось убрать участника")) },
+    );
+  }
+
+  function onLeave() {
+    if (!me) return;
+    if (!window.confirm("Выйти из лида? Карточка пропадёт из вашего списка.")) return;
+    remove.mutate(
+      { user_id: me.id },
+      {
+        onSuccess: () => router.push("/pipeline"),
+        onError: (e) => setError(apiErrorDetail(e, "Не удалось выйти из лида")),
+      },
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-[9rem_minmax(0,1fr)] gap-1 sm:gap-3 items-start px-1 py-2">
+      <div className="flex items-center gap-2 min-w-0 pt-px">
+        <span className="shrink-0">
+          <Users size={15} className={C.color.muted} />
+        </span>
+        <span className={`type-caption ${C.color.muted}`}>Участники</span>
+      </div>
+      <div className="min-w-0 space-y-2">
+        {list.length === 0 ? (
+          <span className={`block type-body ${C.color.muted}`}>Нет</span>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {list.map((p) => (
+              <li
+                key={p.user_id}
+                className="inline-flex items-center gap-1 max-w-full rounded-full bg-brand-panel px-3 py-1 type-caption text-brand-primary"
+              >
+                <span className="truncate">{p.name ?? p.user_id.slice(0, 8)}</span>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(p.user_id)}
+                    disabled={remove.isPending}
+                    aria-label={`Убрать участника ${p.name ?? ""}`.trim()}
+                    className="shrink-0 text-brand-muted hover:text-rose transition-colors"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canManage &&
+          (picking ? (
+            <div className="flex items-center gap-2">
+              <UserSelect
+                value={null}
+                onChange={onAdd}
+                users={options}
+                meId={me?.id}
+                allowEmpty
+                emptyLabel="Выберите сотрудника"
+                disabled={add.isPending}
+                aria-label="Добавить участника"
+                className="min-w-0 flex-1"
+              />
+              <button
+                type="button"
+                onClick={() => setPicking(false)}
+                aria-label="Отмена"
+                className="shrink-0 text-brand-muted hover:text-brand-primary"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              className={`type-caption ${C.color.accent} hover:underline`}
+            >
+              Добавить
+            </button>
+          ))}
+
+        {isParticipant && (
+          <button
+            type="button"
+            onClick={onLeave}
+            disabled={remove.isPending}
+            className="type-caption text-rose hover:underline disabled:opacity-50"
+          >
+            Выйти из лида
+          </button>
+        )}
+
+        {error && <p className="type-hint text-rose">{error}</p>}
       </div>
     </div>
   );

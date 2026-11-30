@@ -21,6 +21,7 @@ import { UserSelect } from "@/components/ui/UserSelect";
 import { useMe } from "@/lib/hooks/use-me";
 import { useLead } from "@/lib/hooks/use-lead";
 import { useUsers } from "@/lib/hooks/use-users";
+import { useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { apiErrorDetail } from "@/lib/api-error";
 import { C } from "@/lib/design-system";
@@ -65,9 +66,17 @@ export function TasksTab({ leadId }: Props) {
   const { data: me } = useMe();
   const { data: usersData } = useUsers();
   const users = usersData?.items ?? [];
-  // Поручить задачу другому человеку может только руководитель или админ —
-  // тот же порядок, что на бэкенде.
-  const canAssign = me?.role === "admin" || me?.role === "head";
+  // Поручить задачу другому человеку может руководитель или админ (любому) и
+  // ответственный за лид (только участникам этого лида) — как на бэкенде.
+  const isOwner = !!me && !!lead && lead.assigned_to === me.id;
+  const isPrivileged = me?.role === "admin" || me?.role === "head";
+  const canAssign = isPrivileged || isOwner;
+  const { data: participants } = useLeadParticipants(isOwner && !isPrivileged ? leadId : "");
+  const assignableUsers = isPrivileged
+    ? users
+    : users.filter(
+        (u) => u.id === me?.id || (participants ?? []).some((p) => p.user_id === u.id),
+      );
 
   const update = useUpdateTask();
   const [delegatingId, setDelegatingId] = useState<string | null>(null);
@@ -207,7 +216,7 @@ export function TasksTab({ leadId }: Props) {
             <UserSelect
               value={assigneeId}
               onChange={setAssigneeId}
-              users={users}
+              users={assignableUsers}
               meId={me?.id}
               leadOwnerId={leadOwnerId}
               allowEmpty
@@ -352,7 +361,7 @@ export function TasksTab({ leadId }: Props) {
                               : a.explicit_assignee_user_id
                           }
                           onChange={(v) => handleDelegate(a.id, v)}
-                          users={users}
+                          users={assignableUsers}
                           meId={me?.id}
                           leadOwnerId={leadOwnerId}
                           allowEmpty

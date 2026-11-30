@@ -8,6 +8,7 @@ import type { LeadListItem } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { segmentShortLabel } from "@/lib/i18n";
 import { DrinkXMark } from "@/components/layout/DrinkXLogo";
+import { useMe } from "@/lib/hooks/use-me";
 
 interface Props {
   lead: LeadListItem;
@@ -32,6 +33,10 @@ interface Props {
  */
 function PipelineLeadCardImpl({ lead, won }: Props) {
   const router = useRouter();
+  const { data: me } = useMe();
+  // Менеджер видит здесь и лиды, где он только участник.
+  const isParticipantOnly =
+    me?.role === "manager" && !!lead.assigned_to && lead.assigned_to !== me.id;
 
   const {
     attributes,
@@ -117,6 +122,14 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
             title={lead.segment}
           >
             {segmentShortLabel(lead.segment)}
+          </span>
+        )}
+        {isParticipantOnly && (
+          <span
+            className="font-mono uppercase tracking-[0.06em] bg-brand-soft text-brand-accent-text px-1.5 py-0.5 rounded-full shrink-0"
+            title="Вы участник этого лида"
+          >
+            участник
           </span>
         )}
         {lead.open_tasks_count > 0 && (

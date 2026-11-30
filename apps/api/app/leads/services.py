@@ -400,7 +400,12 @@ async def transfer_lead(
     lead_id: uuid.UUID,
     to_user_id: uuid.UUID,
     comment: str | None,
+    *,
+    keep_as_participant: bool = True,
 ) -> Lead:
+    """Передать лид другому. По умолчанию прежний ответственный остаётся
+    участником — видит карточку и дальше (решение 30.11.2026: «если
+    передал, не должен терять лид»)."""
     lead = await repo.get_by_id(db, lead_id, workspace_id)
     if lead is None:
         raise LeadNotFound(lead_id)
@@ -420,6 +425,13 @@ async def transfer_lead(
 
     old_assigned_to = lead.assigned_to
     transferred = await repo.transfer_lead(db, lead, to_user_id, comment=comment)
+
+    if keep_as_participant and old_assigned_to and old_assigned_to != to_user_id:
+        from app.leads.participants import ensure_participant
+
+        await ensure_participant(
+            db, lead=transferred, user_id=old_assigned_to, added_by=current_user_id
+        )
 
     # Notify the new owner. Same transaction as the transfer — rolls back together.
     from app.notifications.services import safe_notify

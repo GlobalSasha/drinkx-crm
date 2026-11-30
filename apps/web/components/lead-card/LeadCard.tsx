@@ -9,6 +9,8 @@ import { usePipelines, DEFAULT_STAGES } from "@/lib/hooks/use-pipelines";
 import { DEFAULT_GATE_CRITERIA } from "@/lib/types";
 import { useClaimLead, useMoveStage, useUnclaimLead } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
+import { useUsers } from "@/lib/hooks/use-users";
+import { canManageLead } from "@/lib/lead-roles";
 import type { Stage } from "@/lib/types";
 import { ContactsTab } from "./ContactsTab";
 import { QuoteTab } from "./QuoteTab";
@@ -61,8 +63,10 @@ export function LeadCard({ leadId }: Props) {
   if (me.isError) return <p role="alert" className="p-6 text-rose">Не удалось проверить доступ. Обновите страницу.</p>;
   if (!me.data || query.isLoading) return <p className="p-6 text-brand-muted">Загружаем карточку…</p>;
   if (query.isError || !query.data) return <p role="alert" className="p-6 text-rose">Лид недоступен или ошибка загрузки.</p>;
-  if (me.data.role === "manager" && query.data.assigned_to !== me.data.id) {
-    if (query.data.assigned_to || !me.data.can_access_lead_pool) return <p role="alert" className="p-6 text-rose">Нет доступа к этому лиду.</p>;
+  // Чужой лид, который сервер всё же отдал менеджеру, — это лид, где он
+  // участник: карточка открывается в режиме чтения.
+  if (me.data.role === "manager" && query.data.assigned_to !== me.data.id && !query.data.assigned_to) {
+    if (!me.data.can_access_lead_pool) return <p role="alert" className="p-6 text-rose">Нет доступа к этому лиду.</p>;
     return <PoolLeadPreview lead={query.data} />;
   }
   return <EditableLeadCard leadId={leadId} />;
@@ -76,6 +80,7 @@ function EditableLeadCard({ leadId }: Props) {
   const unclaim = useUnclaimLead();
   const claim = useClaimLead();
   const me = useMe().data;
+  const usersQuery = useUsers();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -239,6 +244,9 @@ function EditableLeadCard({ leadId }: Props) {
   const isLost = !!displayStage?.is_lost;
   const closedAt = isWon ? lead.won_at : isLost ? lead.lost_at : null;
   const isClosed = isWon || isLost;
+  const canManage = canManageLead(me, lead);
+  const ownerUser = usersQuery.data?.items.find((u) => u.id === lead.assigned_to);
+  const ownerName = ownerUser?.name || ownerUser?.email || "ответственный";
   const wonStage = stages.find((s) => s.is_won) ?? null;
   const lostStageRef = stages.find((s) => s.is_lost) ?? null;
 
@@ -285,6 +293,7 @@ function EditableLeadCard({ leadId }: Props) {
             onFindDuplicates={() => setDupOpen(true)}
             onDelete={() => setDeleteOpen(true)}
             onStageSelect={handleStageSelect}
+            readOnly={!canManage}
             onRename={(name) =>
               updateLead.mutate(
                 { company_name: name },
@@ -320,12 +329,18 @@ function EditableLeadCard({ leadId }: Props) {
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6">
         {/* On md+ the tab strip takes its own row over the right column, so
             the first left card lines up with the top of the tab content. */}
+        {!canManage && (
+          <p className="mb-4 rounded-card border border-brand-border bg-brand-soft px-4 py-2 type-caption text-brand-primary">
+            Вы участник лида. Этап, поля и передачу меняет ответственный — {ownerName}.
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-[340px_minmax(0,1fr)] gap-4 md:gap-x-6">
           {/* Left column — key info, always visible regardless of the active tab */}
           <div className="min-w-0 md:col-start-1 md:row-start-2">
             <LeadLeftColumn
               lead={lead}
               onOpenTab={(t) => setActiveTab(t as TabKey)}
+              readOnly={!canManage}
             />
           </div>
 
@@ -378,6 +393,7 @@ function EditableLeadCard({ leadId }: Props) {
       </Tabs>
 
       <MobileActionBar
+        readOnly={!canManage}
         lead={lead}
         stages={stages}
         currentStageId={lead.stage_id}

@@ -31,6 +31,7 @@ export function TransferModal({ leadId, currentAssignedTo, onClose, onSuccess }:
 
   const [toUserId, setToUserId] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  const [keepAsParticipant, setKeepAsParticipant] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const users = usersQuery.data?.items ?? [];
@@ -47,7 +48,12 @@ export function TransferModal({ leadId, currentAssignedTo, onClose, onSuccess }:
     }
 
     transfer.mutate(
-      { leadId, to_user_id: toUserId, comment: comment.trim() || null },
+      {
+        leadId,
+        to_user_id: toUserId,
+        comment: comment.trim() || null,
+        keep_as_participant: keepAsParticipant,
+      },
       {
         onSuccess: () => {
           onSuccess();
@@ -129,6 +135,16 @@ export function TransferModal({ leadId, currentAssignedTo, onClose, onSuccess }:
               className="w-full px-3 py-2 text-sm bg-brand-bg border border-brand-border rounded-xl outline-none focus:border-brand-accent/40 focus:bg-white resize-none transition"
             />
           </div>
+
+          <label className="mb-4 flex items-start gap-2 text-sm text-brand-primary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={keepAsParticipant}
+              onChange={(e) => setKeepAsParticipant(e.target.checked)}
+              className="mt-0.5 shrink-0"
+            />
+            <span>Остаться участником — продолжать видеть карточку</span>
+          </label>
 
           {/* Error */}
           {error && (

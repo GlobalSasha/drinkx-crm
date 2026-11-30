@@ -125,7 +125,10 @@ async def activity_file_access_guard(
     if activity is None:
         # Обработчик ответит своим 404 — здесь не раскрываем, есть ли файл.
         return
-    await ensure_lead_access(db, lead_id=activity.lead_id, user=user)
+    await ensure_lead_access(
+        db, lead_id=activity.lead_id, user=user,
+        write=request.method not in ("GET", "HEAD"),
+    )
 
 
 # Страж доступа к лиду — тот же, что на роутере `/leads`. Этот роутер

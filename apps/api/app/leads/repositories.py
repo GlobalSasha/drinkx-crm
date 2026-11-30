@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from sqlalchemy import and_, cast, func, nullslast, select, text, true, update
+from sqlalchemy import and_, cast, func, nullslast, or_, select, text, true, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -331,12 +331,17 @@ async def list_leads(
     priority: str | None = None,
     deal_type: str | None = None,
     assigned_to: uuid.UUID | None = None,
+    with_participating: bool = False,
     q: str | None = None,
     form_id: uuid.UUID | None = None,
     page: int = 1,
     page_size: int = 50,
 ) -> tuple[list[Lead], int]:
     """Return (rows, total) — only assignment_status='assigned' leads.
+
+    `with_participating`: к лидам `assigned_to` добавить те, где он
+    участник (`lead_participants`) — так человек видит у себя и чужие
+    лиды, куда его позвали.
 
     Sprint 2.3 G2: pipeline_id filter scopes the result set to one
     voronka. The /pipeline switcher passes the user-selected pipeline
@@ -365,7 +370,20 @@ async def list_leads(
         base = base.where(Lead.priority == priority)
     if deal_type is not None:
         base = base.where(Lead.deal_type == deal_type)
-    if assigned_to is not None:
+    if assigned_to is not None and with_participating:
+        from app.leads.models import LeadParticipant
+
+        base = base.where(
+            or_(
+                Lead.assigned_to == assigned_to,
+                Lead.id.in_(
+                    select(LeadParticipant.lead_id).where(
+                        LeadParticipant.user_id == assigned_to
+                    )
+                ),
+            )
+        )
+    elif assigned_to is not None:
         base = base.where(Lead.assigned_to == assigned_to)
     if q is not None:
         base = base.where(Lead.company_name.ilike(f"%{q}%"))

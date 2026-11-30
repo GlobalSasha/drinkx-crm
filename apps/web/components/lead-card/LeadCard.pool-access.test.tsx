@@ -18,8 +18,7 @@ describe("LeadCard — граница свободной карточки", () =
   });
   it.each([
     [{ id: "m1", role: "manager", can_access_lead_pool: false }, null],
-    [{ id: "m1", role: "manager", can_access_lead_pool: true }, "m2"],
-  ])("отказ без разрешения или для чужого лида", (me, assigned) => {
+  ])("отказ без разрешения на свободную карточку", (me, assigned) => {
     meMock.mockReturnValue({ data: me });
     leadMock.mockReturnValue({ data: { assigned_to: assigned } });
     render(<LeadCard leadId="l1" />);
@@ -28,9 +27,11 @@ describe("LeadCard — граница свободной карточки", () =
   });
   it.each([
     [{ id: "m1", role: "manager", can_access_lead_pool: false }, "m1"],
+    // Менеджер, которому сервер отдал чужой лид, — участник: читает карточку.
+    [{ id: "m1", role: "manager", can_access_lead_pool: true }, "m2"],
     [{ id: "a1", role: "admin" }, null],
     [{ id: "h1", role: "head" }, null],
-  ])("свой лид и руководство переходят к полной карточке", (me, assigned) => {
+  ])("свой лид, лид-участие и руководство переходят к полной карточке", (me, assigned) => {
     meMock.mockReturnValue({ data: me });
     leadMock.mockReturnValue({ data: { assigned_to: assigned } });
     // Sentinels prove selection of the existing editable branch.

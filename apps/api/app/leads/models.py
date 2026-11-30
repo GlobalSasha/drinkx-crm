@@ -333,3 +333,34 @@ class LeadStageHistory(Base, UUIDPrimaryKeyMixin):
     __table_args__ = (
         sa.Index("ix_lead_stage_history_lead_entered", "lead_id", "entered_at"),
     )
+
+
+class LeadParticipant(Base, UUIDPrimaryKeyMixin):
+    """Участник лида — второй менеджер рядом с ответственным (migration 0066).
+
+    Ответственный у лида один (`leads.assigned_to`), участников сколько
+    угодно. Участник видит карточку, пишет комментарии, звонит и ведёт свои
+    задачи, но этап, поля, передачу и закрытие меняет только ответственный
+    (см. `app/leads/access.py`). Все цифры по менеджерам считаются по
+    ответственному — участники их не удваивают.
+    """
+
+    __tablename__ = "lead_participants"
+
+    lead_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    added_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        sa.UniqueConstraint("lead_id", "user_id", name="uq_lead_participants_lead_user"),
+        sa.Index("ix_lead_participants_user", "user_id"),
+    )

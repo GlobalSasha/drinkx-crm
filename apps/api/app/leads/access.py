@@ -1,9 +1,15 @@
 """Кто может открыть этот лид и его дочерние записи.
 
 Правило одно на всё приложение: руководитель и админ читают любой лид своего
-рабочего пространства, менеджер — только тот, что закреплён за ним. Чужой лид
-и лид другого пространства неотличимы: и там и там 404, потому что 403 сам по
-себе подтверждает, что такой лид существует.
+рабочего пространства, менеджер — тот, что закреплён за ним, и тот, где он
+участник (`lead_participants`). Чужой лид и лид другого пространства
+неотличимы: и там и там 404, потому что 403 сам по себе подтверждает, что
+такой лид существует.
+
+Участник видит всё, но меняет немногое: комментарии, звонки, свои задачи и
+файлы (`_PARTICIPANT_WRITES`), а ещё может сам выйти из лида. Этап, поля,
+контакты, КП, передачу и закрытие меняет только ответственный — участнику на
+это 403: лид он и так видит, скрывать нечего.
 
 Живёт отдельным модулем, а не внутри `app/leads/routers.py`, потому что
 пользователей у правила двое: сам роутер `/leads` и `/leads/{id}/tasks` из
@@ -17,6 +23,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import current_user
@@ -28,16 +35,63 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
 
 
-def may_access_lead(user: User, lead) -> bool:
-    """Одно правило на всё приложение, в виде чистой функции."""
-    if lead is None:
+def _participant_forbidden() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Это меняет только ответственный за лид",
+    )
+
+
+# Что участник может менять в чужом лиде: (метод, конец шаблона маршрута).
+# Остальные права на запись проверяет сам обработчик — задачу трогает её
+# автор или исполнитель, комментарий правит автор.
+_PARTICIPANT_WRITES = (
+    ("POST", "/leads/{lead_id}/activities"),
+    ("POST", "/leads/{lead_id}/activities/{activity_id}/complete-task"),
+    ("POST", "/leads/{lead_id}/activities/{activity_id}/reopen-task"),
+    ("PATCH", "/leads/{lead_id}/activities/{activity_id}"),
+    ("PATCH", "/leads/{lead_id}/activities/{activity_id}/comment"),
+    ("DELETE", "/leads/{lead_id}/activities/{activity_id}"),
+    ("POST", "/leads/{lead_id}/activities/{activity_id}/restore"),
+    ("POST", "/leads/{lead_id}/feed/ask-blake"),
+    ("POST", "/leads/{lead_id}/inbox/call"),
+    ("POST", "/leads/{lead_id}/files"),
+    ("POST", "/leads/{lead_id}/tasks/{task_id}/files"),
+    ("DELETE", "/leads/{lead_id}/participants/{user_id}"),
+)
+
+
+def may_access_lead(user: User, lead, *, participant: bool = False) -> bool:
+    """Одно правило на всё приложение, в виде чистой функции.
+
+    `participant` — состоит ли пользователь в участниках лида; узнаёт это
+    вызывающий (`is_participant`), чтобы функция оставалась чистой."""
+    if lead is None or lead.workspace_id != user.workspace_id:
         return False
     if user.role in ("admin", "head"):
-        return lead.workspace_id == user.workspace_id
-    return lead.workspace_id == user.workspace_id and lead.assigned_to == user.id
+        return True
+    return lead.assigned_to == user.id or participant
 
 
-async def ensure_lead_access(db: AsyncSession, *, lead_id, user: User):
+def may_manage_lead(user: User, lead) -> bool:
+    """Менять лид целиком: ответственный, руководитель или админ."""
+    if lead is None or lead.workspace_id != user.workspace_id:
+        return False
+    return user.role in ("admin", "head") or lead.assigned_to == user.id
+
+
+async def is_participant(db: AsyncSession, *, lead_id, user_id) -> bool:
+    from app.leads.models import LeadParticipant
+
+    row = await db.execute(
+        select(LeadParticipant.id).where(
+            LeadParticipant.lead_id == lead_id, LeadParticipant.user_id == user_id
+        )
+    )
+    return row.first() is not None
+
+
+async def ensure_lead_access(db: AsyncSession, *, lead_id, user: User, write: bool = False):
     """Проверка доступа к лиду для обработчиков, которым путь к нему даёт
     не сам путь, а дочерний объект.
 
@@ -48,16 +102,21 @@ async def ensure_lead_access(db: AsyncSession, *, lead_id, user: User):
     переписать его, минуя карточку.
 
     Возвращает лид, если доступ есть. Иначе 404: «нет такого» и «есть, но
-    не ваш» должны отвечать одинаково.
+    не ваш» должны отвечать одинаково. `write=True` — запрос что-то меняет:
+    участнику на это 403, менять может только ответственный.
     """
     from app.leads.repositories import get_by_id
 
     if lead_id is None:
         return None
     lead = await get_by_id(db, lead_id, user.workspace_id)
-    if not may_access_lead(user, lead):
-        raise _not_found()
-    return lead
+    if may_manage_lead(user, lead):
+        return lead
+    if lead is not None and await is_participant(db, lead_id=lead.id, user_id=user.id):
+        if write:
+            raise _participant_forbidden()
+        return lead
+    raise _not_found()
 
 
 async def lead_access_guard(
@@ -98,4 +157,8 @@ async def lead_access_guard(
         if (lead is not None and lead.deleted_at is None
                 and lead.assignment_status == "pool" and lead.assigned_to is None):
             return
-    await ensure_lead_access(db, lead_id=lead_uuid, user=user)
+    write = request.method not in ("GET", "HEAD") and not any(
+        request.method == method and route_path.endswith(tail)
+        for method, tail in _PARTICIPANT_WRITES
+    )
+    await ensure_lead_access(db, lead_id=lead_uuid, user=user, write=write)
