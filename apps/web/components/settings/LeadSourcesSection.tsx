@@ -18,6 +18,19 @@ import {
 import { useMe } from "@/lib/hooks/use-me";
 import type { LeadSource } from "@/lib/types";
 import { C } from "@/lib/design-system";
+import { ApiError } from "@/lib/api-client";
+
+/** Server's 409 text («эта метка уже у другого источника») or a generic one. */
+function errorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    const detail = (err.body as { detail?: unknown } | null)?.detail;
+    if (typeof detail === "string") return detail;
+  }
+  return "Не удалось сохранить";
+}
+
+const TAG_INPUT =
+  "w-36 type-body font-mono bg-brand-bg border border-brand-border rounded-lg px-2 py-1.5 outline-none focus:border-brand-accent";
 
 export function LeadSourcesSection() {
   const { data: sources = [], isLoading } = useLeadSources(false);
@@ -27,16 +40,23 @@ export function LeadSourcesSection() {
   const create = useCreateLeadSource();
   const [newName, setNewName] = useState("");
   const [newPaid, setNewPaid] = useState(false);
+  const [newTag, setNewTag] = useState("");
 
   function addSource() {
     const name = newName.trim();
     if (!name) return;
     create.mutate(
-      { name, is_paid: newPaid, sort_order: (sources.length + 1) * 10 },
+      {
+        name,
+        is_paid: newPaid,
+        sort_order: (sources.length + 1) * 10,
+        utm_key: newTag.trim() || null,
+      },
       {
         onSuccess: () => {
           setNewName("");
           setNewPaid(false);
+          setNewTag("");
         },
       },
     );
@@ -49,6 +69,12 @@ export function LeadSourcesSection() {
         <p className="type-caption text-brand-muted mt-1">
           Откуда появился лид — список выбирается при создании лида и группирует
           сводку руководителя. Отметь «платный» для рекламных каналов.
+        </p>
+        <p className="type-caption text-brand-muted mt-1">
+          Метка с сайта — значение <span className="font-mono">utm_source</span> в
+          ссылке: заявка с сайта по ссылке{" "}
+          <span className="font-mono whitespace-nowrap">?utm_source=youtube</span> сама получит
+          источник с меткой <span className="font-mono">youtube</span>.
         </p>
       </div>
 
@@ -72,6 +98,13 @@ export function LeadSourcesSection() {
             placeholder="Название источника"
             className="flex-1 min-w-[10rem] type-body bg-brand-bg border border-brand-border rounded-lg px-2 py-1.5 outline-none focus:border-brand-accent"
           />
+          <input
+            value={newTag}
+            onChange={(e) => setNewTag(e.target.value)}
+            placeholder="метка с сайта"
+            aria-label="Метка с сайта"
+            className={TAG_INPUT}
+          />
           <label className="inline-flex items-center gap-1.5 type-caption text-brand-muted select-none">
             <input
               type="checkbox"
@@ -90,6 +123,9 @@ export function LeadSourcesSection() {
             <Plus size={13} />
             Добавить
           </button>
+          {create.isError && (
+            <p className="w-full type-caption text-rose">{errorText(create.error)}</p>
+          )}
         </div>
       )}
     </div>
@@ -100,10 +136,20 @@ function SourceRow({ source, canEdit }: { source: LeadSource; canEdit: boolean }
   const update = useUpdateLeadSource();
   const del = useDeleteLeadSource();
   const [name, setName] = useState(source.name);
+  const [tag, setTag] = useState(source.utm_key ?? "");
 
   function saveName() {
     const v = name.trim();
     if (v && v !== source.name) update.mutate({ id: source.id, patch: { name: v } });
+  }
+
+  function saveTag() {
+    const v = tag.trim().toLowerCase();
+    if (v === (source.utm_key ?? "")) return;
+    update.mutate(
+      { id: source.id, patch: { utm_key: v } },
+      { onError: () => setTag(source.utm_key ?? "") },
+    );
   }
 
   return (
@@ -115,6 +161,20 @@ function SourceRow({ source, canEdit }: { source: LeadSource; canEdit: boolean }
         disabled={!canEdit}
         className="flex-1 min-w-[10rem] type-body bg-transparent border border-transparent hover:border-brand-border rounded-lg px-2 py-1 outline-none focus:border-brand-accent disabled:opacity-70"
       />
+      {canEdit ? (
+        <input
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+          onBlur={saveTag}
+          placeholder="метка с сайта"
+          aria-label="Метка с сайта"
+          className={TAG_INPUT}
+        />
+      ) : (
+        source.utm_key && (
+          <span className="type-caption font-mono text-brand-muted">{source.utm_key}</span>
+        )
+      )}
       <label className="inline-flex items-center gap-1.5 type-caption text-brand-muted select-none">
         <input
           type="checkbox"
@@ -151,6 +211,9 @@ function SourceRow({ source, canEdit }: { source: LeadSource; canEdit: boolean }
             <Trash2 size={14} />
           </button>
         )
+      )}
+      {update.isError && (
+        <p className="w-full type-caption text-rose">{errorText(update.error)}</p>
       )}
     </li>
   );
