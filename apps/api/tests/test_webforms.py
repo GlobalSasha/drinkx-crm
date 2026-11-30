@@ -336,7 +336,8 @@ async def test_form_submission_activity_created():
     async def _no_utm(*_a, **_k):
         return {"utm_source_id": None, "utm_medium_id": None, "utm_campaign_id": None}
 
-    with patches[0], patches[1], patches[2], patches[3], patch("app.utm.services.resolve_utm", new=_no_utm):
+    with patches[0], patches[1], patches[2], patches[3], patch("app.utm.services.resolve_utm", new=_no_utm), \
+            patch("app.lead_sources.services.match_utm_source", new=AsyncMock(return_value=None)):
         lead = await lf_mod.create_lead_from_submission(
             session,
             form=form,
@@ -878,3 +879,74 @@ async def test_dedup_hit_does_not_reroute_existing_lead():
 
     assert existing.assignment_status == "assigned"
     assert [a for a in activities if a.get("type") == "task"] == []
+
+
+# ---------------------------------------------------------------------------
+# «Метка с сайта»: utm_source → lead source
+# ---------------------------------------------------------------------------
+
+_NO_UTM_IDS = {"utm_source_id": None, "utm_medium_id": None, "utm_campaign_id": None}
+
+
+@pytest.mark.asyncio
+async def test_new_lead_gets_source_by_utm():
+    """A new form lead whose utm_source matches a source's site tag gets
+    that source; the matcher is asked with the raw utm_source."""
+    from contextlib import ExitStack
+    from app.forms import lead_factory as lf_mod
+
+    leads, _activities, patches = _make_lead_factory_env()
+    source_id = uuid.uuid4()
+    matcher = AsyncMock(return_value=source_id)
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        stack.enter_context(patch("app.utm.services.resolve_utm", new=AsyncMock(return_value=_NO_UTM_IDS)))
+        stack.enter_context(patch("app.lead_sources.services.match_utm_source", new=matcher))
+        lead = await lf_mod.create_lead_from_submission(
+            _make_session(), form=_make_form(),
+            payload={"company": "ООО Кофейня"},
+            source_domain="drinkx.ru", utm={"utm_source": "YouTube"},
+        )
+
+    assert len(leads) == 1
+    assert lead.source_id == source_id
+    assert matcher.await_args.kwargs["utm_source"] == "YouTube"
+    assert matcher.await_args.kwargs["workspace_id"] == WS
+
+
+@pytest.mark.asyncio
+async def test_existing_lead_source_untouched_by_utm():
+    """Dedup hit: the existing lead keeps its source — no matching at all."""
+    from contextlib import ExitStack
+    from app.forms import lead_factory as lf_mod
+
+    _leads, _activities, patches = _make_lead_factory_env()
+    existing = MagicMock()
+    existing.id = uuid.uuid4()
+    existing.workspace_id = WS
+    existing.email = "dup@acme.ru"
+    existing.phone = None
+    existing.primary_contact_id = uuid.uuid4()
+    kept = uuid.uuid4()
+    existing.source_id = kept
+    matcher = AsyncMock(return_value=uuid.uuid4())
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        stack.enter_context(patch.object(
+            lf_mod, "_find_existing_lead", new=AsyncMock(return_value=existing),
+        ))
+        stack.enter_context(patch(
+            "app.automation_builder.services.safe_evaluate_trigger", new=AsyncMock(),
+        ))
+        stack.enter_context(patch("app.utm.services.resolve_utm", new=AsyncMock(return_value=_NO_UTM_IDS)))
+        stack.enter_context(patch("app.lead_sources.services.match_utm_source", new=matcher))
+        await lf_mod.create_lead_from_submission(
+            _make_session(), form=_make_form(),
+            payload={"company": "ACME", "email": "dup@acme.ru"},
+            source_domain="acme.ru", utm={"utm_source": "youtube"},
+        )
+
+    matcher.assert_not_awaited()
+    assert existing.source_id == kept

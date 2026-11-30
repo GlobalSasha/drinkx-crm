@@ -359,6 +359,16 @@ async def create_lead_from_submission(
         lead.utm_medium_id = ids["utm_medium_id"]
         lead.utm_campaign_id = ids["utm_campaign_id"]
 
+        # «Метка с сайта»: a brand-new lead whose utm_source matches a lead
+        # source's site tag gets that source instead of the generic «Сайт».
+        # A dedup hit keeps whatever source the existing lead already has.
+        if existing is None:
+            from app.lead_sources.services import match_utm_source
+
+            lead.source_id = await match_utm_source(
+                session, workspace_id=form.workspace_id, utm_source=utm.get("utm_source")
+            )
+
     # Sprint «Website Leads Intake»: route to the form's fixed owner and
     # drop a "Связаться" task. No owner → lead stays in pool (legacy
     # behaviour). Deterministic, NOT AI — this is system-created routing.
