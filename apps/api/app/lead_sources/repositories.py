@@ -37,6 +37,17 @@ async def get_by_name(
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def get_by_utm_key(
+    db: AsyncSession, *, workspace_id: uuid.UUID, utm_key: str, active_only: bool = False
+) -> LeadSource | None:
+    stmt = select(LeadSource).where(
+        LeadSource.workspace_id == workspace_id, LeadSource.utm_key == utm_key
+    )
+    if active_only:
+        stmt = stmt.where(LeadSource.is_active.is_(True))
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
 async def create_source(db: AsyncSession, source: LeadSource) -> LeadSource:
     db.add(source)
     await db.flush()

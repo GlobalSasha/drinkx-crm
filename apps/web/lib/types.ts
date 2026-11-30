@@ -188,12 +188,15 @@ export interface LeadSource {
   is_paid: boolean;
   is_system: boolean;
   sort_order: number;
+  /** «Метка с сайта»: заявка с таким utm_source получает этот источник. */
+  utm_key: string | null;
 }
 
 export interface LeadSourceCreate {
   name: string;
   is_paid?: boolean;
   sort_order?: number;
+  utm_key?: string | null;
 }
 
 export interface LeadSourceUpdate {
@@ -201,6 +204,8 @@ export interface LeadSourceUpdate {
   is_active?: boolean;
   is_paid?: boolean;
   sort_order?: number;
+  /** "" снимает метку. */
+  utm_key?: string;
 }
 
 /** CEO overview (Sprint CEO G4/G5). */

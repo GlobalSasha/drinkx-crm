@@ -89,3 +89,78 @@ async def test_delete_system_blocked_but_custom_ok(db, workspace):
     )
     await svc.delete_source(db, source_id=custom.id, workspace_id=workspace.id)
     assert await repo.get_by_name(db, workspace_id=workspace.id, name="Сарафан") is None
+
+
+# ---- «Метка с сайта» (utm_key) -------------------------------------------
+
+
+@skip_no_pg
+async def test_utm_key_normalized_on_create(db, workspace):
+    src = await svc.create_source(
+        db, workspace_id=workspace.id,
+        payload=LeadSourceCreateIn(name="Ютуб обзор", utm_key="  YouTube "),
+    )
+    assert src.utm_key == "youtube"
+
+    plain = await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="Нетворк", utm_key="   ")
+    )
+    assert plain.utm_key is None
+
+
+@skip_no_pg
+async def test_utm_key_blank_clears_and_omitted_keeps(db, workspace):
+    src = await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="СМИ", utm_key="smi")
+    )
+    # Field not sent → unchanged.
+    await svc.update_source(
+        db, source_id=src.id, workspace_id=workspace.id, payload=LeadSourceUpdateIn(is_paid=True)
+    )
+    assert src.utm_key == "smi"
+    # Empty string → cleared.
+    await svc.update_source(
+        db, source_id=src.id, workspace_id=workspace.id, payload=LeadSourceUpdateIn(utm_key="")
+    )
+    assert src.utm_key is None
+
+
+@skip_no_pg
+async def test_utm_key_conflict_on_create_and_update(db, workspace):
+    await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="Ютуб", utm_key="youtube")
+    )
+    with pytest.raises(svc.LeadSourceUtmKeyConflict):
+        await svc.create_source(
+            db, workspace_id=workspace.id,
+            payload=LeadSourceCreateIn(name="Ютуб 2", utm_key="YOUTUBE"),
+        )
+    other = await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="Лид-магнит")
+    )
+    with pytest.raises(svc.LeadSourceUtmKeyConflict):
+        await svc.update_source(
+            db, source_id=other.id, workspace_id=workspace.id,
+            payload=LeadSourceUpdateIn(utm_key="youtube"),
+        )
+
+
+@skip_no_pg
+async def test_match_utm_source(db, workspace):
+    yt = await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="Ютуб", utm_key="youtube")
+    )
+    off = await svc.create_source(
+        db, workspace_id=workspace.id, payload=LeadSourceCreateIn(name="СМИ", utm_key="smi")
+    )
+    await svc.update_source(
+        db, source_id=off.id, workspace_id=workspace.id, payload=LeadSourceUpdateIn(is_active=False)
+    )
+
+    wid = workspace.id
+    assert await svc.match_utm_source(db, workspace_id=wid, utm_source=" YouTube ") == yt.id
+    assert await svc.match_utm_source(db, workspace_id=wid, utm_source="other") is None
+    assert await svc.match_utm_source(db, workspace_id=wid, utm_source=None) is None
+    assert await svc.match_utm_source(db, workspace_id=wid, utm_source="") is None
+    # Disabled source is not picked up.
+    assert await svc.match_utm_source(db, workspace_id=wid, utm_source="smi") is None

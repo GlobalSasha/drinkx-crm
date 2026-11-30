@@ -54,6 +54,11 @@ async def create_lead_source(
             status_code=status.HTTP_409_CONFLICT,
             detail="источник с таким названием уже есть",
         ) from exc
+    except svc.LeadSourceUtmKeyConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="эта метка уже у другого источника",
+        ) from exc
     await log_audit_event(
         db,
         workspace_id=user.workspace_id,
@@ -86,6 +91,11 @@ async def update_lead_source(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="источник с таким названием уже есть",
+        ) from exc
+    except svc.LeadSourceUtmKeyConflict as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="эта метка уже у другого источника",
         ) from exc
     await db.commit()
     return source  # type: ignore[return-value]
