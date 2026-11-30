@@ -29,9 +29,11 @@ function formatValidUntil(iso: string | null): string | null {
 
 interface Props {
   lead: LeadOut;
+  /** Участник лида: КП можно открыть и распечатать, но не создать и не менять. */
+  readOnly?: boolean;
 }
 
-export function QuoteTab({ lead }: Props) {
+export function QuoteTab({ lead, readOnly = false }: Props) {
   const { data: quotes = [], isLoading } = useLeadQuotes(lead.id);
   const createQuote = useCreateQuote(lead.id);
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function QuoteTab({ lead }: Props) {
       <QuoteBuilder
         leadId={lead.id}
         quoteId={openQuoteId}
+        readOnly={readOnly}
         onClose={() => setOpenQuoteId(null)}
       />
     );
@@ -65,7 +68,7 @@ export function QuoteTab({ lead }: Props) {
         <p className={`type-caption ${C.color.muted}`}>
           Коммерческие предложения · {quotes.length}
         </p>
-        <button
+        {!readOnly && <button
           type="button"
           onClick={handleCreate}
           disabled={createQuote.isPending}
@@ -77,15 +80,16 @@ export function QuoteTab({ lead }: Props) {
             <Plus size={13} />
           )}
           Новый КП
-        </button>
+        </button>}
       </div>
 
       {quotes.length === 0 ? (
         <div className="rounded-card border border-dashed border-brand-border bg-white px-4 py-10 text-center">
           <FileText size={22} className="mx-auto text-brand-muted" />
           <p className="type-caption text-brand-muted mt-2.5">
-            Пока нет ни одного КП. Создайте первый — соберите позиции из
-            каталога или вручную.
+            {readOnly
+              ? "Пока нет ни одного КП."
+              : "Пока нет ни одного КП. Создайте первый — соберите позиции из каталога или вручную."}
           </p>
         </div>
       ) : (

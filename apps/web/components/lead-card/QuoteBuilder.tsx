@@ -84,9 +84,11 @@ interface Props {
   leadId: string;
   quoteId: string;
   onClose: () => void;
+  /** Участник лида: КП только для просмотра и печати. */
+  readOnly?: boolean;
 }
 
-export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
+export function QuoteBuilder({ leadId, quoteId, onClose, readOnly = false }: Props) {
   const { data: quote, isLoading, isError } = useQuote(quoteId);
   const { data: contacts = [] } = useContacts(leadId);
   const { data: lead } = useLead(leadId);
@@ -110,7 +112,7 @@ export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
     }
   }, [quote, form]);
 
-  const editable = quote?.status === "draft";
+  const editable = !readOnly && quote?.status === "draft";
 
   const totals = useMemo(() => {
     if (!form) return null;
@@ -323,7 +325,11 @@ export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
         </div>
       </div>
 
-      {!editable && (
+      {readOnly ? (
+        <p className="type-hint text-brand-muted bg-brand-panel rounded-card px-3.5 py-2.5">
+          Вы участник лида — КП можно посмотреть и распечатать. Меняет его ответственный.
+        </p>
+      ) : !editable && (
         <p className="type-hint text-brand-muted bg-brand-panel rounded-card px-3.5 py-2.5">
           КП уже отправлено — позиции зафиксированы. Доступна только смена статуса.
         </p>
@@ -527,7 +533,7 @@ export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
           </>
         )}
 
-        {quote.status === "sent" && (
+        {!readOnly && quote.status === "sent" && (
           <>
             <button
               type="button"
@@ -557,7 +563,7 @@ export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
           <Printer size={14} />
           Печать / PDF
         </button>
-        <button
+        {!readOnly && <button
           type="button"
           onClick={applyDeal}
           disabled={applyToDeal.isPending}
@@ -571,7 +577,7 @@ export function QuoteBuilder({ leadId, quoteId, onClose }: Props) {
             <Wallet size={14} />
           )}
           {dealApplied ? "Применено" : "Сумма сделки = итог"}
-        </button>
+        </button>}
 
         {editable && (
           <button

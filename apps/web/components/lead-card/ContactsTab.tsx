@@ -22,6 +22,8 @@ import { Badge } from "@/components/ui/Badge";
 
 interface Props {
   lead: LeadOut;
+  /** Участник лида: контакты видны, менять их может только ответственный. */
+  readOnly?: boolean;
 }
 
 const AVATAR_COLORS = [
@@ -54,7 +56,7 @@ function colorFor(seed: string): string {
   return AVATAR_COLORS[idx];
 }
 
-export function ContactsTab({ lead }: Props) {
+export function ContactsTab({ lead, readOnly = false }: Props) {
   const { data: contacts = [], isLoading } = useContacts(lead.id);
   const setPrimary = useSetPrimaryContact(lead.id);
   const [editingContact, setEditingContact] = useState<ContactOut | null>(null);
@@ -86,7 +88,9 @@ export function ContactsTab({ lead }: Props) {
 
       {contacts.length === 0 ? (
         <p className="type-hint text-brand-muted py-6 text-center">
-          Контактов пока нет. Добавьте первый — он попадёт в список ЛПР.
+          {readOnly
+            ? "Контактов пока нет."
+            : "Контактов пока нет. Добавьте первый — он попадёт в список ЛПР."}
         </p>
       ) : (
         <ul className="space-y-2.5">
@@ -95,6 +99,7 @@ export function ContactsTab({ lead }: Props) {
               key={c.id}
               contact={c}
               isPrimary={lead.primary_contact_id === c.id}
+              readOnly={readOnly}
               onEdit={() => setEditingContact(c)}
               onTogglePrimary={() => {
                 const next = lead.primary_contact_id === c.id ? null : c.id;
@@ -105,14 +110,14 @@ export function ContactsTab({ lead }: Props) {
         </ul>
       )}
 
-      <button
+      {!readOnly && <button
         type="button"
         onClick={() => setAddingNew(true)}
         className={`inline-flex items-center gap-1.5 px-4 py-1.5 type-body font-semibold ${C.button.ghost} mt-2`}
       >
         <Plus size={13} />
         Добавить контакт
-      </button>
+      </button>}
 
       {(editingContact || addingNew) && (
         <ContactEditModal
@@ -131,11 +136,13 @@ export function ContactsTab({ lead }: Props) {
 function ContactRow({
   contact,
   isPrimary,
+  readOnly,
   onEdit,
   onTogglePrimary,
 }: {
   contact: ContactOut;
   isPrimary: boolean;
+  readOnly: boolean;
   onEdit: () => void;
   onTogglePrimary: () => void;
 }) {
@@ -150,13 +157,17 @@ function ContactRow({
 
   return (
     <li
-      className={`rounded-card border bg-white p-3.5 cursor-pointer transition-colors ${
+      className={`rounded-card border bg-white p-3.5 transition-colors ${
+        readOnly ? "" : "cursor-pointer"
+      } ${
         isPrimary
           ? "border-brand-accent ring-1 ring-brand-accent/30"
-          : "border-brand-border hover:border-brand-accent"
+          : readOnly
+            ? "border-brand-border"
+            : "border-brand-border hover:border-brand-accent"
       }`}
-      onClick={onEdit}
-      role="button"
+      onClick={readOnly ? undefined : onEdit}
+      role={readOnly ? undefined : "button"}
     >
       <div className="flex items-start gap-3">
         <span
@@ -168,7 +179,7 @@ function ContactRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <button
+              {!readOnly && <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -187,7 +198,7 @@ function ContactRow({
                   size={14}
                   fill={isPrimary ? "currentColor" : "none"}
                 />
-              </button>
+              </button>}
               <p className={`type-label ${C.color.text}`}>
                 {displayName}
               </p>
@@ -207,7 +218,7 @@ function ContactRow({
                 <VerifyBadge status={contact.verified_status} confidence={contact.confidence} />
               )}
             </div>
-            <button
+            {!readOnly && <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -217,7 +228,7 @@ function ContactRow({
             >
               <Pencil size={11} />
               Изменить
-            </button>
+            </button>}
           </div>
 
           {contact.title && (
