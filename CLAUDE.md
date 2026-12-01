@@ -168,9 +168,33 @@ killed by errors that `tsc` happily passed. Before opening a frontend PR:
 For backend changes: `python -m py_compile` on touched modules + `pytest`
 (at minimum collection: `pytest --collect-only`).
 
+## Руководство `/guide` — в том же PR, что и фича
+
+Менеджеры и руководители учатся по `/guide` (crm.drinkx.tech/guide), поэтому он
+обязан совпадать с продуктом. Любой PR, который добавляет, убирает или
+переименовывает то, что видит пользователь (экран, пункт меню, кнопку, вкладку,
+поле, правило подсчёта, права роли), в том же PR правит:
+
+1. `apps/web/lib/releases.ts` — запись в «Что нового»: в начало массива, если
+   это самый свежий релиз, иначе по дате. Пишем простым языком, что изменилось
+   и где это найти.
+2. `apps/web/app/(app)/guide/page.tsx` — раздел, где фича описана: в версии
+   менеджера, руководителя или в обеих. Новый экран — новый `<Section>` и пункт
+   `TOC`. Удалённую фичу из текста убираем, а не оставляем «на потом».
+
+Текст сверяем с живым компонентом: подписи кнопок и вкладок — дословно. Чисто
+технический PR (рефакторинг, инфраструктура, тесты) гайд не трогает — тогда в
+описании PR пишем «гайд не меняется». Подробности:
+`docs/brain/06_OPERATING_PROTOCOL.md` → «Manager-facing docs».
+Проверка «Guide check» (`.github/workflows/guide-check.yml`) краснеет, если PR
+меняет `apps/web/app` или `apps/web/components`, а гайд — нет. Выкладку она не
+блокирует; снимается обновлением гайда или галочкой «Гайд не меняется».
+
 ## When you finish a unit of work
 
 1. Tick the checkbox in `docs/brain/04_NEXT_SPRINT.md`
+   — and if users see the change, update `/guide` + «Что нового» in the same PR
+     (section above)
 2. Commit with a one-line summary that mentions the sprint gate (e.g. `G1`, `G2`)
 3. If tests pass, push
 4. If you blocked on something (env var, account, decision), write a `> [BLOCKED]`
