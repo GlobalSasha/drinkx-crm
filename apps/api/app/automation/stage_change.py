@@ -64,23 +64,52 @@ PostAction = Callable[[TransitionContext, AsyncSession], Awaitable[None]]
 # Pre-checks
 # ---------------------------------------------------------------------------
 
-async def check_economic_buyer_for_stage_6_plus(
+# Гейт «Экономический покупатель» начинается с этапа договора. Воронку
+# каждый workspace настраивает сам, поэтому этап ищем по слову в названии,
+# а не по номеру: в боевой воронке на позиции 6 стоит «Коммерческое
+# предложение», и правило по номеру срабатывало раньше «Договора».
+CONTRACT_STAGE_MARKER = "договор"
+# Воронка без этапа со словом «договор» — старое правило по номеру
+# (в DEFAULT_STAGES на позиции 6 как раз «Договор / пилот»).
+FALLBACK_GATE_POSITION = 6
+
+
+def economic_buyer_gate_position(stages) -> int:
+    """Позиция, начиная с которой нужен Экономический покупатель.
+
+    Первый незакрывающий этап, в названии которого есть «договор»;
+    если такого нет — FALLBACK_GATE_POSITION.
+    """
+    positions = [
+        s.position
+        for s in stages
+        if not s.is_won
+        and not s.is_lost
+        and CONTRACT_STAGE_MARKER in (s.name or "").casefold()
+    ]
+    return min(positions) if positions else FALLBACK_GATE_POSITION
+
+
+async def check_economic_buyer_from_contract_stage(
     ctx: TransitionContext, db: AsyncSession
 ) -> list[GateViolation]:
-    """ADR-012: entering "Договор / пилот" or later requires an Economic Buyer contact.
+    """ADR-012: entering the contract stage or later requires an Economic Buyer.
 
-    Positions are 0-indexed in DEFAULT_STAGES; "Договор / пилот" is position 6.
-    Spec wording "stage>=7" treats positions as 1-indexed.
+    The contract stage is found by name (see economic_buyer_gate_position).
     Soft gate: skippable with `gate_skipped=True` + reason.
     """
     # Terminal closes (Won / Lost) are administrative, not funnel
     # progression — a manager must always be able to close a deal even
-    # without an Economic Buyer. These stages sit at high positions
-    # (10 / 11 in DEFAULT_STAGES) so without this guard the gate would
-    # 409 every close-as-lost / close-as-won that lacks a buyer contact.
+    # without an Economic Buyer. These stages sit at high positions, so
+    # without this guard the gate would 409 every close-as-lost /
+    # close-as-won that lacks a buyer contact.
     if ctx.to_stage.is_won or ctx.to_stage.is_lost:
         return []
-    if ctx.to_stage.position < 6:
+
+    stages = (await db.execute(
+        select(Stage).where(Stage.pipeline_id == ctx.to_stage.pipeline_id)
+    )).scalars().all()
+    if ctx.to_stage.position < economic_buyer_gate_position(stages):
         return []
 
     result = await db.execute(
@@ -89,10 +118,10 @@ async def check_economic_buyer_for_stage_6_plus(
             Contact.role_type == "economic_buyer",
         )
     )
-    if result.scalar_one_or_none() is None:
+    if result.scalars().first() is None:
         return [GateViolation(
             code="economic_buyer_required",
-            message="Economic Buyer contact required for stage 6+ (ADR-012)",
+            message="Economic Buyer contact required from the contract stage (ADR-012)",
             hard=False,
         )]
     return []
@@ -115,7 +144,7 @@ async def check_pipeline_match(
 
 PRE_CHECKS: list[PreCheck] = [
     check_pipeline_match,
-    check_economic_buyer_for_stage_6_plus,
+    check_economic_buyer_from_contract_stage,
 ]
 
 
