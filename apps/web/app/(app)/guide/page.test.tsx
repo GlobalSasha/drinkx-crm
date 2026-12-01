@@ -10,10 +10,33 @@ vi.mock("@/lib/hooks/use-me", () => ({
   useMe: () => meMock(),
 }));
 
+// Воронка как в бою: своя, не шаблон из pipelines/models.py. Гайд обязан
+// показывать именно её этапы — в декабре 2026 он показывал шаблон.
+const STAGE_NAMES = [
+  "Не отвечает", "Первый контакт", "Квалификация", "Презентация",
+  "КП отправлено", "Переговоры", "Договор", "Пилот", "Выиграно", "Отказ",
+];
+const PIPELINE = {
+  id: "p-1",
+  name: "B2B",
+  stages: STAGE_NAMES.map((name, position) => ({
+    id: `s-${position}`,
+    name,
+    position,
+    is_won: name === "Выиграно",
+    is_lost: name === "Отказ",
+  })),
+};
+vi.mock("@/lib/hooks/use-pipelines", () => ({
+  usePipelines: () => ({ data: [PIPELINE] }),
+}));
+
 import GuidePage from "./page";
 
 function renderAs(role: "manager" | "head" | "admin") {
-  meMock.mockReturnValue({ data: { id: "me-1", role } });
+  meMock.mockReturnValue({
+    data: { id: "me-1", role, workspace: { default_pipeline_id: "p-1" } },
+  });
   render(<GuidePage />);
 }
 
@@ -44,17 +67,26 @@ describe("Руководство — версия менеджера", () => {
   });
 
   it("называет этап, на котором реально срабатывает гейт", () => {
-    // check_economic_buyer_for_stage_6_plus: позиция >= 6 = «Договор / пилот».
-    // «Multi-stakeholder» — позиция 5, гейта там нет.
+    // check_economic_buyer_for_stage_6_plus: позиция >= 6, кроме закрытых.
+    // В воронке выше это «Договор»; «Переговоры» — позиция 5, гейта там нет.
     //
-    // Проверяем саму фразу, а не просто наличие названия: «Договор / пилот»
-    // встречается ещё и в списке из двенадцати этапов, поэтому поиск по одному
-    // названию проходил бы при любом тексте плашки.
+    // Проверяем саму фразу, а не просто наличие названия: «Договор»
+    // встречается ещё и в списке этапов.
     renderAs("manager");
     const text = pageText();
 
-    expect(text).toContain("Начиная с этапа «Договор / пилот» система попросит");
-    expect(text).not.toContain("Начиная с этапа «Multi-stakeholder»");
+    expect(text).toContain("Начиная с этапа «Договор» система попросит");
+    expect(text).not.toContain("Начиная с этапа «Переговоры»");
+    expect(text).not.toContain("Договор / пилот");
+  });
+
+  it("показывает этапы настоящей воронки, а не шаблона", () => {
+    renderAs("manager");
+    const text = pageText();
+
+    expect(text).toContain("Не отвечает");
+    expect(text).toContain("Первый контакт");
+    expect(text).not.toContain("Multi-stakeholder");
   });
 
   it("не обещает запрет там, где гейт мягкий", () => {
