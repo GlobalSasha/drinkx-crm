@@ -1,0 +1,40 @@
+# Напоминание обновить руководство /guide, когда PR меняет экраны.
+#
+# Намеренно отдельный workflow, а не часть quality.yml: deploy.yml ждёт только
+# quality-gate, поэтому красная отметка здесь видна в PR, но не останавливает
+# выкладку. Правило и что делать — CLAUDE.md → «Руководство /guide».
+#
+# `edited` — чтобы отметка «Гайд не меняется» в описании PR сразу снимала
+# предупреждение без нового коммита.
+
+name: Guide check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guide:
+    name: Гайд /guide обновлён
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Сравнить изменённые файлы с гайдом
+        env:
+          # Через env, а не подстановкой в скрипт: описание PR пишет человек.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" | .github/scripts/guide-check.sh

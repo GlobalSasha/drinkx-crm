@@ -186,6 +186,9 @@ For backend changes: `python -m py_compile` on touched modules + `pytest`
 технический PR (рефакторинг, инфраструктура, тесты) гайд не трогает — тогда в
 описании PR пишем «гайд не меняется». Подробности:
 `docs/brain/06_OPERATING_PROTOCOL.md` → «Manager-facing docs».
+Проверка «Guide check» (`.github/workflows/guide-check.yml`) краснеет, если PR
+меняет `apps/web/app` или `apps/web/components`, а гайд — нет. Выкладку она не
+блокирует; снимается обновлением гайда или галочкой «Гайд не меняется».
 
 ## When you finish a unit of work
 
