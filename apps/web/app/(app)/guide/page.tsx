@@ -86,10 +86,11 @@ const TOC: Record<View, { id: string; label: string; icon: LucideIcon }[]> = {
 const MANAGER_ONLY = ["rules", "card", "stages", "quote", "incoming", "duplicates", "phone"];
 const HEAD_ONLY = ["today", "pool", "team", "setup"];
 
-// Гейт «Экономический покупатель» срабатывает по позиции этапа, а не по
-// названию: позиция 6 и дальше, кроме закрытых (apps/api/app/automation/
-// stage_change.py → check_economic_buyer_for_stage_6_plus).
-const GATE_POSITION = 6;
+// Гейт «Экономический покупатель» начинается с первого незакрывающего этапа,
+// в названии которого есть «договор»; если такого нет — с позиции 6
+// (apps/api/app/automation/stage_change.py → economic_buyer_gate_position).
+const GATE_MARKER = "договор";
+const GATE_FALLBACK_POSITION = 6;
 
 /** Этапы воронки, которую пользователь видит по умолчанию: названия по
  *  порядку и этап, с которого спрашивают «Экономического покупателя». */
@@ -99,7 +100,10 @@ function useDefaultStages() {
   const defaultId = me?.workspace.default_pipeline_id ?? null;
   const pipeline = pipelines?.find((p) => p.id === defaultId) ?? pipelines?.[0];
   const stages = [...(pipeline?.stages ?? [])].sort((a, b) => a.position - b.position);
-  const gate = stages.find((s) => s.position >= GATE_POSITION && !s.is_won && !s.is_lost);
+  const open = stages.filter((s) => !s.is_won && !s.is_lost);
+  const gate =
+    open.find((s) => s.name.toLowerCase().includes(GATE_MARKER)) ??
+    open.find((s) => s.position >= GATE_FALLBACK_POSITION);
   return { names: stages.map((s) => s.name), gateName: gate?.name ?? null };
 }
 

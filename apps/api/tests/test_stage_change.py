@@ -181,14 +181,79 @@ async def test_economic_buyer_gate_skips_terminal_stages(flag):
     for the prod 409 on «Закрыть как проигран» without a buyer contact."""
     from types import SimpleNamespace
 
-    from app.automation.stage_change import check_economic_buyer_for_stage_6_plus
+    from app.automation.stage_change import check_economic_buyer_from_contract_stage
 
     to_stage = SimpleNamespace(position=11, is_won=False, is_lost=False)
     setattr(to_stage, flag, True)
     ctx = SimpleNamespace(to_stage=to_stage)
 
-    violations = await check_economic_buyer_for_stage_6_plus(ctx, None)  # type: ignore[arg-type]
+    violations = await check_economic_buyer_from_contract_stage(ctx, None)  # type: ignore[arg-type]
     assert violations == []
+
+
+def _st(name, position, is_won=False, is_lost=False):
+    from types import SimpleNamespace
+    return SimpleNamespace(name=name, position=position, is_won=is_won, is_lost=is_lost)
+
+
+def test_gate_starts_at_contract_stage_not_position_6():
+    """Боевая воронка: на позиции 6 «Коммерческое предложение», договор — 8.
+    Гейт обязан начинаться с договора, а не с шестой позиции."""
+    from app.automation.stage_change import economic_buyer_gate_position
+
+    stages = [
+        _st("Не отвечает", 0), _st("Первый контакт", 1), _st("Квалификация", 2),
+        _st("Встреча_презентация", 3),
+        _st("Согласование условий сотрудничества", 4), _st("Пилотный проект", 5),
+        _st("Коммерческое предложение", 6), _st("Думают", 7),
+        _st("Договор_счет_оплата", 8), _st("Масштабирование_Тендер", 9),
+        _st("Развитие аккаунта", 10),
+        _st("Выиграно", 11, is_won=True), _st("Отказ", 12, is_lost=True),
+    ]
+    assert economic_buyer_gate_position(stages) == 8
+
+
+def test_gate_falls_back_to_position_6_without_contract_stage():
+    from app.automation.stage_change import economic_buyer_gate_position
+
+    stages = [_st("Новые", 0), _st("В работе", 1), _st("Выиграно", 2, is_won=True)]
+    assert economic_buyer_gate_position(stages) == 6
+
+
+def test_gate_ignores_terminal_stage_named_dogovor():
+    """«Договор подписан» как закрывающий этап — не начало гейта."""
+    from app.automation.stage_change import economic_buyer_gate_position
+
+    stages = [_st("Новые", 0), _st("Договор подписан", 3, is_won=True)]
+    assert economic_buyer_gate_position(stages) == 6
+
+
+@skip_no_pg
+async def test_move_before_contract_stage_needs_no_economic_buyer(db, workspace, user, pipeline):
+    """Позиция 6, но договор дальше — гейт не срабатывает."""
+    from app.automation.stage_change import move_stage
+
+    p, _ = pipeline
+    kp = await _make_stage(db, p.id, position=6, name="Коммерческое предложение")
+    await _make_stage(db, p.id, position=8, name="Договор_счет_оплата")
+    lead = await _make_lead(db, workspace.id, pipeline_id=p.id)
+
+    result = await move_stage(db, lead, kp, user.id)
+    assert result.stage_id == kp.id
+
+
+@skip_no_pg
+async def test_move_to_contract_stage_without_economic_buyer_blocked(db, workspace, user, pipeline):
+    from app.automation.stage_change import move_stage, StageTransitionBlocked
+
+    p, _ = pipeline
+    await _make_stage(db, p.id, position=6, name="Коммерческое предложение")
+    contract = await _make_stage(db, p.id, position=8, name="Договор_счет_оплата")
+    lead = await _make_lead(db, workspace.id, pipeline_id=p.id)
+
+    with pytest.raises(StageTransitionBlocked) as exc_info:
+        await move_stage(db, lead, contract, user.id)
+    assert [v.code for v in exc_info.value.violations] == ["economic_buyer_required"]
 
 
 @skip_no_pg
