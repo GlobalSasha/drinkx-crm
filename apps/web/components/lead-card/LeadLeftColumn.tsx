@@ -56,6 +56,7 @@ export function LeadLeftColumn({
       <PrimaryContactCard
         lead={lead}
         onOpenContacts={onOpenTab ? () => onOpenTab("contacts") : undefined}
+        readOnly={readOnly}
       />
 
       {/* Source (renders only for form-sourced leads) */}
