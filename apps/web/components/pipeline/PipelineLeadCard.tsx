@@ -7,6 +7,7 @@ import { Bell, ClipboardList, Globe, Star } from "lucide-react";
 import type { LeadListItem } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { segmentShortLabel } from "@/lib/i18n";
+import { Badge } from "@/components/ui/Badge";
 import { DrinkXMark } from "@/components/layout/DrinkXLogo";
 import { useMe } from "@/lib/hooks/use-me";
 
@@ -117,20 +118,18 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
       {/* Row 3 — bottom info bar */}
       <div className="flex items-center gap-1.5 text-xs text-brand-muted">
         {lead.segment && (
-          <span
-            className="font-mono uppercase tracking-[0.06em] bg-brand-panel text-brand-muted-strong px-1.5 py-0.5 rounded-full truncate max-w-24"
-            title={lead.segment}
-          >
+          <Badge className="truncate max-w-24" title={lead.segment}>
             {segmentShortLabel(lead.segment)}
-          </span>
+          </Badge>
         )}
         {isParticipantOnly && (
-          <span
-            className="font-mono uppercase tracking-[0.06em] bg-brand-soft text-brand-accent-text px-1.5 py-0.5 rounded-full shrink-0"
+          <Badge
+            variant="accent"
+            className="shrink-0"
             title="Вы участник этого лида"
           >
             участник
-          </span>
+          </Badge>
         )}
         {lead.open_tasks_count > 0 && (
           <span
@@ -150,7 +149,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
             {lead.open_followups_count}
           </span>
         )}
-        <span className="ml-auto font-mono tabular-nums shrink-0">
+        <span className="ml-auto tabular-nums shrink-0">
           {dateLabel}
         </span>
       </div>

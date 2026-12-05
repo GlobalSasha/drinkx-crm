@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 
-import { buttonVariants } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { useCreateExport, useExportJob } from "@/lib/hooks/use-export";
 import { ApiError } from "@/lib/api-client";
 import { downloadAuthed } from "@/lib/download";
@@ -192,7 +192,7 @@ export function ExportPopover({
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="mb-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+            <div className="type-label text-brand-muted">
               Экспорт лидов
             </div>
             <div className="text-sm font-semibold text-brand-primary mt-0.5">
@@ -202,7 +202,7 @@ export function ExportPopover({
 
           {/* Format grid */}
           <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+            <div className="type-label text-brand-muted mb-1.5">
               Формат
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -241,7 +241,7 @@ export function ExportPopover({
                       >
                         {f.label}
                       </div>
-                      <div className="text-xs font-mono text-brand-muted truncate">
+                      <div className="text-xs text-brand-muted truncate">
                         {f.hint}
                       </div>
                     </div>
@@ -295,13 +295,13 @@ export function ExportPopover({
 
           {/* Scope */}
           <div className="mt-3 rounded-xl border border-brand-border px-3 py-2">
-            <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+            <div className="type-label text-brand-muted">
               Область
             </div>
             <div className="flex items-baseline justify-between mt-0.5">
               <div className="text-sm text-brand-primary">Текущие фильтры</div>
               {typeof leadCount === "number" && (
-                <div className="text-xs font-mono text-brand-muted tabular-nums">
+                <div className="text-xs text-brand-muted tabular-nums">
                   {leadCount} {pluralLeads(leadCount)}
                 </div>
               )}
@@ -326,22 +326,17 @@ export function ExportPopover({
             >
               Отмена
             </button>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={handleSubmit}
               disabled={busy || phase === "done"}
-              className={clsx(
-                "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-200",
-                phase === "done"
-                  ? "bg-success text-white"
-                  : "bg-brand-accent text-white hover:bg-brand-accent/90",
-                "disabled:opacity-60 disabled:cursor-not-allowed",
-              )}
+              className={phase === "done" ? "bg-success hover:bg-success" : undefined}
             >
               {busy && <Loader2 size={13} className="animate-spin" />}
               {phase === "done" && <Check size={13} />}
               {buttonLabel}
-            </button>
+            </Button>
           </div>
         </div>
       )}

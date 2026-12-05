@@ -131,7 +131,7 @@ export function AssignLeadsModal({
             <div>
               <label
                 htmlFor="assign-top-n"
-                className="text-xs font-mono uppercase tracking-wide text-brand-muted"
+                className="type-label text-brand-muted"
               >
                 Сколько выдать
               </label>
@@ -160,7 +160,7 @@ export function AssignLeadsModal({
           )}
 
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Менеджер
             </label>
             {usersQuery.isError ? (

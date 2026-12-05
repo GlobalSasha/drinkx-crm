@@ -15,8 +15,46 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 // are deliberately left untouched (a separate mechanical sweep, see BACKLOG).
 const ARBITRARY_PX = /-\[\d*\.?\d+px\]/;
 
+// Off-system styles the design pass (docs/design/CONSISTENCY_SPEC.md, пакет Z)
+// removed everywhere: Tailwind's stock shadows (only `shadow-overlay` exists),
+// stock palette colours (use brand-* / success / warning / rose / info tokens)
+// and the old 0.98 press scale (Button uses 0.96).
+const OFF_SYSTEM = [
+  { re: /(?<![\w-])shadow-(?:sm|md|lg|xl|2xl)(?![\w-])/, hint: "only `shadow-overlay` is allowed" },
+  {
+    re: /(?<![\w-])(?:bg|text|border|ring|from|via|to|fill|stroke|divide|outline)-(?:red|amber|emerald|sky|violet|neutral|gray|slate|zinc|stone|orange|yellow|lime|green|teal|cyan|blue|indigo|purple|fuchsia|pink|rose)-\d{2,3}(?![\w-])/,
+    hint: "use brand-* / success / warning / rose / info tokens",
+  },
+  { re: /active:scale-\[0\.98\]/, hint: "use <Button> (press scale 0.96)" },
+];
+
 const drinkxPlugin = {
   rules: {
+    "no-off-system-style": {
+      meta: {
+        type: "problem",
+        docs: { description: "Disallow Tailwind styles outside the DrinkX design system." },
+        schema: [],
+        messages: { offSystem: "Off-system style `{{match}}` — {{hint}}." },
+      },
+      create(context) {
+        function check(node, raw) {
+          if (typeof raw !== "string") return;
+          for (const { re, hint } of OFF_SYSTEM) {
+            const m = raw.match(re);
+            if (m) context.report({ node, messageId: "offSystem", data: { match: m[0], hint } });
+          }
+        }
+        return {
+          Literal(node) {
+            if (typeof node.value === "string") check(node, node.value);
+          },
+          TemplateElement(node) {
+            check(node, node.value?.raw);
+          },
+        };
+      },
+    },
     "no-arbitrary-px": {
       meta: {
         type: "suggestion",
@@ -59,7 +97,11 @@ const eslintConfig = [
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     plugins: { drinkx: drinkxPlugin },
-    rules: { "drinkx/no-arbitrary-px": "warn" },
+    rules: {
+      "drinkx/no-arbitrary-px": "warn",
+      // Error, not warn: the codebase is clean, so any hit is a regression.
+      "drinkx/no-off-system-style": "error",
+    },
   },
 ];
 

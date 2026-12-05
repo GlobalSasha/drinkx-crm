@@ -18,6 +18,8 @@ import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 
 import { useMoveStage } from "@/lib/hooks/use-leads";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
 import type { Stage } from "@/lib/types";
 import { Modal } from "@/components/ui/Modal";
 
@@ -110,26 +112,20 @@ export function LostModal({
           </p>
 
           <fieldset>
-            <legend className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <legend className="type-label text-brand-muted">
               Причина <span className="text-rose">*</span>
             </legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {LOST_REASONS.map((r) => {
                 const active = reason === r;
                 return (
-                  <button
+                  <FilterChip
                     key={r}
-                    type="button"
-                    aria-pressed={active}
+                    active={active}
                     onClick={() => setReason(r)}
-                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                      active
-                        ? "border-rose bg-rose/10 text-rose font-semibold"
-                        : "border-brand-border bg-white text-brand-primary hover:border-brand-muted"
-                    }`}
                   >
                     {r}
-                  </button>
+                  </FilterChip>
                 );
               })}
             </div>
@@ -138,7 +134,7 @@ export function LostModal({
           <div>
             <label
               htmlFor="lost-comment"
-              className="text-xs font-mono uppercase tracking-wide text-brand-muted"
+              className="type-label text-brand-muted"
             >
               Комментарий{" "}
               {reason === OTHER ? <span className="text-rose">*</span> : "(необязательно)"}
@@ -156,17 +152,17 @@ export function LostModal({
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
+            <Button
               type="button"
+              variant="destructive"
               onClick={handleConfirm}
               disabled={moveStage.isPending || !canConfirm}
-              className="inline-flex items-center gap-1.5 bg-rose text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-rose/90 disabled:opacity-40 transition duration-200"
             >
               {moveStage.isPending && (
                 <Loader2 size={13} className="animate-spin" />
               )}
               Закрыть лид
-            </button>
+            </Button>
             <button
               type="button"
               onClick={onClose}

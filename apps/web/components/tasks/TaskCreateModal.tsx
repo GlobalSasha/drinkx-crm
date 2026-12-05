@@ -119,7 +119,7 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
 
         <div className="px-5 py-4 space-y-3">
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Текст задачи
             </label>
             <input
@@ -136,7 +136,7 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Срок и время
             </label>
             <input
@@ -159,7 +159,7 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
 
           {canAssignOthers && (
             <div>
-              <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+              <label className="type-label text-brand-muted">
                 Исполнитель
               </label>
               <UserSelect
@@ -175,7 +175,7 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
           )}
 
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Лид (необязательно)
             </label>
             {selectedLead ? (

@@ -126,7 +126,7 @@ function SignInForm() {
       <button
         onClick={handleGoogle}
         disabled={loading}
-        className="w-full py-3.5 px-4 rounded-full border border-brand-border bg-white flex items-center justify-center gap-3 text-sm font-medium hover:border-brand-accent/30 transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full py-3.5 px-4 rounded-full border border-brand-border bg-white flex items-center justify-center gap-3 text-sm font-medium hover:border-brand-accent/30 transition active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed"
       >
         <span
           className="size-5 rounded-full shrink-0"
@@ -178,7 +178,7 @@ function SignInForm() {
           <button
             type="submit"
             disabled={loading || !email}
-            className="w-full py-3 px-4 rounded-full bg-brand-accent text-white text-sm font-medium hover:bg-brand-accent/90 transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full py-3 px-4 rounded-full bg-brand-accent text-white text-sm font-medium hover:bg-brand-accent/90 transition active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? "Отправляем…" : "Получить ссылку"}
           </button>
@@ -195,7 +195,7 @@ function SignInForm() {
 
           <button
             onClick={() => router.replace(nextParam as never)}
-            className="w-full py-2.5 px-4 rounded-full border border-brand-border bg-transparent text-sm text-brand-muted hover:text-brand-primary transition duration-300 active:scale-[0.98]"
+            className="w-full py-2.5 px-4 rounded-full border border-brand-border bg-transparent text-sm text-brand-muted hover:text-brand-primary transition duration-300 active:scale-[0.96]"
           >
             Войти локально (dev)
           </button>
@@ -216,7 +216,7 @@ function SignInForm() {
           <button
             onClick={handleTestUser}
             disabled={loading}
-            className="w-full py-2.5 px-4 rounded-full border border-brand-border bg-transparent text-sm text-brand-muted hover:text-brand-primary hover:border-brand-border transition duration-300 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full py-2.5 px-4 rounded-full border border-brand-border bg-transparent text-sm text-brand-muted hover:text-brand-primary hover:border-brand-border transition duration-300 active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             🧪 Войти как тестовый пользователь
           </button>

@@ -122,7 +122,7 @@ export function TaskEditModal({
 
         <div className="px-5 py-4 space-y-3">
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Название
             </label>
             <input
@@ -138,7 +138,7 @@ export function TaskEditModal({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Срок и время
             </label>
             <input
@@ -161,7 +161,7 @@ export function TaskEditModal({
 
           {canReassign && (
             <div>
-              <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+              <label className="type-label text-brand-muted">
                 Исполнитель
               </label>
               <UserSelect

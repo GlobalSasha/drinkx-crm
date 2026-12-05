@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import type {
   IngestConflictOut,
   IngestConflictResolution,
@@ -103,33 +104,27 @@ function renderButtons(
   },
 ) {
   const { submit, picked, setPicked, manualValue, setManualValue, pending } = ctx;
-  const btn = "px-3 py-1.5 rounded-full type-button transition-colors";
-  const primary = `${btn} bg-brand-accent text-white hover:bg-brand-accent/90`;
-  const ghost = `${btn} bg-brand-bg text-brand-primary hover:bg-brand-panel`;
-  const danger = `${btn} bg-rose/10 text-rose hover:bg-rose/15`;
-  const disabled = "opacity-40 pointer-events-none";
 
   if (conflict.type === "field_mismatch") {
     return (
       <>
-        <button className={`${ghost} ${pending ? disabled : ""}`} onClick={() => submit("keep")}>
+        <Button size="sm" variant="pill" disabled={pending} onClick={() => submit("keep")}>
           Оставить базу
-        </button>
-        <button className={`${primary} ${pending ? disabled : ""}`} onClick={() => submit("overwrite")}>
+        </Button>
+        <Button size="sm" disabled={pending} onClick={() => submit("overwrite")}>
           Взять из карточки
-        </button>
+        </Button>
         <input
           value={manualValue}
           onChange={(e) => setManualValue(e.target.value)}
           placeholder="Ввести вручную…"
           className="px-3 py-1.5 rounded-full bg-brand-bg type-caption outline-none border border-transparent focus:border-brand-accent w-48"
         />
-        <button
-          className={`${primary} ${!manualValue.trim() || pending ? disabled : ""}`}
+        <Button size="sm" disabled={!manualValue.trim() || pending}
           onClick={() => submit("manual", manualValue.trim())}
         >
           Сохранить вручную
-        </button>
+        </Button>
         {pending && <Loader2 size={14} className="animate-spin text-brand-muted self-center" />}
       </>
     );
@@ -151,18 +146,17 @@ function renderButtons(
             </option>
           ))}
         </select>
-        <button
-          className={`${primary} ${!picked || pending ? disabled : ""}`}
+        <Button size="sm" disabled={!picked || pending}
           onClick={() => submit("pick", picked)}
         >
           Выбрать
-        </button>
-        <button className={`${ghost} ${pending ? disabled : ""}`} onClick={() => submit("keep")}>
+        </Button>
+        <Button size="sm" variant="pill" disabled={pending} onClick={() => submit("keep")}>
           Создать новую
-        </button>
-        <button className={`${danger} ${pending ? disabled : ""}`} onClick={() => submit("skip")}>
+        </Button>
+        <Button size="sm" variant="destructive" disabled={pending} onClick={() => submit("skip")}>
           Пропустить
-        </button>
+        </Button>
       </>
     );
   }
@@ -176,15 +170,14 @@ function renderButtons(
           placeholder="Заметка / корректировка"
           className="px-3 py-1.5 rounded-full bg-brand-bg type-caption outline-none border border-transparent focus:border-brand-accent w-64"
         />
-        <button
-          className={`${primary} ${pending ? disabled : ""}`}
+        <Button size="sm" disabled={pending}
           onClick={() => submit("manual", manualValue.trim() || undefined)}
         >
           Сохранить вручную
-        </button>
-        <button className={`${danger} ${pending ? disabled : ""}`} onClick={() => submit("skip")}>
+        </Button>
+        <Button size="sm" variant="destructive" disabled={pending} onClick={() => submit("skip")}>
           Пропустить
-        </button>
+        </Button>
       </>
     );
   }
@@ -192,12 +185,12 @@ function renderButtons(
   if (conflict.type === "batch_duplicate") {
     return (
       <>
-        <button className={`${primary} ${pending ? disabled : ""}`} onClick={() => submit("keep")}>
+        <Button size="sm" disabled={pending} onClick={() => submit("keep")}>
           Подтвердить слияние
-        </button>
-        <button className={`${ghost} ${pending ? disabled : ""}`} onClick={() => submit("add_separate")}>
+        </Button>
+        <Button size="sm" variant="pill" disabled={pending} onClick={() => submit("add_separate")}>
           Это разные компании
-        </button>
+        </Button>
       </>
     );
   }
@@ -210,9 +203,9 @@ function renderButtons(
       <span className="type-caption text-brand-muted italic">
         Обработка перенесена в следующую итерацию — можно пропустить.
       </span>
-      <button className={`${ghost} ${pending ? disabled : ""}`} onClick={() => submit("skip")}>
+      <Button size="sm" variant="pill" disabled={pending} onClick={() => submit("skip")}>
         Пропустить
-      </button>
+      </Button>
     </>
   );
 }

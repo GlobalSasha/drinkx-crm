@@ -158,7 +158,7 @@ export default function ProfilePage() {
             disabled
             className="w-full border border-brand-border rounded-xl px-3 py-2 text-sm bg-brand-bg text-brand-muted cursor-not-allowed"
           />
-          <p className={T.mono + " text-brand-muted mt-1"}>
+          <p className="type-caption text-brand-muted mt-1">
             Привязан к Google, не редактируется
           </p>
         </div>

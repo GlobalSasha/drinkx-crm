@@ -126,7 +126,7 @@ export function TeamSection() {
             <Link
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               href={"/team" as any}
-              className={`inline-flex items-center gap-1.5 ${T.mono} uppercase text-brand-muted hover:text-brand-primary transition-colors`}
+              className={`inline-flex items-center gap-1.5 type-label text-brand-muted hover:text-brand-primary transition-colors`}
             >
               Дашборд →
             </Link>
@@ -195,7 +195,7 @@ export function TeamSection() {
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div>
-          <h3 className={`${T.mono} uppercase text-brand-muted mb-2`}>
+          <h3 className="type-label text-brand-muted mb-2">
             Ожидают принятия приглашения
           </h3>
           <div className="bg-white border border-brand-border rounded-card overflow-hidden overflow-x-auto">
@@ -374,7 +374,7 @@ function UserRow({
         )}
       </td>
       <td className="px-4 py-3 align-middle">
-        <span className="text-xs text-brand-muted font-mono">
+        <span className="type-caption text-brand-muted">
           {relativeTime(user.last_login_at)}
         </span>
       </td>
@@ -558,7 +558,7 @@ export function InviteModal({
       <div className="-m-6">
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div>
-              <div className={`${T.mono} uppercase text-brand-muted`}>
+              <div className="type-label text-brand-muted">
                 Команда
               </div>
               <h2 className="type-card-title text-brand-primary mt-0.5">
@@ -594,7 +594,7 @@ export function InviteModal({
             ) : (
               <>
                 <div>
-                  <label className={`block ${T.mono} uppercase text-brand-muted mb-1.5`}>
+                  <label className="block type-label text-brand-muted mb-1.5">
                     Email
                   </label>
                   <input
@@ -606,7 +606,7 @@ export function InviteModal({
                   />
                 </div>
                 <div>
-                  <label className={`block ${T.mono} uppercase text-brand-muted mb-1.5`}>
+                  <label className="block type-label text-brand-muted mb-1.5">
                     Предложенная роль
                   </label>
                   <select

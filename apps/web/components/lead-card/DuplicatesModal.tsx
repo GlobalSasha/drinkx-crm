@@ -11,6 +11,7 @@ import {
   Phone,
   MapPin,
 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ApiError } from "@/lib/api-client";
 import { useLeadDuplicates, useMergeLeads } from "@/lib/hooks/use-lead-duplicates";
@@ -92,7 +93,7 @@ export function DuplicatesModal({ leadId, masterName, onClose, onSuccess }: Prop
         <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl bg-brand-soft/50 border border-brand-accent/15">
           <Crown size={14} className="text-brand-accent shrink-0" />
           <span className="text-sm font-semibold text-brand-primary truncate">{masterName}</span>
-          <span className="ml-auto shrink-0 text-xs font-mono uppercase tracking-[0.12em] text-brand-accent-text">
+          <span className="ml-auto shrink-0 type-label text-brand-accent-text">
             основной
           </span>
         </div>
@@ -160,18 +161,17 @@ export function DuplicatesModal({ leadId, masterName, onClose, onSuccess }: Prop
         {/* Actions */}
         {!isLoading && !isError && (candidates?.length ?? 0) > 0 && (
           <div className="mt-4 flex gap-2 justify-end">
-            <button
+            <Button
               type="button"
+              variant="pill"
               onClick={confirming ? () => setConfirming(false) : onClose}
-              className="px-4 py-2 rounded-full text-sm font-semibold text-brand-muted bg-brand-bg hover:bg-brand-panel transition"
             >
               {confirming ? "Назад" : "Отмена"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={confirming ? handleMerge : () => setConfirming(true)}
               disabled={selected.size === 0 || merge.isPending}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-semibold bg-brand-accent text-white transition hover:bg-brand-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {merge.isPending ? (
                 <Loader2 size={13} className="animate-spin" />
@@ -183,7 +183,7 @@ export function DuplicatesModal({ leadId, masterName, onClose, onSuccess }: Prop
                 : selected.size > 0
                   ? `Объединить (${selected.size})`
                   : "Объединить"}
-            </button>
+            </Button>
           </div>
         )}
       </div>

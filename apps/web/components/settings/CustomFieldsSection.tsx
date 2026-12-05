@@ -39,7 +39,7 @@ import {
   X,
 } from "lucide-react";
 
-import { T } from "@/lib/design-system";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/Empty";
 import { ApiError } from "@/lib/api-client";
 import {
   useCreateCustomAttribute,
@@ -114,13 +114,17 @@ export function CustomFieldsSection() {
       {listQuery.isLoading ? (
         <LoadingState />
       ) : items.length === 0 ? (
-        <div className="bg-brand-bg/60 border border-brand-border rounded-card px-6 py-12 text-center">
-          <Sparkles size={20} className="text-brand-muted mx-auto mb-2" />
-          <p className="text-sm text-brand-muted">Пока нет кастомных полей.</p>
-          <p className="text-xs text-brand-muted mt-1">
-            Например: «Регион», «Тип заведения», «Источник лида».
-          </p>
-        </div>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Sparkles />
+            </EmptyMedia>
+            <EmptyTitle>Пока нет кастомных полей.</EmptyTitle>
+            <EmptyDescription>
+              Например: «Регион», «Тип заведения», «Источник лида».
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <DraggableList
           items={items}
@@ -264,7 +268,7 @@ function CustomFieldEditor({
 
         <form onSubmit={onSubmit} className="px-5 py-4 space-y-3">
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Метка
             </span>
             <input
@@ -277,7 +281,7 @@ function CustomFieldEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Ключ {isEdit && <span className="text-brand-muted">(нельзя менять)</span>}
             </span>
             <input
@@ -296,7 +300,7 @@ function CustomFieldEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Тип {isEdit && <span className="text-brand-muted">(нельзя менять)</span>}
             </span>
             <select
@@ -316,7 +320,7 @@ function CustomFieldEditor({
           {kind === "select" && (
             <div>
               <div className="flex items-center justify-between">
-                <label className={`${T.mono} uppercase text-brand-muted`}>
+                <label className="type-label text-brand-muted">
                   Варианты
                 </label>
                 <button
@@ -463,7 +467,7 @@ function DraggableList({
 
   return (
     <div className="bg-white border border-brand-border rounded-card overflow-hidden">
-      <div className={`bg-brand-bg grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,140px)_minmax(0,90px)_64px] gap-3 px-4 py-2 ${T.mono} uppercase text-brand-muted font-semibold`}>
+      <div className={`bg-brand-bg grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,140px)_minmax(0,90px)_64px] gap-3 px-4 py-2 type-table-header text-brand-muted`}>
         <span aria-hidden />
         <span>Метка</span>
         <span>Ключ</span>

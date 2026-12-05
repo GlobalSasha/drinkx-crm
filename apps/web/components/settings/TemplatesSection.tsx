@@ -22,7 +22,6 @@ import {
   X,
 } from "lucide-react";
 
-import { T } from "@/lib/design-system";
 import { ApiError } from "@/lib/api-client";
 import { useMe } from "@/lib/hooks/use-me";
 import {
@@ -292,7 +291,7 @@ function TemplateEditor({
 
         <form onSubmit={onSubmit} className="px-5 py-4 space-y-3">
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Название
             </span>
             <input
@@ -305,7 +304,7 @@ function TemplateEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Канал
             </span>
             <select
@@ -322,7 +321,7 @@ function TemplateEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Категория <span className="text-brand-muted">(необязательно)</span>
             </span>
             <input
@@ -335,7 +334,7 @@ function TemplateEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Текст
             </span>
             <textarea

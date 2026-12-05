@@ -10,11 +10,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { clsx } from "clsx";
 
 import { useBulkUpdatePrompt } from "@/lib/hooks/use-export";
 import { downloadAuthed } from "@/lib/download";
 import { ApiError } from "@/lib/api-client";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 
@@ -107,7 +107,7 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
                 <Sparkles size={16} />
               </div>
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+                <div className="type-label text-brand-muted">
                   PRD §6.14
                 </div>
                 <h2 className="text-base font-semibold tracking-tight text-brand-primary mt-0.5">
@@ -132,16 +132,14 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
               hint="YAML со всеми лидами и AI Brief'ом — формат под внешнюю модель."
             >
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   onClick={handleDownloadSnapshot}
                   disabled={snapshotPhase === "loading"}
-                  className={clsx(
-                    "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-200",
+                  className={
                     snapshotPhase === "done"
-                      ? "bg-success text-white"
-                      : "bg-brand-accent text-white hover:bg-brand-accent/90",
-                    "disabled:opacity-60 disabled:cursor-not-allowed",
-                  )}
+                      ? "bg-success hover:bg-success"
+                      : undefined
+                  }
                 >
                   {snapshotPhase === "loading" && (
                     <Loader2 size={13} className="animate-spin" />
@@ -155,7 +153,7 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
                   {snapshotPhase === "done" && "Скачано"}
                   {(snapshotPhase === "idle" || snapshotPhase === "error") &&
                     "Скачать snapshot"}
-                </button>
+                </Button>
                 {snapshotPhase === "error" && snapshotError && (
                   <span className="text-xs text-rose">
                     {snapshotError}
@@ -185,20 +183,20 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
                 <span className="text-xs text-brand-muted">
                   Кликните в поле — выделится весь текст.
                 </span>
-                <button
+                <Button
+                  variant="pill"
+                  size="sm"
                   onClick={handleCopyPrompt}
                   disabled={!promptQuery.data?.prompt}
-                  className={clsx(
-                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition",
+                  className={
                     copied
-                      ? "bg-success text-white"
-                      : "bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel",
-                    "disabled:opacity-40 disabled:cursor-not-allowed",
-                  )}
+                      ? "bg-success text-white border-success hover:bg-success"
+                      : undefined
+                  }
                 >
                   {copied ? <Check size={12} /> : <Copy size={12} />}
                   {copied ? "Скопировано" : "Скопировать"}
-                </button>
+                </Button>
               </div>
             </Step>
 
@@ -207,13 +205,10 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
               title="Загрузите ответ AI"
               hint="После того как модель вернёт обновления — откроется обычный мастер импорта."
             >
-              <button
-                onClick={handleHandoff}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-200"
-              >
+              <Button onClick={handleHandoff}>
                 Продолжить — загрузить файл
                 <ArrowRight size={13} />
-              </button>
+              </Button>
             </Step>
           </div>
       </div>

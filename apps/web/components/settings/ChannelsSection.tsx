@@ -8,6 +8,8 @@
 //     SMTP is via env vars on the host (Sprint 2.4 NOT-ALLOWED:
 //     «DB-backed SMTP credentials» — would require credentials-at-rest
 //     story we're not shipping this sprint).
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { AlertCircle, CheckCircle2, Loader2, Mail, Send } from "lucide-react";
 
@@ -107,7 +109,7 @@ export function ChannelsSection() {
                     <span className="text-xs text-success font-semibold">
                       Подключено
                     </span>
-                    <span className="text-xs text-brand-muted font-mono">
+                    <span className="type-caption text-brand-muted">
                       · Последняя синхронизация:{" "}
                       {formatRelative(gmail.last_sync_at)}
                     </span>
@@ -126,27 +128,24 @@ export function ChannelsSection() {
 
           <div className="shrink-0">
             {gmail.configured && !gmail.connected && (
-              <button
-                onClick={handleConnectGmail}
-                disabled={connect.isPending}
-                className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 active:scale-[0.96] transition duration-200"
-              >
+              <Button onClick={handleConnectGmail} disabled={connect.isPending}>
                 {connect.isPending ? (
                   <Loader2 size={13} className="animate-spin" />
                 ) : (
                   <Mail size={13} />
                 )}
                 Подключить Gmail
-              </button>
+              </Button>
             )}
             {gmail.configured && gmail.connected && (
-              <button
+              <Button
+                variant="pill"
+                size="sm"
                 onClick={handleConnectGmail}
                 disabled={connect.isPending}
-                className="inline-flex items-center gap-1.5 bg-brand-bg text-brand-primary border border-brand-border rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-brand-panel hover:border-brand-border disabled:opacity-40 transition duration-200"
               >
                 Переподключить
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -164,15 +163,15 @@ export function ChannelsSection() {
                 SMTP (исходящая почта)
               </h3>
               {smtp.configured ? (
-                <span className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-wide bg-success/10 text-success rounded-full px-2 py-0.5">
+                <Badge variant="success">
                   <CheckCircle2 size={10} />
                   активен
-                </span>
+                </Badge>
               ) : (
-                <span className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-wide bg-warning/10 text-warning rounded-full px-2 py-0.5">
+                <Badge variant="warning">
                   <AlertCircle size={10} />
                   stub-режим
-                </span>
+                </Badge>
               )}
             </div>
             <p className="text-xs text-brand-muted mt-0.5">
@@ -212,7 +211,7 @@ function Field({
 }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className="text-xs font-mono uppercase tracking-wide text-brand-muted shrink-0">
+      <span className="type-label text-brand-muted shrink-0">
         {label}:
       </span>
       <span
