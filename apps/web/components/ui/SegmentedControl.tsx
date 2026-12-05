@@ -23,9 +23,16 @@ export interface SegmentedControlProps {
   value: string;
   onChange: (value: string) => void;
   ariaLabel: string;
+  disabled?: boolean;
 }
 
-export function SegmentedControl({ options, value, onChange, ariaLabel }: SegmentedControlProps) {
+export function SegmentedControl({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  disabled,
+}: SegmentedControlProps) {
   return (
     <div
       role="group"
@@ -39,9 +46,10 @@ export function SegmentedControl({ options, value, onChange, ariaLabel }: Segmen
             key={opt.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-8 px-3 rounded-full type-button transition-colors",
+              "h-8 px-3 rounded-full type-button transition-colors disabled:opacity-40 disabled:pointer-events-none",
               C.focusRing,
               active
                 ? "bg-white text-brand-primary"
