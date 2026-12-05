@@ -6,6 +6,7 @@
 // GET /admin/llm-costs?period=… — see app/admin (backend).
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/Empty";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useState } from "react";
 import { Coins, Loader2, ShieldAlert } from "lucide-react";
 
@@ -61,21 +62,12 @@ export function CostsSection() {
       </div>
 
       {/* Period toggle */}
-      <div className="inline-flex rounded-xl bg-black/5 p-1">
-        {PERIODS.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => setPeriod(p.key)}
-            className={
-              "px-3 py-1.5 text-sm font-semibold rounded-lg transition-colors " +
-              (period === p.key ? "bg-white text-brand-primary" : "text-brand-muted")
-            }
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel="Период"
+        options={PERIODS.map((p) => ({ value: p.key, label: p.label }))}
+        value={period}
+        onChange={(v) => setPeriod(v as CostPeriod)}
+      />
 
       {isLoading || !data ? (
         <div className="flex items-center gap-2 text-brand-muted">
