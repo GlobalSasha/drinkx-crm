@@ -12,13 +12,14 @@
 // панель — здесь этот отступ не нужен, поэтому гасим его -mb-24.
 
 import { Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
 const VIEWS = [
   { value: "ru", label: "Россия", src: "/karta/karta-rf.html" },
-  { value: "3d", label: "3D РФ и СНГ", src: "/karta/karta-3d/index.html" },
+  // На телефоне короче: все пять вкладок помещаются в 375px без прокрутки.
+  { value: "3d", label: "3D РФ и СНГ", short: "3D", src: "/karta/karta-3d/index.html" },
   { value: "world", label: "Мир", src: "/karta/karta.html" },
   { value: "analogs", label: "Аналоги", src: "/karta/galereya.html" },
   { value: "reports", label: "Отчёты", src: "/karta/otchety/index.html" },
@@ -33,20 +34,32 @@ export default function MapPage() {
 }
 
 function MapMaterials() {
-  const router = useRouter();
   const params = useSearchParams();
   const current = VIEWS.find((v) => v.value === params.get("v")) ?? VIEWS[0];
 
+  // history.replaceState, а не router.replace: Next 15 сам обновляет
+  // useSearchParams, вкладка меняется сразу, без запроса к серверу.
   const select = (value: string) => {
-    router.replace(value === "ru" ? "/map" : `/map?v=${value}`, { scroll: false });
+    window.history.replaceState(null, "", value === "ru" ? "/map" : `/map?v=${value}`);
   };
 
   return (
     <div className="flex flex-col h-[calc(100dvh-8rem)] -mb-24 md:mb-0 md:h-dvh">
-      <div className="shrink-0 overflow-x-auto whitespace-nowrap border-b border-brand-border bg-white px-4 py-2 md:px-6">
+      <div className="shrink-0 overflow-x-auto whitespace-nowrap [scrollbar-width:none] border-b border-brand-border bg-white px-4 py-2 md:px-6">
         <SegmentedControl
           ariaLabel="Материалы рынка"
-          options={VIEWS.map(({ value, label }) => ({ value, label }))}
+          options={VIEWS.map((v) => ({
+            value: v.value,
+            label:
+              "short" in v ? (
+                <>
+                  <span className="md:hidden">{v.short}</span>
+                  <span className="hidden md:inline">{v.label}</span>
+                </>
+              ) : (
+                v.label
+              ),
+          }))}
           value={current.value}
           onChange={select}
         />
