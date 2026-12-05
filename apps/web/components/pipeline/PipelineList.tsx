@@ -6,6 +6,7 @@ import { Phone } from "lucide-react";
 import type { LeadListItem, Stage } from "@/lib/types";
 import { priorityChip } from "@/lib/ui/priority";
 import { C, T } from "@/lib/design-system";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { listCallPhone, sortByUrgency, taskLabel, taskUrgency, type TaskUrgency } from "@/lib/my-leads";
 
 interface Props {
@@ -94,31 +95,15 @@ export function PipelineList({ stages, leads }: Props) {
       {/* View switch + stage chips — sticky under the page header so
           they stay reachable while the list scrolls. */}
       <div className="sticky top-0 z-10 bg-brand-bg/95 backdrop-blur-sm px-4 py-2 border-b border-brand-border flex flex-col gap-2">
-        <div
-          role="tablist"
-          aria-label="Вид списка"
-          className="flex gap-1 bg-white border border-brand-border rounded-full p-0.5 self-start"
-        >
-          {(
-            [
-              ["urgent", "Срочные"],
-              ["stages", "По этапам"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={view === key}
-              onClick={() => changeView(key)}
-              className={`px-3 py-1 rounded-full type-button transition-colors ${
-                view === key ? "bg-brand-accent text-white" : "text-brand-muted"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Вид списка"
+          options={[
+            { value: "urgent", label: "Срочные" },
+            { value: "stages", label: "По этапам" },
+          ]}
+          value={view}
+          onChange={(v) => changeView(v as ViewMode)}
+        />
         <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"

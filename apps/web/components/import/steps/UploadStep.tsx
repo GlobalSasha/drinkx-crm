@@ -105,14 +105,14 @@ export function UploadStep({ onUploaded }: Props) {
           dragOver
             ? "border-brand-accent bg-brand-soft"
             : picked
-              ? "border-emerald-400/40 bg-emerald-50/40"
+              ? "border-success/40 bg-success/10"
               : "border-brand-border hover:border-brand-accent/60 hover:bg-brand-bg/60",
           busy && "opacity-60 cursor-wait",
         )}
       >
         {picked ? (
           <>
-            <div className="w-12 h-12 rounded-card bg-emerald-500/10 text-emerald-700 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-card bg-success/10 text-success flex items-center justify-center">
               <FileText size={22} />
             </div>
             <div>
@@ -178,7 +178,7 @@ export function UploadStep({ onUploaded }: Props) {
         <button
           onClick={startUpload}
           disabled={!picked || busy}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {busy && <Loader2 size={14} className="animate-spin" />}
           {busy ? "Загружаем и анализируем…" : "Продолжить"}

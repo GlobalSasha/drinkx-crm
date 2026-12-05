@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
 import { useLead } from "@/lib/hooks/use-lead";
@@ -231,25 +232,15 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={disabled}
-              className={`${C.button.primary} type-body px-4 py-2 disabled:opacity-40`}
-            >
+            <Button onClick={handleSave} disabled={disabled}>
               {create.isPending && (
                 <Loader2 size={13} className="animate-spin inline-block mr-1.5" />
               )}
               {create.isPending ? "Ставим…" : "Поставить"}
-            </button>
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={create.isPending}
-              className="text-sm text-brand-muted hover:text-brand-primary disabled:opacity-40"
-            >
+            </Button>
+            <Button variant="ghost" onClick={handleClose} disabled={create.isPending}>
               Отмена
-            </button>
+            </Button>
           </div>
         </div>
       </div>

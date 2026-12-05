@@ -16,6 +16,7 @@ import { useManagerStats } from "@/lib/hooks/use-team-stats";
 import { ManagerPortfolio } from "@/components/team/ManagerPortfolio";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { Badge } from "@/components/ui/Badge";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { TeamPeriod, TeamDailyRow } from "@/lib/types";
 
 const PERIODS: { value: TeamPeriod; label: string }[] = [
@@ -112,7 +113,7 @@ export default function ManagerStatsPage() {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="type-section-title text-brand-primary">{name}</h1>
+              <h1 className="type-page-title text-brand-primary">{name}</h1>
               {role && <Badge variant="accent">{ROLE_LABEL[role] ?? role}</Badge>}
             </div>
             {email && <p className="type-caption font-mono text-brand-muted mt-1">{email}</p>}
@@ -146,24 +147,12 @@ export default function ManagerStatsPage() {
               </span>
             )}
           </div>
-          <div className="flex gap-1 bg-brand-panel rounded-full p-1">
-            {PERIODS.map((pr) => (
-              <button
-                key={pr.value}
-                type="button"
-                aria-pressed={period === pr.value}
-                onClick={() => setPeriod(pr.value)}
-                className={
-                  "px-3 py-1.5 rounded-full type-button transition-colors " +
-                  (period === pr.value
-                    ? "bg-white text-brand-primary"
-                    : "text-brand-muted hover:text-brand-primary")
-                }
-              >
-                {pr.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Период"
+            options={PERIODS}
+            value={period}
+            onChange={(v) => setPeriod(v as TeamPeriod)}
+          />
         </div>
 
         {stats.isLoading && (

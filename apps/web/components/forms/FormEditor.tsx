@@ -19,6 +19,7 @@ import { useCreateForm, useRotateFormKey, useUpdateForm } from "@/lib/hooks/use-
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
 import { ApiError } from "@/lib/api-client";
+import { Button } from "@/components/ui/Button";
 import type {
   FieldDefinition,
   FieldType,
@@ -265,7 +266,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/30 z-50"
+        className="fixed inset-0 bg-black/40 z-50"
         onClick={busy ? undefined : onClose}
         aria-hidden
       />
@@ -274,7 +275,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
           role="dialog"
           aria-modal="true"
           aria-label={isEdit ? "Редактирование формы" : "Новая форма"}
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+          className="bg-white rounded-xl border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
@@ -378,21 +379,17 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
                 <span />
               )}
               <div className="flex items-center gap-2">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={busy ? undefined : onClose}
                   disabled={busy}
-                  className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
                 >
                   Отмена
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={busy}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-                >
+                </Button>
+                <Button onClick={handleSave} disabled={busy}>
                   {busy && <Loader2 size={14} className="animate-spin" />}
                   {busy ? "Сохраняем…" : "Сохранить"}
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -515,13 +512,13 @@ function SettingsTab({
             Поля формы
           </label>
           {fields.length === 0 && (
-            <span className="text-xs text-amber-700">
+            <span className="text-xs text-warning">
               Без полей форма всё равно создаст лид (только source/UTM)
             </span>
           )}
         </div>
         <div className="rounded-card border border-brand-border bg-white">
-          <div className="hidden sm:grid grid-cols-[1fr_140px_90px_24px] items-center gap-2 px-3 py-2 bg-brand-bg border-b border-brand-border text-xs font-mono uppercase tracking-wider text-brand-muted">
+          <div className="hidden sm:grid grid-cols-[1fr_140px_90px_24px] items-center gap-2 px-3 py-2 bg-brand-bg border-b border-brand-border type-table-header text-brand-muted">
             <span>Заголовок</span>
             <span>Тип</span>
             <span>Обязательное</span>
@@ -639,7 +636,7 @@ function SettingsTab({
             type="checkbox"
             checked={requireKey}
             onChange={(e) => onRequireKey(e.target.checked)}
-            className="h-4 w-4 rounded border-brand-border accent-brand-accent"
+            className="h-4 w-4 rounded-md border-brand-border accent-brand-accent"
           />
           <span className="text-sm font-semibold text-brand-primary">
             Защищённый приём (S2S ключ)
@@ -659,7 +656,7 @@ function SettingsTab({
             type="checkbox"
             checked={autoreplyEnabled}
             onChange={(e) => onAutoreplyEnabled(e.target.checked)}
-            className="h-4 w-4 rounded border-brand-border accent-brand-accent"
+            className="h-4 w-4 rounded-md border-brand-border accent-brand-accent"
           />
           <span className="text-sm font-semibold text-brand-primary">
             Авто-ответ на почту лида
@@ -730,7 +727,7 @@ function Field({
     <div>
       <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
         {label}
-        {required && <span className="text-amber-700"> *</span>}
+        {required && <span className="text-warning"> *</span>}
       </label>
       {children}
       {hint && (
@@ -862,18 +859,15 @@ function EmbedTab({
           <span className="text-xs text-brand-muted">
             Кликните в поле — выделится весь текст.
           </span>
-          <button
+          <Button
+            variant={copied ? "primary" : "pill"}
+            size="sm"
             onClick={onCopy}
-            className={clsx(
-              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition",
-              copied
-                ? "bg-emerald-600 text-white"
-                : "bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel",
-            )}
+            className={copied ? "bg-success hover:bg-success" : undefined}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? "Скопировано" : "Скопировать"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -917,10 +911,11 @@ function EmbedTab({
               Ключ:{" "}
               <code className="font-mono">{form.ingest_token}</code>
             </span>
-            <button
+            <Button
+              variant="pill"
+              size="sm"
               onClick={onRotateKey}
               disabled={rotatingKey}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel disabled:opacity-40 transition"
             >
               {rotatingKey ? (
                 <Loader2 size={12} className="animate-spin" />
@@ -928,12 +923,12 @@ function EmbedTab({
                 <RefreshCw size={12} />
               )}
               Перевыпустить ключ
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      <div className="rounded-card border border-amber-200/60 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <div className="rounded-card border border-warning/20 bg-warning/10 px-4 py-3 text-sm text-brand-primary">
         <strong>Совет:</strong> при изменении полей формы slug не меняется —
         embed-код остаётся валидным, обновлять разметку на сайте не нужно.
         Если форму нужно «архивировать», переключите тумблер «Активна» в

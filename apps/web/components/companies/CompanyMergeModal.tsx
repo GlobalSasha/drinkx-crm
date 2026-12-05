@@ -5,6 +5,8 @@ import { useCompanyAutocomplete } from "@/lib/hooks/use-search";
 import { useMergeCompanies } from "@/lib/hooks/use-companies";
 import { ApiError } from "@/lib/api-client";
 import { C } from "@/lib/design-system";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 
 interface Props {
   sourceId: string;
@@ -54,8 +56,14 @@ export function CompanyMergeModal({ sourceId, sourceName, onClose, onSuccess }: 
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-overlay max-h-[90dvh] overflow-y-auto">
+    <Modal
+      open
+      onClose={onClose}
+      title="Объединить компании"
+      size="max-w-lg"
+      dismissOnBackdrop={false}
+    >
+      <div>
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2 rounded-full bg-brand-panel">
             <GitMerge size={18} className="text-brand-accent-text" />
@@ -125,35 +133,29 @@ export function CompanyMergeModal({ sourceId, sourceName, onClose, onSuccess }: 
         )}
 
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={merge.isPending}
-            className={`px-4 py-1.5 type-body font-semibold ${C.button.ghost}`}
-          >
+          <Button type="button" variant="ghost" onClick={onClose} disabled={merge.isPending}>
             Отмена
-          </button>
+          </Button>
           {innConflict ? (
-            <button
+            <Button
               type="button"
               onClick={() => handleMerge(true)}
               disabled={merge.isPending}
-              className="px-4 py-1.5 type-body font-semibold bg-warning text-white rounded-full disabled:opacity-50"
+              className="bg-warning hover:bg-warning/90"
             >
               {merge.isPending ? <Loader2 size={13} className="animate-spin" /> : "Объединить всё равно"}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
               onClick={() => handleMerge(false)}
               disabled={!targetId || merge.isPending}
-              className="px-4 py-1.5 type-body font-semibold bg-brand-accent text-white rounded-full disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {merge.isPending ? <Loader2 size={13} className="animate-spin" /> : `Объединить → ${targetName.slice(0, 20)}`}
-            </button>
+            </Button>
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

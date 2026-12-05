@@ -188,7 +188,7 @@ export function ExportPopover({
         <div
           role="dialog"
           aria-label="Экспорт лидов"
-          className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-[20rem] sm:w-[22rem] bg-white rounded-card border border-brand-border shadow-overlay p-4 z-30 max-w-[calc(100vw-2rem)]"
+          className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-[20rem] sm:w-[22rem] bg-white rounded-xl border border-brand-border shadow-overlay p-4 z-30 max-w-[calc(100vw-2rem)]"
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="mb-3">
@@ -331,9 +331,9 @@ export function ExportPopover({
               onClick={handleSubmit}
               disabled={busy || phase === "done"}
               className={clsx(
-                "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-300",
+                "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-200",
                 phase === "done"
-                  ? "bg-emerald-600 text-white"
+                  ? "bg-success text-white"
                   : "bg-brand-accent text-white hover:bg-brand-accent/90",
                 "disabled:opacity-60 disabled:cursor-not-allowed",
               )}

@@ -105,7 +105,7 @@ export function MappingStep({ job, onBack, onConfirmed }: Props) {
 
       {/* Required-field banner */}
       {missingRequired.length > 0 && (
-        <div className="flex items-start gap-2 text-md text-amber-800 bg-amber-50 rounded-xl px-3 py-2.5">
+        <div className="flex items-start gap-2 text-md text-warning bg-warning/10 rounded-xl px-3 py-2.5">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
             Обязательно нужно сопоставить:{" "}
@@ -119,7 +119,7 @@ export function MappingStep({ job, onBack, onConfirmed }: Props) {
 
       {/* Duplicate-field banner */}
       {duplicateFields.size > 0 && (
-        <div className="flex items-start gap-2 text-md text-amber-800 bg-amber-50 rounded-xl px-3 py-2.5">
+        <div className="flex items-start gap-2 text-md text-warning bg-warning/10 rounded-xl px-3 py-2.5">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
             Одно поле CRM сопоставлено с несколькими колонками. Уберите дубли
@@ -158,7 +158,7 @@ export function MappingStep({ job, onBack, onConfirmed }: Props) {
                   className={clsx(
                     "text-sm bg-brand-bg border rounded-lg px-2.5 py-1.5 outline-none transition-colors w-full",
                     isDuplicate
-                      ? "border-amber-400 focus:border-amber-500"
+                      ? "border-warning focus:border-warning"
                       : "border-brand-border focus:border-brand-accent",
                   )}
                 >
@@ -174,7 +174,7 @@ export function MappingStep({ job, onBack, onConfirmed }: Props) {
                   className={clsx(
                     "flex items-center justify-center text-xs font-mono",
                     current && !isDuplicate
-                      ? "text-emerald-600"
+                      ? "text-success"
                       : "text-brand-muted",
                   )}
                   aria-label={current ? "сопоставлено" : "не сопоставлено"}
@@ -207,7 +207,7 @@ export function MappingStep({ job, onBack, onConfirmed }: Props) {
         <button
           onClick={submit}
           disabled={!canSubmit}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {confirm.isPending && <Loader2 size={14} className="animate-spin" />}
           {confirm.isPending ? "Сохраняем…" : "Продолжить"}

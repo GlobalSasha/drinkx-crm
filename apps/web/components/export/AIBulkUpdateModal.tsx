@@ -15,6 +15,7 @@ import { clsx } from "clsx";
 import { useBulkUpdatePrompt } from "@/lib/hooks/use-export";
 import { downloadAuthed } from "@/lib/download";
 import { ApiError } from "@/lib/api-client";
+import { Modal } from "@/components/ui/Modal";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 
 interface Props {
@@ -52,16 +53,6 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
       setCopied(false);
     }
   }, [open]);
-
-  // Esc to close.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -107,19 +98,8 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Обновление через AI"
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden"
-        >
+    <Modal open onClose={onClose} title="Обновление через AI" size="max-w-lg">
+      <div className="-m-6 flex flex-col">
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0 flex items-start gap-2">
@@ -145,7 +125,7 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
           </div>
 
           {/* Body */}
-          <div className="px-6 py-5 overflow-y-auto space-y-4">
+          <div className="px-6 py-5 space-y-4">
             <Step
               n={1}
               title="Скачайте текущую базу"
@@ -156,9 +136,9 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
                   onClick={handleDownloadSnapshot}
                   disabled={snapshotPhase === "loading"}
                   className={clsx(
-                    "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-300",
+                    "inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition duration-200",
                     snapshotPhase === "done"
-                      ? "bg-emerald-600 text-white"
+                      ? "bg-success text-white"
                       : "bg-brand-accent text-white hover:bg-brand-accent/90",
                     "disabled:opacity-60 disabled:cursor-not-allowed",
                   )}
@@ -211,7 +191,7 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
                   className={clsx(
                     "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition",
                     copied
-                      ? "bg-emerald-600 text-white"
+                      ? "bg-success text-white"
                       : "bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel",
                     "disabled:opacity-40 disabled:cursor-not-allowed",
                   )}
@@ -229,16 +209,15 @@ export function AIBulkUpdateModal({ open, onClose }: Props) {
             >
               <button
                 onClick={handleHandoff}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-300"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-200"
               >
                 Продолжить — загрузить файл
                 <ArrowRight size={13} />
               </button>
             </Step>
           </div>
-        </div>
       </div>
-    </>
+    </Modal>
   );
 }
 

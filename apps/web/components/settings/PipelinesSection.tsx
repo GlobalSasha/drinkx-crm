@@ -12,6 +12,9 @@ import { Loader2, Plus, Star, Trash2 } from "lucide-react";
 
 import { T } from "@/lib/design-system";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Modal } from "@/components/ui/Modal";
 import { ApiError } from "@/lib/api-client";
 import { useMe } from "@/lib/hooks/use-me";
 import {
@@ -114,9 +117,7 @@ export function PipelinesSection() {
 
   if (pipelinesQuery.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 
@@ -132,7 +133,7 @@ export function PipelinesSection() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="type-card-title">Воронки</h2>
           <p className="text-xs text-brand-muted mt-0.5">
             Создавайте отдельные воронки для разных типов сделок: продажи,
@@ -140,13 +141,10 @@ export function PipelinesSection() {
           </p>
         </div>
         {isAdminOrHead && (
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 active:scale-[0.98] transition duration-300"
-          >
+          <Button onClick={openCreate} className="whitespace-nowrap shrink-0">
             <Plus size={14} />
             Новая воронка
-          </button>
+          </Button>
         )}
       </div>
 
@@ -155,16 +153,16 @@ export function PipelinesSection() {
         <table className="w-full text-left">
           <thead className="bg-brand-bg/60">
             <tr className="border-b border-brand-border">
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted`}>
                 Название
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-28`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted w-28`}>
                 Стадий
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-44`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted w-44`}>
                 По умолчанию
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-20 text-right`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted w-20 text-right`}>
                 <span className="sr-only">Действия</span>
               </th>
             </tr>
@@ -279,8 +277,7 @@ function DeleteModal({
   let body: React.ReactNode;
   let primaryLabel = "Удалить";
   let primaryAction = onConfirm;
-  let primaryStyle =
-    "bg-rose text-white hover:bg-rose/90 active:scale-[0.98]";
+  let primaryVariant: "destructive" | "primary" = "destructive";
   let showCancel = true;
 
   if (conflict?.code === "pipeline_has_leads") {
@@ -295,8 +292,7 @@ function DeleteModal({
     );
     primaryLabel = "Понятно";
     primaryAction = onCancel;
-    primaryStyle =
-      "bg-brand-accent text-white hover:bg-brand-accent/90 active:scale-[0.98]";
+    primaryVariant = "primary";
     showCancel = false;
   } else if (conflict?.code === "pipeline_is_default") {
     title = "Это воронка по умолчанию";
@@ -308,8 +304,7 @@ function DeleteModal({
     );
     primaryLabel = "Понятно";
     primaryAction = onCancel;
-    primaryStyle =
-      "bg-brand-accent text-white hover:bg-brand-accent/90 active:scale-[0.98]";
+    primaryVariant = "primary";
     showCancel = false;
   } else {
     body = (
@@ -321,44 +316,33 @@ function DeleteModal({
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={busy ? undefined : onCancel}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-label={title}
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-md p-6 max-h-[90dvh] overflow-y-auto"
+    <Modal
+      open
+      onClose={busy ? () => {} : onCancel}
+      title={title}
+      dismissOnBackdrop={!busy}
+    >
+      <h3 className="type-card-title text-brand-primary mb-2">{title}</h3>
+      {body}
+      <div className="flex items-center justify-end gap-2 mt-5">
+        {showCancel && (
+          <Button
+            variant="ghost"
+            onClick={busy ? undefined : onCancel}
+            disabled={busy}
+          >
+            Отмена
+          </Button>
+        )}
+        <Button
+          variant={primaryVariant}
+          onClick={busy ? undefined : primaryAction}
+          disabled={busy}
         >
-          <h3 className="type-card-title text-brand-primary mb-2">
-            {title}
-          </h3>
-          {body}
-          <div className="flex items-center justify-end gap-2 mt-5">
-            {showCancel && (
-              <button
-                onClick={busy ? undefined : onCancel}
-                disabled={busy}
-                className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
-              >
-                Отмена
-              </button>
-            )}
-            <button
-              onClick={busy ? undefined : primaryAction}
-              disabled={busy}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold disabled:opacity-40 transition duration-300 ${primaryStyle}`}
-            >
-              {busy && <Loader2 size={14} className="animate-spin" />}
-              {primaryLabel}
-            </button>
-          </div>
-        </div>
+          {busy && <Loader2 size={14} className="animate-spin" />}
+          {primaryLabel}
+        </Button>
       </div>
-    </>
+    </Modal>
   );
 }

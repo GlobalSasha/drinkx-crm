@@ -1,14 +1,14 @@
 "use client";
 import { useMe } from "@/lib/hooks/use-me";
 import { useMemo } from "react";
-import { Search, Plus, CalendarRange, Upload } from "lucide-react";
+import { Plus, CalendarRange, Upload } from "lucide-react";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 import { ExportPopover } from "@/components/export/ExportPopover";
 import { PipelineSwitcher } from "@/components/pipeline/PipelineSwitcher";
 import { MultiSelectDropdown } from "@/components/ui/MultiSelectDropdown";
 import { SEGMENT_OPTIONS } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
-import { C } from "@/lib/design-system";
+import { SearchInput } from "@/components/ui/SearchInput";
 import type { LeadListItem } from "@/lib/types";
 
 interface Props {
@@ -92,7 +92,7 @@ export function PipelineHeader({ leads, totalCount }: Props) {
     filters.cities.length === 1 ? filters.cities[0] : undefined;
 
   return (
-    <div className="flex flex-col gap-4 px-4 sm:px-6 py-4 bg-white border-b border-brand-border">
+    <div className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 2xl:px-12 py-4 bg-white border-b border-brand-border">
       {/* Top row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 shrink-0">
@@ -107,23 +107,21 @@ export function PipelineHeader({ leads, totalCount }: Props) {
           <div className="min-w-0 mr-auto md:mr-0">
             <PipelineSwitcher />
           </div>
-          <Button
-            variant="primary"
-            onClick={openCreateLeadModal}
-            className="font-semibold"
-          >
+          <Button size="sm" onClick={openCreateLeadModal}>
             <Plus size={15} />
             Лид
           </Button>
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={openImportWizard}
             // Import/export are desk work — hidden on a phone to give the list room.
-            className={`hidden md:inline-flex items-center gap-1.5 bg-brand-bg text-brand-primary border border-brand-border rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-brand-panel active:scale-[0.96] ${C.focusRing}`}
+            className="hidden md:inline-flex"
             aria-label="Импорт лидов из файла"
           >
             <Upload size={14} />
             Импорт
-          </button>
+          </Button>
           <div className="hidden md:block">
           <ExportPopover
             filters={{
@@ -138,6 +136,7 @@ export function PipelineHeader({ leads, totalCount }: Props) {
         {isAdminOrHead && (
           <Button
             variant="ghost"
+            size="sm"
             onClick={openSprintModal}
             aria-label="Сформировать план на неделю"
             title="Сформировать план на неделю"
@@ -152,17 +151,12 @@ export function PipelineHeader({ leads, totalCount }: Props) {
 
       {/* Filter row */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 md:flex-none">
-          <Search
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none"
-          />
-          <input
-            type="text"
+        <div className="flex-1 md:flex-none md:w-44">
+          <SearchInput
+            size="sm"
             placeholder="Поиск..."
             value={filters.q}
             onChange={(e) => setQ(e.target.value)}
-            className="h-8 pl-8 pr-3 text-sm bg-brand-bg border border-brand-border rounded-full outline-none focus:border-brand-accent/40 focus:bg-white transition duration-300 w-full md:w-44"
           />
         </div>
 

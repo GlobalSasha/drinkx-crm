@@ -77,7 +77,7 @@ describe("VoiceCard", () => {
 
   it("переключает период", () => {
     render(<VoiceCard />);
-    fireEvent.click(screen.getByRole("tab", { name: "Месяц" }));
+    fireEvent.click(screen.getByRole("button", { name: "Месяц" }));
     expect(voiceMock).toHaveBeenLastCalledWith("month");
   });
 

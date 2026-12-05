@@ -1,7 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { MultiSelectDropdown } from "@/components/ui/MultiSelectDropdown";
 import { FitSlider } from "@/components/leads-pool/FitSlider";
 import { DEAL_BRANDS, type WebFormOut } from "@/lib/types";
@@ -124,41 +127,39 @@ export function PoolFilterBar({
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-3">
       {/* Search — name + email + phone + INN. */}
-      <div className="relative min-w-0 flex-1 lg:w-80 lg:flex-none">
-        <Search
-          size={14}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none"
-        />
-        <input
+      <div className="min-w-0 flex-1 lg:w-80 lg:flex-none">
+        <SearchInput
+          size="sm"
           type="text"
           aria-label="Поиск по базе лидов"
           placeholder="Поиск: имя, email, телефон, ИНН"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="pl-8 pr-3 h-10 text-sm bg-brand-bg border border-brand-border rounded-full outline-none focus:border-brand-accent/40 focus:bg-white transition duration-300 w-full"
         />
       </div>
 
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         aria-label={`Фильтры (${selectedFilterCount})`}
         aria-expanded={filtersOpen}
         aria-controls={filtersId}
         onClick={() => setFiltersOpen((open) => !open)}
-        className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-brand-border bg-brand-bg px-3 text-sm font-semibold text-brand-primary hover:bg-brand-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 lg:hidden"
+        className="shrink-0 text-brand-primary lg:hidden"
       >
         <SlidersHorizontal size={14} aria-hidden="true" />
         Фильтры
-        <span className={`rounded-full px-2 text-xs tabular-nums ${selectedFilterCount > 0 ? "bg-brand-soft text-brand-accent-text" : "text-brand-muted"}`}>
+        <span className={`rounded-full px-2 type-caption tabular-nums ${selectedFilterCount > 0 ? "bg-brand-soft text-brand-accent-text" : "text-brand-muted"}`}>
           {selectedFilterCount}
         </span>
         <ChevronDown size={14} aria-hidden="true" className={filtersOpen ? "rotate-180" : ""} />
-      </button>
+      </Button>
       {/* Keep controls mounted so collapsing preserves selections and focus state. */}
       <div id={filtersId} className={`w-full space-y-3 lg:contents lg:space-y-0 ${filtersOpen ? "" : "hidden"}`}>
         <div className="flex flex-wrap items-center gap-2 lg:contents">
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Сегмент"
             options={segments}
             selected={segmentFilters}
@@ -167,7 +168,7 @@ export function PoolFilterBar({
           />
 
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Страна"
             options={countries}
             selected={countryFilters}
@@ -176,7 +177,7 @@ export function PoolFilterBar({
           />
 
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Город"
             options={cities}
             selected={cityFilters}
@@ -185,7 +186,7 @@ export function PoolFilterBar({
           />
 
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Приоритет"
             options={PRIORITY_OPTIONS}
             selected={priorityFilters}
@@ -194,7 +195,7 @@ export function PoolFilterBar({
           />
 
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Tier"
             options={TIER_OPTIONS}
             selected={tierFilters}
@@ -204,7 +205,7 @@ export function PoolFilterBar({
 
           {dealTypes.length > 0 && (
             <MultiSelectDropdown
-              triggerClassName="h-10 text-sm"
+              triggerClassName="h-8"
               label="Тип сделки"
               options={dealTypes}
               selected={dealTypeFilters}
@@ -214,7 +215,7 @@ export function PoolFilterBar({
           )}
 
           <MultiSelectDropdown
-            triggerClassName="h-10 text-sm"
+            triggerClassName="h-8"
             label="Бренд"
             options={[...DEAL_BRANDS]}
             selected={dealBrandFilters}
@@ -224,7 +225,7 @@ export function PoolFilterBar({
 
           {sources.length > 0 && (
             <MultiSelectDropdown
-              triggerClassName="h-10 text-sm"
+              triggerClassName="h-8"
               label="Источник"
               options={sources}
               selected={sourceFilters}
@@ -237,7 +238,7 @@ export function PoolFilterBar({
             aria-label="Форма заявки"
             value={formId ?? ""}
             onChange={(e) => setFormId(e.target.value || undefined)}
-            className="h-10 max-w-full sm:max-w-64 text-sm px-3 rounded-full bg-brand-bg border border-brand-border outline-none focus:border-brand-accent"
+            className="h-8 max-w-full sm:max-w-64 type-button px-3 rounded-full bg-white border border-brand-border outline-none focus:border-brand-accent"
           >
             <option value="">Все источники</option>
             {forms
@@ -251,22 +252,17 @@ export function PoolFilterBar({
 
         </div>
         <div className="flex w-full flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={needsReview === true}
+          <FilterChip
+            active={needsReview === true}
             onClick={() => setNeedsReview((v) => (v === true ? undefined : true))}
-            className={`inline-flex h-10 items-center whitespace-nowrap rounded-full border px-3 text-sm font-semibold transition-colors ${
-              needsReview === true
-                ? "bg-warning border-warning text-white"
-                : "bg-brand-bg border border-brand-border text-brand-muted hover:border-warning"
-            }`}
+            className="whitespace-nowrap"
           >
             Только AI-созданные
-          </button>
+          </FilterChip>
 
           {tags.length > 0 && (
             <MultiSelectDropdown
-              triggerClassName="h-10 text-sm"
+              triggerClassName="h-8"
               label="Теги"
               options={tags}
               selected={tagFilters}
@@ -283,43 +279,26 @@ export function PoolFilterBar({
 
           {/* Keep the two contact conditions together when rows wrap. */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setHasEmailOnly((v) => !v)}
-              aria-pressed={hasEmailOnly}
-              className={`inline-flex h-10 items-center gap-2 px-3 rounded-full text-sm font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 ${
-                hasEmailOnly
-                  ? "bg-brand-soft text-brand-accent-text border-brand-accent/30"
-                  : "bg-brand-bg text-brand-muted border-brand-border hover:border-brand-border"
-              }`}
-            >
+            <FilterChip active={hasEmailOnly} onClick={() => setHasEmailOnly((v) => !v)}>
               С email
-            </button>
-            <button
-              type="button"
-              onClick={() => setHasPhoneOnly((v) => !v)}
-              aria-pressed={hasPhoneOnly}
-              className={`inline-flex h-10 items-center gap-2 px-3 rounded-full text-sm font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 ${
-                hasPhoneOnly
-                  ? "bg-brand-soft text-brand-accent-text border-brand-accent/30"
-                  : "bg-brand-bg text-brand-muted border-brand-border hover:border-brand-border"
-              }`}
-            >
+            </FilterChip>
+            <FilterChip active={hasPhoneOnly} onClick={() => setHasPhoneOnly((v) => !v)}>
               С телефоном
-            </button>
+            </FilterChip>
           </div>
 
           {activeFilterCount > 0 && (
             <>
               <span aria-hidden="true" className="hidden h-6 border-l border-brand-border sm:block" />
-              <button
+              <Button
                 type="button"
+                variant="destructive"
+                size="sm"
                 onClick={resetAllFilters}
-                className="inline-flex h-10 items-center gap-2 px-3 rounded-full text-sm font-semibold text-rose hover:bg-rose/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose focus-visible:ring-offset-1"
               >
                 <X size={12} />
                 Сбросить ({activeFilterCount})
-              </button>
+              </Button>
             </>
           )}
         </div>

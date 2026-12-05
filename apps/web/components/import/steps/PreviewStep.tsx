@@ -152,7 +152,7 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
         <button
           onClick={startApply}
           disabled={willCreate === 0 || apply.isPending}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {apply.isPending && <Loader2 size={14} className="animate-spin" />}
           {apply.isPending
@@ -189,8 +189,8 @@ function StatCard({
   unit: string;
 }) {
   const palette = {
-    success: "bg-emerald-50 text-emerald-700 border-emerald-200/60",
-    warning: "bg-amber-50 text-amber-800 border-amber-200/60",
+    success: "bg-success/10 text-success border-success/20",
+    warning: "bg-warning/10 text-warning border-warning/20",
     neutral: "bg-brand-bg text-brand-primary border-brand-border",
   }[tone];
 

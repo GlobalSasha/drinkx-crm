@@ -4,6 +4,7 @@
 // catalog that Phase 2's quote builder picks line items from. Read is open;
 // writes are gated server-side (admin/head) and hidden here for other roles.
 
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
 import { Loader2, Plus, Trash2, Sparkles } from "lucide-react";
 
@@ -63,9 +64,7 @@ export function CatalogSection() {
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 size={18} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       ) : products.length === 0 ? (
         <div className="rounded-card border border-brand-border bg-white p-6 text-center">
           <p className="type-caption text-brand-muted mb-3">

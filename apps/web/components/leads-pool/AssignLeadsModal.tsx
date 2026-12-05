@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { UserSelect } from "@/components/ui/UserSelect";
 import { useUsers } from "@/lib/hooks/use-users";
@@ -182,23 +183,22 @@ export function AssignLeadsModal({
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
+            <Button
               type="button"
               onClick={handleSubmit}
               disabled={!canSubmit || usersQuery.isError}
-              className={`${C.button.primary} type-body px-4 py-2 disabled:opacity-40`}
             >
-              {isPending && <Loader2 size={13} className="animate-spin inline-block mr-1.5" />}
+              {isPending && <Loader2 size={13} className="animate-spin" />}
               {isPending ? "Выдаём…" : "Выдать"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
               onClick={handleClose}
               disabled={isPending}
-              className="text-sm text-brand-muted hover:text-brand-primary disabled:opacity-40"
             >
               Отмена
-            </button>
+            </Button>
           </div>
         </div>
       </div>
