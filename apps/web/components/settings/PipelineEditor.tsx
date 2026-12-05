@@ -231,7 +231,7 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+              <div className="type-label text-brand-muted">
                 Воронка
               </div>
               <h2 className="text-lg font-semibold tracking-tight text-brand-primary mt-0.5 truncate">
@@ -252,7 +252,7 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
           <div className="px-6 py-5 space-y-5">
             {/* Name */}
             <div>
-              <label className="block text-xs font-mono uppercase tracking-wide text-brand-muted mb-1.5">
+              <label className="block type-label text-brand-muted mb-1.5">
                 Название
               </label>
               <input
@@ -267,10 +267,10 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
             {/* Stages */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-xs font-mono uppercase tracking-wide text-brand-muted">
+                <label className="block type-label text-brand-muted">
                   Стадии
                 </label>
-                <span className="text-xs font-mono text-brand-muted">
+                <span className="type-label text-brand-muted tabular-nums">
                   {stages.length} {stages.length === 1 ? "стадия" : "стадий"}
                 </span>
               </div>
@@ -298,14 +298,16 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
                 </SortableContext>
               </DndContext>
 
-              <button
+              <Button
                 type="button"
+                variant="pill"
+                size="sm"
                 onClick={addStage}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-brand-muted hover:text-brand-primary bg-brand-bg hover:bg-brand-panel transition-colors"
+                className="mt-2"
               >
                 <Plus size={13} />
                 Добавить стадию
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -414,10 +416,10 @@ function StageRowItem({
               ),
             })
           }
-          className="w-14 px-1.5 py-1 text-sm font-mono bg-white border border-brand-border rounded-lg outline-none focus:border-brand-accent/40 transition-colors text-right tabular-nums"
+          className="w-14 px-1.5 py-1 text-sm bg-white border border-brand-border rounded-lg outline-none focus:border-brand-accent/40 transition-colors text-right tabular-nums"
           title="Срок до пометки «протухает»"
         />
-        <span className="text-xs font-mono text-brand-muted">дн.</span>
+        <span className="type-label text-brand-muted">дн.</span>
       </div>
 
       <button

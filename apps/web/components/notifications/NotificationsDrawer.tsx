@@ -9,6 +9,8 @@ import {
   useMarkRead,
   useNotificationsList,
 } from "@/lib/hooks/use-notifications";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { relativeTime } from "@/lib/relative-time";
 import { useDesktopPermission } from "@/lib/desktop-notifications";
 import { PushSettings } from "./PushSettings";
@@ -27,17 +29,20 @@ const KIND_LABEL: Record<string, string> = {
   system: "Система",
 };
 
-const KIND_STYLE: Record<string, string> = {
-  lead_transferred: "bg-brand-soft text-brand-accent",
-  lead_participant: "bg-brand-soft text-brand-accent",
-  enrichment_done: "bg-success/10 text-success",
-  enrichment_failed: "bg-rose/10 text-rose",
-  daily_plan_ready: "bg-brand-soft text-brand-accent",
-  followup_due: "bg-warning/10 text-warning",
-  mention: "bg-brand-soft text-brand-accent",
-  lead_inbound: "bg-brand-soft text-brand-accent",
-  email_inbound: "bg-info/10 text-info",
-  system: "bg-black/5 text-brand-muted",
+const KIND_VARIANT: Record<
+  string,
+  "accent" | "success2" | "rose" | "warning" | "outline" | "neutral"
+> = {
+  lead_transferred: "accent",
+  lead_participant: "accent",
+  enrichment_done: "success2",
+  enrichment_failed: "rose",
+  daily_plan_ready: "accent",
+  followup_due: "warning",
+  mention: "accent",
+  lead_inbound: "accent",
+  email_inbound: "outline",
+  system: "neutral",
 };
 
 interface Props {
@@ -153,7 +158,7 @@ export function NotificationsDrawer({ open, onClose }: Props) {
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold tracking-tight">Уведомления</h2>
             {unread > 0 && (
-              <span className="bg-brand-accent text-white text-xs font-mono font-semibold px-2 py-0.5 rounded-full tabular-nums">
+              <span className="bg-brand-accent text-white text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">
                 {unread}
               </span>
             )}
@@ -185,12 +190,13 @@ export function NotificationsDrawer({ open, onClose }: Props) {
             <p className="text-xs text-brand-muted">
               Показывать новые заявки и письма, даже когда вкладка свёрнута
             </p>
-            <button
+            <Button
+              size="sm"
+              className="shrink-0"
               onClick={() => void requestPermission()}
-              className="shrink-0 px-3 py-1.5 text-xs font-semibold rounded-full bg-brand-accent text-white transition-colors"
             >
               Включить
-            </button>
+            </Button>
           </div>
         )}
         {permission === "denied" && (
@@ -273,13 +279,13 @@ export function NotificationsDrawer({ open, onClose }: Props) {
                     className="bg-brand-bg/60 px-5 py-1.5 sticky top-0 z-10 border-b border-brand-border"
                     role="presentation"
                   >
-                    <span className="text-xs font-mono uppercase tracking-[0.18em] text-brand-muted font-semibold">
+                    <span className="type-label text-brand-muted">
                       {group.header}
                     </span>
                   </li>
                   {group.items.map((n) => {
                 const kindLabel = KIND_LABEL[n.kind] ?? n.kind;
-                const kindStyle = KIND_STYLE[n.kind] ?? "bg-black/5 text-brand-muted";
+                const kindVariant = KIND_VARIANT[n.kind] ?? "neutral";
                 const isUnread = n.read_at == null;
                 const isNavigable = !!n.lead_id;
 
@@ -298,12 +304,8 @@ export function NotificationsDrawer({ open, onClose }: Props) {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-0.5">
-                        <span
-                          className={`font-mono text-xs font-semibold px-1.5 py-0.5 rounded-md ${kindStyle}`}
-                        >
-                          {kindLabel}
-                        </span>
-                        <span className="font-mono text-xs text-brand-muted">
+                        <Badge variant={kindVariant}>{kindLabel}</Badge>
+                        <span className="text-xs text-brand-muted">
                           {relativeTime(n.created_at)}
                         </span>
                       </div>

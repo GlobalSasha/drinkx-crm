@@ -10,7 +10,6 @@
 import { useState } from "react";
 import { Loader2, Plus, Star, Trash2 } from "lucide-react";
 
-import { T } from "@/lib/design-system";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
@@ -191,13 +190,13 @@ export function PipelinesSection() {
                     </button>
                   </td>
                   <td className="px-4 py-3 align-middle">
-                    <span className={`${T.mono} text-brand-muted tabular-nums`}>
+                    <span className="type-caption text-brand-muted tabular-nums">
                       {p.stages.length}
                     </span>
                   </td>
                   <td className="px-4 py-3 align-middle">
                     {isDefault ? (
-                      <Badge variant="accent" className={T.mono + " uppercase"}>
+                      <Badge variant="accent">
                         <Star size={10} />
                         по умолчанию
                       </Badge>
@@ -286,7 +285,7 @@ function DeleteModal({
       <p className="text-sm text-brand-muted leading-relaxed">
         В воронке{" "}
         <span className="font-semibold text-brand-primary">«{pipeline.name}»</span>{" "}
-        находится <span className="font-mono">{conflict.lead_count}</span>{" "}
+        находится <span className="tabular-nums">{conflict.lead_count}</span>{" "}
         лидов. Сначала переведите их в другую воронку или архивируйте.
       </p>
     );

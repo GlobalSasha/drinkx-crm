@@ -10,6 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/Button";
 import { useApplyImport } from "@/lib/hooks/use-import";
 import { ApiError } from "@/lib/api-client";
 import type { ImportJobOut } from "@/lib/types";
@@ -98,7 +99,7 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
           >
             <span className="text-sm font-semibold text-brand-primary">
               Показать ошибки
-              <span className="ml-2 text-xs font-mono text-brand-muted">
+              <span className="ml-2 text-xs tabular-nums text-brand-muted">
                 {flatErrors.length}
               </span>
             </span>
@@ -109,7 +110,7 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
           </button>
           {showErrors && (
             <div className="border-t border-brand-border">
-              <div className="grid grid-cols-[60px_1fr] text-xs font-mono uppercase tracking-wider text-brand-muted px-4 py-2 bg-brand-bg">
+              <div className="grid grid-cols-[60px_1fr] type-label text-brand-muted px-4 py-2 bg-brand-bg">
                 <span>Строка</span>
                 <span>Ошибка</span>
               </div>
@@ -119,12 +120,12 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
                     key={`${e.row}-${i}`}
                     className="grid grid-cols-[60px_1fr] items-start gap-3 px-4 py-2 text-sm"
                   >
-                    <span className="font-mono text-brand-muted">#{e.row}</span>
+                    <span className="tabular-nums text-brand-muted">#{e.row}</span>
                     <span className="text-brand-primary">{e.msg}</span>
                   </div>
                 ))}
                 {flatErrors.length > VISIBLE_ERRORS && (
-                  <div className="px-4 py-2 text-xs font-mono text-brand-muted">
+                  <div className="px-4 py-2 text-xs text-brand-muted">
                     …и ещё {flatErrors.length - VISIBLE_ERRORS}
                   </div>
                 )}
@@ -149,10 +150,9 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
           <ChevronLeft size={14} />
           Назад к маппингу
         </button>
-        <button
+        <Button
           onClick={startApply}
           disabled={willCreate === 0 || apply.isPending}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {apply.isPending && <Loader2 size={14} className="animate-spin" />}
           {apply.isPending
@@ -160,7 +160,7 @@ export function PreviewStep({ job, onBack, onApplied }: Props) {
             : willCreate === 0
               ? "Нечего импортировать"
               : `Импортировать ${willCreate} ${pluralKartochka(willCreate)}`}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -198,7 +198,7 @@ function StatCard({
     <div
       className={`rounded-card border ${palette} px-4 py-3.5 flex flex-col gap-1.5`}
     >
-      <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider opacity-80">
+      <div className="flex items-center gap-1.5 type-label opacity-80">
         {icon}
         {label}
       </div>

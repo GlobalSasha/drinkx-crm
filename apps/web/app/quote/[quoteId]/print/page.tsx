@@ -23,7 +23,7 @@ export default function QuotePrintPage({
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
-        <Loader2 size={22} className="animate-spin text-neutral-400" />
+        <Loader2 size={22} className="animate-spin text-brand-muted" />
       </div>
     );
   }
@@ -31,8 +31,8 @@ export default function QuotePrintPage({
   if (isError || !quote) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-white">
-        <p className="text-sm text-rose-600">Не удалось загрузить КП</p>
-        <button onClick={() => window.close()} className="text-sm text-neutral-500 underline">
+        <p className="text-sm text-rose">Не удалось загрузить КП</p>
+        <button onClick={() => window.close()} className="text-sm text-brand-muted underline">
           Закрыть
         </button>
       </div>

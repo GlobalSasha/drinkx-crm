@@ -164,14 +164,14 @@ function SettingsPageInner() {
           {SECTIONS.some((s) => !s.ready) && (
             <details className="group mt-1 md:mt-2 hidden md:block">
               <summary
-                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono uppercase tracking-[0.18em] text-brand-muted cursor-pointer list-none hover:bg-black/5 hover:text-brand-muted [&::-webkit-details-marker]:hidden"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl type-label text-brand-muted cursor-pointer list-none hover:bg-black/5 hover:text-brand-muted [&::-webkit-details-marker]:hidden"
               >
                 <ChevronDown
                   size={12}
                   className="transition-transform duration-200 group-open:rotate-180"
                 />
                 <span className="flex-1 text-left">Скоро</span>
-                <span className="text-xs font-mono normal-case tracking-normal bg-black/5 rounded-full px-1.5 py-0.5">
+                <span className="type-label tabular-nums bg-black/5 rounded-full px-1.5 py-0.5">
                   {SECTIONS.filter((s) => !s.ready).length}
                 </span>
               </summary>

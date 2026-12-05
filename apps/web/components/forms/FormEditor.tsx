@@ -20,6 +20,7 @@ import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
 import { ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
 import type {
   FieldDefinition,
   FieldType,
@@ -280,7 +281,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+              <div className="type-label text-brand-muted">
                 Форма
               </div>
               <h2 className="text-lg font-semibold tracking-tight text-brand-primary mt-0.5 truncate">
@@ -508,7 +509,7 @@ function SettingsTab({
       {/* Fields */}
       <div>
         <div className="flex items-baseline justify-between mb-1.5">
-          <label className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+          <label className="type-label text-brand-muted">
             Поля формы
           </label>
           {fields.length === 0 && (
@@ -725,7 +726,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+      <label className="block type-label text-brand-muted mb-1.5">
         {label}
         {required && <span className="text-warning"> *</span>}
       </label>
@@ -766,20 +767,15 @@ function FieldRowEditor({
           </option>
         ))}
       </select>
-      <button
+      <FilterChip
+        active={field.required}
         onClick={() => onPatch({ required: !field.required })}
-        className={clsx(
-          "h-7 rounded-full text-xs font-semibold transition-colors",
-          field.required
-            ? "bg-brand-accent text-white"
-            : "bg-brand-bg text-brand-muted hover:bg-brand-panel",
-        )}
-        aria-pressed={field.required}
+        className="h-7 w-full justify-center gap-0 px-0"
       >
         {/* The column header is hidden on phones, so say what Да/Нет means. */}
         <span className="sm:hidden">Обяз.: </span>
         {field.required ? "Да" : "Нет"}
-      </button>
+      </FilterChip>
       <button
         onClick={onRemove}
         className="text-brand-muted hover:text-rose transition-colors"
@@ -844,7 +840,7 @@ function EmbedTab({
       </div>
 
       <div>
-        <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+        <label className="block type-label text-brand-muted mb-1.5">
           Код для вставки
         </label>
         <textarea
@@ -873,7 +869,7 @@ function EmbedTab({
 
       {directUrl && (
         <div className="rounded-card border border-brand-border bg-brand-bg/40 px-4 py-3">
-          <div className="text-xs font-mono uppercase tracking-wider text-brand-muted mb-1">
+          <div className="type-label text-brand-muted mb-1">
             Прямая ссылка на embed.js
           </div>
           <a
@@ -899,7 +895,7 @@ function EmbedTab({
             </p>
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block type-label text-brand-muted mb-1.5">
               Пример запроса (curl)
             </label>
             <pre className="w-full text-xs font-mono leading-relaxed bg-brand-bg border border-brand-border rounded-xl p-3 whitespace-pre-wrap break-all">

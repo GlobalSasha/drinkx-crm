@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { useApplyImport } from "@/lib/hooks/use-import";
 import { ApiError } from "@/lib/api-client";
 import type {
@@ -106,7 +108,7 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
       {/* Actionable items list */}
       {actionable.length > 0 && (
         <div className="rounded-card border border-brand-border bg-white">
-          <div className="px-4 py-2.5 bg-brand-bg border-b border-brand-border text-xs font-mono uppercase tracking-wider text-brand-muted">
+          <div className="px-4 py-2.5 bg-brand-bg border-b border-brand-border type-label text-brand-muted">
             Изменения{" "}
             <span className="text-brand-muted ml-1">
               {actionable.length > VISIBLE_ITEMS
@@ -128,7 +130,7 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
           <div className="px-4 py-2.5 border-b border-warning/20 flex items-center gap-1.5 text-xs font-semibold text-warning">
             <AlertTriangle size={13} />
             Не удалось распознать
-            <span className="font-mono ml-1">{failed.length}</span>
+            <span className="tabular-nums ml-1">{failed.length}</span>
           </div>
           <div className="divide-y divide-warning/20 max-h-[24vh] overflow-y-auto">
             {failed.slice(0, VISIBLE_ITEMS).map((item, i) => (
@@ -143,7 +145,7 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
               </div>
             ))}
             {failed.length > VISIBLE_ITEMS && (
-              <div className="px-4 py-2 text-xs font-mono text-warning/70">
+              <div className="px-4 py-2 text-xs text-warning/70">
                 …и ещё {failed.length - VISIBLE_ITEMS}
               </div>
             )}
@@ -166,10 +168,9 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
           <ChevronLeft size={14} />
           Отмена
         </button>
-        <button
+        <Button
           onClick={startApply}
           disabled={totalActionable === 0 || apply.isPending}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {apply.isPending && <Loader2 size={14} className="animate-spin" />}
           {apply.isPending
@@ -177,7 +178,7 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
             : totalActionable === 0
               ? "Нет изменений"
               : "Применить изменения"}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -245,16 +246,9 @@ function DiffRow({ item }: { item: BulkUpdateDiffItem }) {
 
 function ActionBadge({ isCreate }: { isCreate: boolean }) {
   return (
-    <span
-      className={clsx(
-        "text-xs font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-md",
-        isCreate
-          ? "bg-success/10 text-success"
-          : "bg-info/100/10 text-info",
-      )}
-    >
+    <Badge variant={isCreate ? "success2" : "accent"}>
       {isCreate ? "create" : "update"}
-    </span>
+    </Badge>
   );
 }
 
@@ -359,7 +353,7 @@ function StatCard({
     <div
       className={`rounded-card border ${palette} px-4 py-3.5 flex flex-col gap-1.5`}
     >
-      <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider opacity-80">
+      <div className="flex items-center gap-1.5 type-label opacity-80">
         {icon}
         {label}
       </div>

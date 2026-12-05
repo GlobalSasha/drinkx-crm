@@ -4,6 +4,7 @@
 // Shows total AI spend + a per-provider breakdown for the chosen
 // period (this month / last month / all time). Read from
 // GET /admin/llm-costs?period=… — see app/admin (backend).
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/Empty";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
 import { Coins, Loader2, ShieldAlert } from "lucide-react";
@@ -90,7 +91,11 @@ export function CostsSection() {
           </div>
 
           {data.by_provider.length === 0 ? (
-            <p className="text-sm text-brand-muted">Нет данных за период</p>
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>Нет данных за период</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <ul className="divide-y divide-brand-border rounded-card border border-brand-border bg-white">
               {data.by_provider.map((p) => (
@@ -106,7 +111,7 @@ export function CostsSection() {
                   </span>
                   <span className="flex items-center gap-3">
                     <span className="text-sm text-brand-muted">{p.calls} выз.</span>
-                    <span className="font-mono">{fmt(p.cost_usd)}</span>
+                    <span className="tabular-nums">{fmt(p.cost_usd)}</span>
                   </span>
                 </li>
               ))}

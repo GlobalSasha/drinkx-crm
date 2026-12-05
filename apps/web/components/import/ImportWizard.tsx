@@ -74,7 +74,7 @@ export function ImportWizard({ open, onClose }: Props) {
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+              <div className="type-label text-brand-muted">
                 Импорт лидов
               </div>
               <h2 className="text-lg font-semibold tracking-tight text-brand-primary mt-0.5">

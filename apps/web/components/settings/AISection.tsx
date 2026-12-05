@@ -11,6 +11,7 @@
 // the workspace override into the chain is a 2.4+ polish carryover
 // — surfaced in the card copy so the admin isn't confused when the
 // model selector «doesn't take effect immediately».
+import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bot, Loader2, Save, ShieldAlert } from "lucide-react";
@@ -138,7 +139,7 @@ export function AISection() {
                 Дневной бюджет
               </h3>
               <span
-                className={`text-xs font-mono ${
+                className={`text-xs tabular-nums ${
                   overBudget ? "text-rose" : "text-brand-muted"
                 }`}
               >
@@ -175,7 +176,7 @@ export function AISection() {
         <div>
           <label
             htmlFor="ai-budget"
-            className="text-xs font-mono uppercase tracking-wide text-brand-muted"
+            className="type-label text-brand-muted"
           >
             Лимит USD/день
           </label>
@@ -186,7 +187,7 @@ export function AISection() {
             step="0.5"
             value={budget}
             onChange={(e) => setBudget(e.target.value)}
-            className="mt-1 w-full max-w-52 bg-brand-bg border border-brand-border rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:border-brand-accent focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
+            className="mt-1 w-full max-w-52 bg-brand-bg border border-brand-border rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:border-brand-accent focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
           />
           <p className="text-xs text-brand-muted mt-1">
             При достижении лимита фоновые исследования останавливаются.
@@ -197,7 +198,7 @@ export function AISection() {
         <div>
           <label
             htmlFor="ai-model"
-            className="text-xs font-mono uppercase tracking-wide text-brand-muted"
+            className="type-label text-brand-muted"
           >
             Основная модель
           </label>
@@ -218,11 +219,10 @@ export function AISection() {
         {error && <p className="text-xs text-rose">{error}</p>}
 
         <div className="flex items-center gap-2 pt-2">
-          <button
+          <Button
             type="button"
             onClick={onSave}
             disabled={!dirty || !budgetValid || update.isPending}
-            className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
           >
             {update.isPending ? (
               <Loader2 size={13} className="animate-spin" />
@@ -230,9 +230,9 @@ export function AISection() {
               <Save size={13} />
             )}
             Сохранить
-          </button>
+          </Button>
           {update.isSuccess && !dirty && (
-            <span className="text-xs text-success font-mono">
+            <span className="type-caption text-success">
               · сохранено
             </span>
           )}

@@ -4,6 +4,7 @@
 // catalog that Phase 2's quote builder picks line items from. Read is open;
 // writes are gated server-side (admin/head) and hidden here for other roles.
 
+import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
 import { Loader2, Plus, Trash2, Sparkles } from "lucide-react";
@@ -17,7 +18,6 @@ import {
 } from "@/lib/hooks/use-products";
 import { useMe } from "@/lib/hooks/use-me";
 import { PRODUCT_CATEGORIES, type ProductOut } from "@/lib/types";
-import { C } from "@/lib/design-system";
 
 const CATEGORY_LABEL: Record<string, string> = {
   station: "Станция",
@@ -71,11 +71,10 @@ export function CatalogSection() {
             Каталог пуст. Засеять стартовый набор DrinkX (цены потом поправишь)?
           </p>
           {canEdit && (
-            <button
+            <Button
               type="button"
               onClick={() => seed.mutate()}
               disabled={seed.isPending}
-              className="inline-flex items-center gap-1.5 px-4 py-2 type-button bg-brand-accent text-white rounded-full disabled:opacity-50"
             >
               {seed.isPending ? (
                 <Loader2 size={13} className="animate-spin" />
@@ -83,7 +82,7 @@ export function CatalogSection() {
                 <Sparkles size={13} />
               )}
               Засеять стартовый каталог
-            </button>
+            </Button>
           )}
         </div>
       ) : (
@@ -120,15 +119,16 @@ export function CatalogSection() {
             inputMode="numeric"
             className="w-28 type-body bg-brand-bg border border-brand-border rounded-lg px-2 py-1.5 outline-none focus:border-brand-accent"
           />
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={addProduct}
             disabled={create.isPending || !newName.trim()}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 type-button ${C.button.ghost} disabled:opacity-50`}
           >
             <Plus size={13} />
             Добавить
-          </button>
+          </Button>
         </div>
       )}
     </div>

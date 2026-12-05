@@ -135,6 +135,11 @@ Radix-примитивы для стейтфул-контролов уже в п
 hover, focus (`C.focusRing`), active, disabled, loading, empty, error.
 Touch-таргеты ≥ 44px (coarse-вариант в конфиге для ховер-контролов).
 
+Сторож в линтере (`drinkx/no-off-system-style`, уровень error): стандартные тени
+`shadow-sm…2xl`, цвета палитры Tailwind (`bg-red-500`, `text-neutral-400`…) и
+`active:scale-[0.98]` валят `pnpm lint`. Моноширинный — только ID, email, ИНН,
+слаги, ключи и технические отметки времени; подписи полей — `type-label`.
+
 ## Числа и таблицы
 
 Числа в колонках — выравнивание вправо + `tabular-nums` (образец: `WorkloadTable.tsx`).
