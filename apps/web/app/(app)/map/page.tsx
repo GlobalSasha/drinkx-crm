@@ -12,7 +12,7 @@
 // панель — здесь этот отступ не нужен, поэтому гасим его -mb-24.
 
 import { Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
@@ -33,12 +33,13 @@ export default function MapPage() {
 }
 
 function MapMaterials() {
-  const router = useRouter();
   const params = useSearchParams();
   const current = VIEWS.find((v) => v.value === params.get("v")) ?? VIEWS[0];
 
+  // history.replaceState, а не router.replace: Next 15 сам обновляет
+  // useSearchParams, вкладка меняется сразу, без запроса к серверу.
   const select = (value: string) => {
-    router.replace(value === "ru" ? "/map" : `/map?v=${value}`, { scroll: false });
+    window.history.replaceState(null, "", value === "ru" ? "/map" : `/map?v=${value}`);
   };
 
   return (
