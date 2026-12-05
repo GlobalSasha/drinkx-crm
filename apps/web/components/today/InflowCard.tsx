@@ -275,22 +275,22 @@ function InflowBody({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[28rem]">
+        <table className="w-full min-w-md">
           <thead>
             <tr className="type-table-header text-brand-muted">
-              <th className="text-left font-semibold pb-2">Источник</th>
+              <th className="text-left pb-2">Источник</th>
               {mode === "day" ? (
                 <>
-                  <th className="text-right font-semibold pb-2">30 дней</th>
-                  <th className="text-right font-semibold pb-2">Предыдущие 30</th>
+                  <th className="text-right tabular-nums pb-2">30 дней</th>
+                  <th className="text-right tabular-nums pb-2">Предыдущие 30</th>
                 </>
               ) : (
                 <>
-                  <th className="text-right font-semibold pb-2">Этот месяц</th>
-                  <th className="text-right font-semibold pb-2">Прошлый</th>
+                  <th className="text-right tabular-nums pb-2">Этот месяц</th>
+                  <th className="text-right tabular-nums pb-2">Прошлый</th>
                 </>
               )}
-              <th className="text-right font-semibold pb-2">За год</th>
+              <th className="text-right tabular-nums pb-2">За год</th>
             </tr>
           </thead>
           <tbody>

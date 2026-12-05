@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 
 import { pageContainerVariants } from "@/components/ui/PageContainer";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { RELEASES } from "@/lib/releases";
@@ -798,23 +799,15 @@ export default function GuidePage() {
       {/* Переключатель роли — только у руководителя и админа */}
       {isBoss && (
         <div className="flex items-center gap-3 mb-8 flex-wrap">
-          <div className="inline-flex items-center gap-1 bg-brand-panel rounded-full p-1">
-            {(["head", "manager"] as View[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => switchView(v)}
-                aria-pressed={view === v}
-                className={`px-4 py-1.5 rounded-full type-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 ${
-                  view === v
-                    ? "bg-white text-brand-primary"
-                    : "text-brand-muted hover:text-brand-primary"
-                }`}
-              >
-                {v === "head" ? "Руководитель" : "Менеджер"}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Роль"
+            options={[
+              { value: "head", label: "Руководитель" },
+              { value: "manager", label: "Менеджер" },
+            ]}
+            value={view}
+            onChange={(v) => switchView(v as View)}
+          />
           <span className="type-hint text-brand-muted">
             {view === "head"
               ? "Ваша инструкция"

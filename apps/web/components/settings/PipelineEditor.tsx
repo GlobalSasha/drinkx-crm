@@ -12,6 +12,8 @@
 // `target_dwell_days` column would have been a 2.4+ schema change and
 // the existing semantics already match what the editor surfaces.
 import { useEffect, useMemo, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import {
   AlertCircle,
   GripVertical,
@@ -143,16 +145,6 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
     }
   }, [open, pipeline]);
 
-  // Esc closes — but not while a save is in flight.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy) onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
-
   const stageIds = useMemo(() => stages.map((s) => s._clientId), [stages]);
 
   if (!open) return null;
@@ -228,19 +220,14 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={busy ? undefined : onClose}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEdit ? "Редактирование воронки" : "Новая воронка"}
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
-        >
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title={isEdit ? "Редактирование воронки" : "Новая воронка"}
+      size="max-w-2xl"
+      dismissOnBackdrop={!busy}
+    >
+      <div className="-m-6 flex flex-col">
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
@@ -262,7 +249,7 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
           </div>
 
           {/* Body */}
-          <div className="px-6 py-5 overflow-y-auto flex-1 space-y-5">
+          <div className="px-6 py-5 space-y-5">
             {/* Name */}
             <div>
               <label className="block text-xs font-mono uppercase tracking-wide text-brand-muted mb-1.5">
@@ -333,26 +320,21 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
               <span />
             )}
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                variant="ghost"
                 onClick={busy ? undefined : onClose}
                 disabled={busy}
-                className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
               >
                 Отмена
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={busy}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-              >
+              </Button>
+              <Button onClick={handleSave} disabled={busy}>
                 {busy && <Loader2 size={14} className="animate-spin" />}
                 {busy ? "Сохраняем…" : "Сохранить"}
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
       </div>
-    </>
+    </Modal>
   );
 }
 

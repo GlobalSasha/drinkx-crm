@@ -79,6 +79,7 @@ export function StagesStepper({
         aria-valuemax={total}
         aria-valuenow={Math.max(1, fillIdx + 1)}
         aria-label="Прогресс по воронке"
+        style={{ containerType: "inline-size" }}
       >
         <span
           className="absolute left-3 right-3 top-3 h-0.5 -translate-y-1/2 rounded-full bg-brand-panel"
@@ -95,6 +96,15 @@ export function StagesStepper({
           const isCurrent = i === currentIdx;
           const isFinish = s.stage_id === wonStageId;
           const days = isCurrent ? curDays : s.days;
+          // Подписи — только у текущего, первого и последнего этапа; остальные
+          // видны по наведению (title у li). Рядом с текущим этапом подпись
+          // края скрываем, чтобы они не наезжали друг на друга.
+          const nearCurrent =
+            currentIdx !== -1 &&
+            ((i === 0 && currentIdx === 1) ||
+              (i === total - 1 && currentIdx === total - 2));
+          const showLabel =
+            isCurrent || ((i === 0 || i === total - 1) && !nearCurrent);
           const align =
             i === 0
               ? "left-0 text-left"
@@ -134,8 +144,13 @@ export function StagesStepper({
                   {isCurrent && <span className="w-2 h-2 rounded-full bg-brand-accent" />}
                 </span>
               )}
+              {showLabel && (
               <span
-                className={`hidden sm:block absolute top-8 w-28 ${align}`}
+                className={`hidden sm:block absolute top-8 ${align}`}
+                style={{
+                  // Не шире одного шага шкалы (и не шире 7rem).
+                  width: `min(7rem, calc((100cqw - 24px) / ${Math.max(1, total - 1)}))`,
+                }}
               >
                 <span
                   className={`block truncate type-label ${
@@ -150,7 +165,7 @@ export function StagesStepper({
                 </span>
                 {days != null && (
                   <span
-                    className={`block text-xs tabular-nums ${
+                    className={`block truncate text-xs tabular-nums ${
                       isCurrent ? `font-semibold ${daysTone}` : "text-brand-muted"
                     }`}
                   >
@@ -159,6 +174,7 @@ export function StagesStepper({
                   </span>
                 )}
               </span>
+              )}
             </li>
           );
         })}

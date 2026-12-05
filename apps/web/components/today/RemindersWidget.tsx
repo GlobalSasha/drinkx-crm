@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pin, Plus, X, Loader2 } from "lucide-react";
 import { C } from "@/lib/design-system";
+import { LoadingState } from "@/components/ui/LoadingState";
 import {
   useReminders,
   useCreateReminder,
@@ -121,7 +122,7 @@ export function RemindersWidget() {
         )}
 
         {isLoading && (
-          <p className={`type-caption ${C.color.mutedLight}`}>Загрузка…</p>
+          <LoadingState label="Загрузка…" />
         )}
 
         {!isLoading &&

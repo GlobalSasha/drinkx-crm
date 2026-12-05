@@ -9,10 +9,19 @@
 // `app/automation_builder/services._send_template_action` for the
 // rationale.
 import { useState } from "react";
-import { Loader2, Plus, Workflow } from "lucide-react";
+import { Plus, Workflow } from "lucide-react";
 
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/Empty";
 import {
   useAutomations,
   useDeleteAutomation,
@@ -64,34 +73,32 @@ export default function AutomationsPage() {
       <PageHeader
         icon={<Workflow size={20} />}
         title="Автоматизации"
-        subtitle="Когда происходит событие → проверяем условие → выполняем действие. В v1 отправка email/tg/sms ставится в очередь как Activity — настоящая отправка приедет в 2.6+."
+        subtitle="Когда происходит событие → проверяем условие → выполняем действие."
         actions={
           isAdminOrHead && (
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-3.5 py-1.5 text-xs font-semibold hover:bg-brand-accent/90 active:scale-[0.98] transition duration-300"
-            >
+            <Button type="button" onClick={openCreate}>
               <Plus size={13} />
               Новая автоматизация
-            </button>
+            </Button>
           )
         }
       />
 
       {listQuery.isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 size={20} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       ) : items.length === 0 ? (
-        <div className="bg-brand-bg/60 border border-brand-border rounded-card px-6 py-12 text-center">
-          <Workflow size={20} className="text-brand-muted mx-auto mb-2" />
-          <p className="text-sm text-brand-muted">Автоматизаций пока нет.</p>
-          <p className="text-xs text-brand-muted mt-1">
-            Например: «когда лид перешёл в Pilot → создать задачу
-            ‘связаться с ЛПР’».
-          </p>
-        </div>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Workflow />
+            </EmptyMedia>
+            <EmptyTitle>Автоматизаций пока нет.</EmptyTitle>
+            <EmptyDescription>
+              Например: «когда лид перешёл в Pilot → создать задачу
+              ‘связаться с ЛПР’».
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <AutomationsTable
           items={items}

@@ -11,6 +11,7 @@
 // the workspace override into the chain is a 2.4+ polish carryover
 // — surfaced in the card copy so the admin isn't confused when the
 // model selector «doesn't take effect immediately».
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bot, Loader2, Save, ShieldAlert } from "lucide-react";
 
@@ -61,9 +62,7 @@ export function AISection() {
 
   if (settingsQuery.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 
@@ -223,7 +222,7 @@ export function AISection() {
             type="button"
             onClick={onSave}
             disabled={!dirty || !budgetValid || update.isPending}
-            className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
+            className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
           >
             {update.isPending ? (
               <Loader2 size={13} className="animate-spin" />

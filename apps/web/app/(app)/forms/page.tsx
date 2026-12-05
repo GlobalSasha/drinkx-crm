@@ -11,9 +11,20 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 
-import { T, C } from "@/lib/design-system";
+import { T } from "@/lib/design-system";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Modal } from "@/components/ui/Modal";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/Empty";
 import { useMe } from "@/lib/hooks/use-me";
 import {
   useDeleteForm,
@@ -76,7 +87,7 @@ export default function FormsPage() {
   if (meLoading || (!me && !formsQuery.isError)) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
+        <LoadingState />
       </div>
     );
   }
@@ -95,24 +106,19 @@ export default function FormsPage() {
           title="Формы"
           actions={
             <>
-              <span className="text-brand-muted text-xs font-mono tabular-nums">
+              <span className="text-brand-muted text-xs tabular-nums">
                 {items.length}
               </span>
-              <button
-                onClick={openCreator}
-                className={`${C.button.primary} inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold`}
-              >
+              <Button onClick={openCreator}>
                 <Plus size={15} />
                 Новая форма
-              </button>
+              </Button>
             </>
           }
         />
 
         {formsQuery.isLoading && (
-          <div className="flex justify-center py-12">
-            <Loader2 size={20} className="animate-spin text-brand-muted" />
-          </div>
+          <LoadingState />
         )}
 
         {formsQuery.isError && (
@@ -129,7 +135,7 @@ export default function FormsPage() {
         {items.length > 0 && (
           <div className="rounded-card border border-brand-border bg-white overflow-hidden overflow-x-auto">
             <div className="min-w-4xl">
-              <div className={`grid grid-cols-[minmax(200px,1fr)_180px_90px_110px_140px_100px] items-center gap-3 px-4 py-2.5 bg-brand-bg border-b border-brand-border ${T.mono} uppercase text-brand-muted`}>
+              <div className={`grid grid-cols-[minmax(200px,1fr)_180px_90px_110px_140px_100px] items-center gap-3 px-4 py-2.5 bg-brand-bg border-b border-brand-border type-table-header text-brand-muted`}>
                 <span>Название</span>
                 <span>Slug</span>
                 <span className="text-right">Подач</span>
@@ -264,23 +270,24 @@ function FormRow({
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="flex items-center justify-center mb-3">
-        <ClipboardList size={28} className="text-brand-muted" />
-      </div>
-      <div className="text-sm font-semibold text-brand-primary">Пока нет ни одной формы</div>
-      <p className="text-sm text-brand-muted mt-1 mb-4 max-w-[24rem]">
-        Создайте форму, чтобы лиды с лендинга приходили в CRM автоматически —
-        без ручного копирования из почты.
-      </p>
-      <button
-        onClick={onCreate}
-        className={`${C.button.primary} inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold`}
-      >
-        <Plus size={15} />
-        Новая форма
-      </button>
-    </div>
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ClipboardList />
+        </EmptyMedia>
+        <EmptyTitle>Пока нет ни одной формы</EmptyTitle>
+        <EmptyDescription>
+          Создайте форму, чтобы лиды с лендинга приходили в CRM автоматически —
+          без ручного копирования из почты.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={onCreate}>
+          <Plus size={15} />
+          Новая форма
+        </Button>
+      </EmptyContent>
+    </Empty>
   );
 }
 
@@ -305,9 +312,7 @@ function ChannelAnalyticsSection({
       <h2 className="type-card-title mb-4">Аналитика по каналам</h2>
 
       {isLoading && (
-        <div className="flex justify-center py-8">
-          <Loader2 size={18} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       )}
 
       {isError && (
@@ -325,12 +330,12 @@ function ChannelAnalyticsSection({
         <div className="overflow-x-auto rounded-card border border-brand-border bg-white">
           <table className="w-full text-sm min-w-md">
             <thead>
-              <tr className={`bg-brand-bg border-b border-brand-border ${T.mono} uppercase text-brand-muted text-left`}>
-                <th className="px-4 py-2.5 font-medium">Канал</th>
-                <th className="px-4 py-2.5 font-medium text-right">Заявки</th>
-                <th className="px-4 py-2.5 font-medium text-right">Лиды</th>
-                <th className="px-4 py-2.5 font-medium text-right">Выиграно</th>
-                <th className="px-4 py-2.5 font-medium text-right">Конверсия</th>
+              <tr className={`bg-brand-bg border-b border-brand-border type-table-header text-brand-muted text-left`}>
+                <th className="px-4 py-2.5">Канал</th>
+                <th className="px-4 py-2.5 text-right">Заявки</th>
+                <th className="px-4 py-2.5 text-right">Лиды</th>
+                <th className="px-4 py-2.5 text-right">Выиграно</th>
+                <th className="px-4 py-2.5 text-right">Конверсия</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-border">
@@ -380,47 +385,26 @@ function ConfirmDeleteModal({
   onConfirm: () => void;
 }) {
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={onCancel}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="bg-white rounded-card border border-brand-border w-full max-w-md p-5 max-h-[90dvh] overflow-y-auto"
-        >
-          <h2 className="type-card-title text-brand-primary">
-            Удалить форму?
-          </h2>
-          <p className="text-sm text-brand-muted mt-2">
-            Форма «{form.name}» будет деактивирована — embed-код вернёт{" "}
-            <span className="font-mono">410 Gone</span>, лиды перестанут
-            приходить. История подач (
-            <span className="font-mono">{form.submissions_count}</span>)
-            сохранится для отчётности.
-          </p>
-          <div className="mt-5 flex items-center justify-end gap-2">
-            <button
-              onClick={onCancel}
-              disabled={isPending}
-              className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
-            >
-              Отмена
-            </button>
-            <button
-              onClick={onConfirm}
-              disabled={isPending}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose text-white text-sm font-semibold hover:bg-rose/90 disabled:opacity-40 transition duration-300"
-            >
-              {isPending && <Loader2 size={13} className="animate-spin" />}
-              Деактивировать
-            </button>
-          </div>
-        </div>
+    <Modal open onClose={onCancel} title="Удалить форму?">
+      <h2 className="type-card-title text-brand-primary">
+        Удалить форму?
+      </h2>
+      <p className="text-sm text-brand-muted mt-2">
+        Форма «{form.name}» будет деактивирована — embed-код вернёт{" "}
+        <span className="font-mono">410 Gone</span>, лиды перестанут
+        приходить. История подач (
+        <span className="font-mono">{form.submissions_count}</span>)
+        сохранится для отчётности.
+      </p>
+      <div className="mt-5 flex items-center justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={isPending}>
+          Отмена
+        </Button>
+        <Button variant="destructive" onClick={onConfirm} disabled={isPending}>
+          {isPending && <Loader2 size={13} className="animate-spin" />}
+          Деактивировать
+        </Button>
       </div>
-    </>
+    </Modal>
   );
 }

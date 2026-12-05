@@ -8,6 +8,7 @@
 //     SMTP is via env vars on the host (Sprint 2.4 NOT-ALLOWED:
 //     «DB-backed SMTP credentials» — would require credentials-at-rest
 //     story we're not shipping this sprint).
+import { LoadingState } from "@/components/ui/LoadingState";
 import { AlertCircle, CheckCircle2, Loader2, Mail, Send } from "lucide-react";
 
 import { ApiError } from "@/lib/api-client";
@@ -33,9 +34,7 @@ export function ChannelsSection() {
 
   if (statusQuery.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 
@@ -130,7 +129,7 @@ export function ChannelsSection() {
               <button
                 onClick={handleConnectGmail}
                 disabled={connect.isPending}
-                className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 active:scale-[0.98] transition duration-300"
+                className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 active:scale-[0.96] transition duration-200"
               >
                 {connect.isPending ? (
                   <Loader2 size={13} className="animate-spin" />
@@ -144,7 +143,7 @@ export function ChannelsSection() {
               <button
                 onClick={handleConnectGmail}
                 disabled={connect.isPending}
-                className="inline-flex items-center gap-1.5 bg-brand-bg text-brand-primary border border-brand-border rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-brand-panel hover:border-brand-border disabled:opacity-40 transition duration-300"
+                className="inline-flex items-center gap-1.5 bg-brand-bg text-brand-primary border border-brand-border rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-brand-panel hover:border-brand-border disabled:opacity-40 transition duration-200"
               >
                 Переподключить
               </button>

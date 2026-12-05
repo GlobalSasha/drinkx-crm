@@ -77,14 +77,14 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
 
       {/* Final-state banner */}
       {isSucceeded && (
-        <div className="flex items-start gap-3 px-4 py-3 rounded-card bg-emerald-50 text-emerald-800">
+        <div className="flex items-start gap-3 px-4 py-3 rounded-card bg-success/10 text-success">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <div className="text-md leading-relaxed">
             Импортировано{" "}
             <span className="font-semibold tabular-nums">{job.succeeded}</span>{" "}
             {pluralKartochek(job.succeeded)}.
             {job.failed > 0 && (
-              <span className="text-amber-800">
+              <span className="text-warning">
                 {" "}
                 {job.failed} строк пропущено — детали в журнале.
               </span>
@@ -94,7 +94,7 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
       )}
 
       {isFailed && (
-        <div className="flex items-start gap-3 px-4 py-3 rounded-card bg-amber-50 text-amber-800">
+        <div className="flex items-start gap-3 px-4 py-3 rounded-card bg-warning/10 text-warning">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           <div className="text-md leading-relaxed">
             Импортировано{" "}
@@ -120,7 +120,7 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
         {isSucceeded && (
           <button
             onClick={goToPool}
-            className="px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-300"
+            className="px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-200"
           >
             Перейти к базе лидов
           </button>
@@ -135,7 +135,7 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
             </button>
             <button
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-300"
+              className="px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-200"
             >
               Закрыть
             </button>
@@ -165,8 +165,8 @@ function Counter({
   tone: "success" | "warning" | "neutral";
 }) {
   const valueColor = {
-    success: "text-emerald-700",
-    warning: value > 0 ? "text-amber-700" : "text-brand-muted",
+    success: "text-success",
+    warning: value > 0 ? "text-warning" : "text-brand-muted",
     neutral: "text-brand-primary",
   }[tone];
   return (

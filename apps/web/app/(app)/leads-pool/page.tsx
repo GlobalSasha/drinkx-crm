@@ -19,6 +19,9 @@ import {
 import { useForms } from "@/lib/hooks/use-forms";
 import { useMe } from "@/lib/hooks/use-me";
 import { Toast } from "@/components/ui/Toast";
+import { Button, buttonVariants } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { cn } from "@/lib/cn";
 import { ExportPopover } from "@/components/export/ExportPopover";
 import { AIBulkUpdateModal } from "@/components/export/AIBulkUpdateModal";
 import { PoolRow } from "@/components/leads-pool/PoolRow";
@@ -338,7 +341,7 @@ function LeadsPoolPageInner() {
   return (
     <>
       {/* Sticky header */}
-      <div className="relative z-10 bg-white border-b border-brand-border px-4 py-4 md:sticky md:top-0 md:px-6">
+      <div className="relative z-10 bg-white border-b border-brand-border px-4 py-4 sm:px-6 lg:px-8 2xl:px-12 md:sticky md:top-0">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 flex-wrap items-baseline gap-3">
             <h1 className="type-page-title">База лидов</h1>
@@ -354,22 +357,26 @@ function LeadsPoolPageInner() {
                 базе, а не к загруженному куску. */}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canAssign && <button
+            {canAssign && <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setAiUpdateOpen(true)}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap bg-brand-bg text-brand-primary border border-brand-border rounded-full px-4 text-sm font-semibold transition hover:bg-brand-panel active:scale-[0.96]"
+              className="shrink-0 whitespace-nowrap text-brand-primary"
               aria-label="Обновление через AI"
             >
               <Sparkles size={14} />
               AI Обновление
-            </button>}
+            </Button>}
             {canAssign && !isLoading && !isError && (
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setAssignMode("topN")}
                 disabled={total === 0}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap bg-brand-bg text-brand-primary border border-brand-border rounded-full px-4 text-sm font-semibold transition hover:bg-brand-panel active:scale-[0.96] disabled:opacity-40"
+                className="shrink-0 whitespace-nowrap text-brand-primary"
               >
                 Выдать по фильтру
-              </button>
+              </Button>
             )}
             {/* Тот же объект выборки, что у списка. Раньше сюда уходили
                 город и сегмент только когда выбран ровно один, а
@@ -379,10 +386,10 @@ function LeadsPoolPageInner() {
             {canAssign && <ExportPopover
               filters={poolFilterBody(filters)}
               leadCount={total}
-              triggerClassName="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-brand-border bg-brand-bg px-4 text-sm font-semibold text-brand-primary transition hover:bg-brand-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+              triggerClassName={cn(buttonVariants({ variant: "ghost", size: "sm" }), "whitespace-nowrap text-brand-primary")}
             />}
             {/* "Только мой пул" placeholder toggle */}
-            <label className="flex h-10 shrink-0 items-center gap-2 opacity-50" title="Скоро">
+            <label className="flex h-8 shrink-0 items-center gap-2 opacity-50" title="Скоро">
               <span className="text-xs font-semibold text-brand-muted">Только мой пул</span>
               <div className="w-8 h-4 rounded-full bg-black/10" />
             </label>
@@ -442,11 +449,9 @@ function LeadsPoolPageInner() {
       </div>
 
       {/* Body */}
-      <div className="px-6 py-6">
+      <div className="px-4 py-6 sm:px-6 lg:px-8 2xl:px-12">
         {isLoading && (
-          <div className="flex items-center justify-center py-20 gap-2 text-brand-muted text-sm">
-            <Loader2 size={18} className="animate-spin" /> Загрузка...
-          </div>
+          <LoadingState label="Загрузка..." />
         )}
 
         {isError && (
@@ -456,18 +461,18 @@ function LeadsPoolPageInner() {
         )}
 
         {!isLoading && !isError && total === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="bg-white border border-brand-border rounded-card p-10 max-w-sm w-full">
-              <p className="type-card-title mb-2">
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>
                 {activeFilters > 0 ? "Ничего не найдено" : "В пуле пока пусто"}
-              </p>
-              <p className="text-sm text-brand-muted">
+              </EmptyTitle>
+              <EmptyDescription>
                 {activeFilters > 0
                   ? "Под эти условия в базе нет ни одной карточки. Снимите часть фильтров."
                   : "Импортируйте лиды или добавьте вручную."}
-              </p>
-            </div>
-          </div>
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
 
         {!isLoading && !isError && total > 0 && (
@@ -504,7 +509,7 @@ function LeadsPoolPageInner() {
                       <th
                         key={h}
                         scope="col"
-                        className={`px-4 py-4 type-table-header font-semibold text-brand-primary whitespace-nowrap ${cls}`}
+                        className={`px-4 py-4 type-table-header text-brand-muted whitespace-nowrap ${cls}`}
                       >
                         {h}
                       </th>
@@ -539,25 +544,27 @@ function LeadsPoolPageInner() {
                   {rangeFrom}–{rangeTo} из {total}
                 </span>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={page <= 1 || poolQuery.isFetching}
-                    className="rounded-full border border-brand-border px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
                   >
                     Назад
-                  </button>
+                  </Button>
                   <span className="text-xs text-brand-muted font-mono tabular-nums">
                     {page} / {pageCount}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                     disabled={page >= pageCount || poolQuery.isFetching}
-                    className="rounded-full border border-brand-border px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
                   >
                     Вперёд
-                  </button>
+                  </Button>
                 </div>
               </nav>
             )}

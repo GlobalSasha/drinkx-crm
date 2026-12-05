@@ -36,6 +36,7 @@ import { useFeed } from "@/lib/hooks/use-feed";
 import { useLeadTasks } from "@/lib/hooks/use-lead-tasks";
 import { useLeaveGuard } from "@/lib/hooks/use-leave-guard";
 import { C } from "@/lib/design-system";
+import { LoadingState } from "@/components/ui/LoadingState";
 
 // Lead Card v3 — two-pane: key info lives in the always-visible left column,
 // the right column switches between these tabs. The old «Информация» tab is
@@ -61,7 +62,7 @@ export function LeadCard({ leadId }: Props) {
   // Mount the editable card (including feed and mutation controls) only after
   // assignment. Free pool cards use a separate preview without child queries.
   if (me.isError) return <p role="alert" className="p-6 text-rose">Не удалось проверить доступ. Обновите страницу.</p>;
-  if (!me.data || query.isLoading) return <p className="p-6 text-brand-muted">Загружаем карточку…</p>;
+  if (!me.data || query.isLoading) return <LoadingState label="Загружаем карточку…" />;
   if (query.isError || !query.data) return <p role="alert" className="p-6 text-rose">Лид недоступен или ошибка загрузки.</p>;
   // Чужой лид, который сервер всё же отдал менеджеру, — это лид, где он
   // участник: карточка открывается в режиме чтения.

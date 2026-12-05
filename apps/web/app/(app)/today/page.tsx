@@ -33,6 +33,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
+import { FilterChip } from "@/components/ui/FilterChip";
 import { C } from "@/lib/design-system";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
@@ -234,31 +235,6 @@ function PipelineCounter() {
 // ─── Task-list widget (table) ──────────────────────────────
 
 type PeriodFilter = "all" | "today" | "overdue";
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`px-3 py-1 rounded-full type-button transition-colors ${C.focusRing} ${
-        active
-          ? "bg-brand-accent text-white"
-          : "bg-brand-panel text-brand-muted-strong hover:bg-brand-border"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 function TaskListWidget() {
   const { items, counts, hasMore, isLoading, isError } = useMyTasks();

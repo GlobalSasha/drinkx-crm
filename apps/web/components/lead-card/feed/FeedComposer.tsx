@@ -326,7 +326,7 @@ export function FeedComposer({
           id="mention-picker"
           role="listbox"
           aria-label="Кого спросить"
-          className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-brand-border bg-white p-1"
+          className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-brand-border bg-white p-1"
         >
           {candidates.map((u, i) => {
             const hidden =
