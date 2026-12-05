@@ -2,9 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Search, X } from "lucide-react";
+import { Building2, X } from "lucide-react";
 import { useCompanies } from "@/lib/hooks/use-companies";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { CompanyOut } from "@/lib/types";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
@@ -30,7 +34,7 @@ const columns: ColumnDef<CompanyOut, unknown>[] = [
         .join(" · ");
       return (
         <div>
-          <span className="type-body text-brand-accent font-medium">
+          <span className="type-body text-brand-primary font-medium transition-colors group-hover:text-brand-accent-text">
             {(info.getValue() as string) || "—"}
           </span>
           {sub && (
@@ -182,16 +186,14 @@ export default function CompaniesPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-0 sm:min-w-56 max-w-md">
-          <Search
-            size={13}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted pointer-events-none"
-          />
-          <input
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1 sm:min-w-56 sm:max-w-md">
+          <SearchInput
+            size="sm"
+            type="text"
+            aria-label="Поиск по названию, ИНН, городу"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Поиск по названию, ИНН, городу"
-            className="w-full pl-8 pr-3 py-2 type-caption bg-white border border-brand-border rounded-full outline-none focus:border-brand-accent"
           />
         </div>
         <MultiSelectDropdown
@@ -219,20 +221,18 @@ export default function CompaniesPage() {
           emptyText="Сегменты не заданы"
         />
         {activeFilterCount > 0 && (
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full type-button text-brand-muted hover:text-brand-primary hover:bg-brand-panel transition-colors"
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
             <X size={12} /> Сбросить
-          </button>
+          </Button>
         )}
       </div>
 
       {isLoading && rows.length === 0 ? (
-        <p className="type-caption text-brand-muted py-6 text-center">Загрузка…</p>
+        <LoadingState label="Загрузка…" />
       ) : (
+        <Card padding="none" className="overflow-hidden">
         <DataTable
+          className="mx-0"
           columns={columns}
           data={rows}
           rowKey={(r) => r.id}
@@ -241,7 +241,7 @@ export default function CompaniesPage() {
             router.push(`/companies/${r.id}` as never);
           }}
           emptyState={
-            <Empty>
+            <Empty className="border-0 p-0">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <Building2 />
@@ -256,6 +256,7 @@ export default function CompaniesPage() {
             </Empty>
           }
         />
+        </Card>
       )}
     </main>
   );

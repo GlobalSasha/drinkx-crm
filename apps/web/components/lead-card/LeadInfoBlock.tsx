@@ -38,6 +38,8 @@ import {
 import { canManageLead } from "@/lib/lead-roles";
 import { apiErrorDetail } from "@/lib/api-error";
 import { UserSelect } from "@/components/ui/UserSelect";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import {
   SEGMENT_OPTIONS,
   dealTypeLabel,
@@ -596,6 +598,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
   const add = useAddParticipant(lead.id);
   const remove = useRemoveParticipant(lead.id);
   const [picking, setPicking] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const list = participants.data ?? [];
@@ -626,7 +629,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
 
   function onLeave() {
     if (!me) return;
-    if (!window.confirm("Выйти из лида? Карточка пропадёт из вашего списка.")) return;
+    setConfirmingLeave(false);
     remove.mutate(
       { user_id: me.id },
       {
@@ -707,7 +710,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
         {isParticipant && (
           <button
             type="button"
-            onClick={onLeave}
+            onClick={() => setConfirmingLeave(true)}
             disabled={remove.isPending}
             className="type-caption text-rose hover:underline disabled:opacity-50"
           >
@@ -717,6 +720,26 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
 
         {error && <p className="type-hint text-rose">{error}</p>}
       </div>
+
+      <Modal
+        open={confirmingLeave}
+        onClose={() => setConfirmingLeave(false)}
+        title="Выйти из лида?"
+        size="max-w-sm"
+      >
+        <h3 className="type-section-title text-brand-primary">Выйти из лида?</h3>
+        <p className="mt-2 type-body text-brand-muted">
+          Карточка пропадёт из вашего списка.
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirmingLeave(false)}>
+            Отмена
+          </Button>
+          <Button variant="destructive" onClick={onLeave}>
+            Выйти
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

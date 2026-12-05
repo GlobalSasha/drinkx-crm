@@ -47,6 +47,7 @@ export default function ForecastPage() {
   return (
     <div className={pageContainerVariants({ surface: "data" })}>
       <PageHeader
+        icon={<TrendingUp size={20} />}
         title="Прогноз"
         subtitle="Активная воронка, взвешенный прогноз по вероятностям этапов, риски и закрытые сделки."
       />
@@ -95,12 +96,12 @@ export default function ForecastPage() {
           <CardTitle>Воронка по сумме</CardTitle>
         </CardHeader>
         {stageBars.length === 0 ? (
-          <Empty>
+          <Empty className="border-0 p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Wallet /></EmptyMedia>
               <EmptyTitle>Нет активных сделок</EmptyTitle>
               <EmptyDescription>
-                Заполните <code>deal_amount</code> на активных лидах — и здесь появится воронка по сумме.
+                Укажите сумму сделки в активных лидах — и здесь появится воронка по сумме.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -138,7 +139,7 @@ export default function ForecastPage() {
           <CardTitle>Каналы привлечения</CardTitle>
         </CardHeader>
         {!utmLoading && (utmStats?.length ?? 0) === 0 ? (
-          <Empty>
+          <Empty className="border-0 p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Radio /></EmptyMedia>
               <EmptyTitle>Пока нет данных по каналам</EmptyTitle>
@@ -152,12 +153,12 @@ export default function ForecastPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="type-caption text-brand-muted uppercase tracking-wider">
-                  <th className="font-semibold py-2 pr-3">Источник</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">Лиды</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">Сделки</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">Конверсия</th>
-                  <th className="font-semibold py-2 pl-3 text-right tabular-nums">Выручка</th>
+                <tr className="type-table-header text-brand-muted">
+                  <th className="py-2 pr-3">Источник</th>
+                  <th className="py-2 px-3 text-right tabular-nums">Лиды</th>
+                  <th className="py-2 px-3 text-right tabular-nums">Сделки</th>
+                  <th className="py-2 px-3 text-right tabular-nums">Конверсия</th>
+                  <th className="py-2 pl-3 text-right tabular-nums">Выручка</th>
                 </tr>
               </thead>
               <tbody>
@@ -212,7 +213,7 @@ export default function ForecastPage() {
         </CardHeader>
         {!dwellLoading &&
         (dwell ?? []).every((s) => s.completed_count === 0 && s.stuck_count === 0) ? (
-          <Empty>
+          <Empty className="border-0 p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon"><Timer /></EmptyMedia>
               <EmptyTitle>Пока нет данных о переходах</EmptyTitle>
@@ -226,12 +227,12 @@ export default function ForecastPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="type-caption text-brand-muted uppercase tracking-wider">
-                  <th className="font-semibold py-2 pr-3">Этап</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">Прошло</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">Медиана</th>
-                  <th className="font-semibold py-2 px-3 text-right tabular-nums">p90</th>
-                  <th className="font-semibold py-2 pl-3 text-right tabular-nums">Застряли</th>
+                <tr className="type-table-header text-brand-muted">
+                  <th className="py-2 pr-3">Этап</th>
+                  <th className="py-2 px-3 text-right tabular-nums">Прошло</th>
+                  <th className="py-2 px-3 text-right tabular-nums">Медиана</th>
+                  <th className="py-2 px-3 text-right tabular-nums">p90</th>
+                  <th className="py-2 pl-3 text-right tabular-nums">Застряли</th>
                 </tr>
               </thead>
               <tbody>
@@ -276,7 +277,7 @@ export default function ForecastPage() {
         {isError ? (
           failed
         ) : atRiskDeals.length === 0 ? (
-          <Empty>
+          <Empty className="border-0 p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon"><AlertTriangle /></EmptyMedia>
               <EmptyTitle>Рисков нет</EmptyTitle>
@@ -337,7 +338,7 @@ function Kpi({
     <div className={`${wrapBg} rounded-card p-4 flex flex-col gap-1`}>
       <div className="flex items-center gap-2">
         <span className="text-brand-muted">{icon}</span>
-        <span className="type-caption text-brand-muted uppercase tracking-wider font-semibold">
+        <span className="type-caption text-brand-muted">
           {label}
         </span>
       </div>

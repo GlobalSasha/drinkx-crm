@@ -15,6 +15,8 @@ import { WorkloadTable } from "@/components/team/WorkloadTable";
 import { InviteModal } from "@/components/settings/TeamSection";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   Empty,
   EmptyHeader,
@@ -106,51 +108,24 @@ export default function TeamPage() {
                 {formatRange(stats.data.from, stats.data.to)}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 active:scale-[0.98] transition duration-300"
-            >
+            <Button type="button" onClick={() => setInviteOpen(true)}>
               <Plus size={14} />
               Пригласить
-            </button>
-            <div className="flex gap-1 bg-brand-panel rounded-full p-1">
-              {VIEWS.map((v) => (
-                <button
-                  key={v.value}
-                  type="button"
-                  aria-pressed={view === v.value}
-                  onClick={() => setView(v.value)}
-                  className={
-                    "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors " +
-                    (view === v.value
-                      ? "bg-white text-brand-primary"
-                      : "text-brand-muted hover:text-brand-primary")
-                  }
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
+            </Button>
+            <SegmentedControl
+              ariaLabel="Раздел"
+              options={VIEWS}
+              value={view}
+              onChange={(v) => setView(v as "activity" | "workload")}
+            />
 
             {view === "activity" && (
-              <div className="flex gap-1 bg-brand-panel rounded-full p-1">
-                {PERIODS.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    onClick={() => setPeriod(p.value)}
-                    className={
-                      "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors " +
-                      (period === p.value
-                        ? "bg-white text-brand-primary"
-                        : "text-brand-muted hover:text-brand-primary")
-                    }
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                ariaLabel="Период"
+                options={PERIODS}
+                value={period}
+                onChange={(v) => setPeriod(v as TeamPeriod)}
+              />
             )}
           </>
         }

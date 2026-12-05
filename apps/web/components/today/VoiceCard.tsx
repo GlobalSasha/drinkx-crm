@@ -20,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
 import { useCompanyVoice } from "@/lib/hooks/use-company";
 import type { VoiceGroup, VoiceItem } from "@/lib/types";
@@ -82,28 +83,12 @@ export function VoiceCard() {
           </div>
           <p className="type-hint not-italic text-brand-muted">Что клиенты говорят менеджерам</p>
         </div>
-        <div
-          className="inline-flex self-start bg-brand-panel rounded-full p-1 gap-0.5"
-          role="tablist"
-          aria-label="Период"
-        >
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              role="tab"
-              aria-selected={period === p.key}
-              onClick={() => setPeriod(p.key)}
-              className={`px-4 py-1.5 rounded-full type-button transition-colors ${C.focusRing} ${
-                period === p.key
-                  ? "bg-white text-brand-primary shadow-sm"
-                  : "text-brand-muted hover:text-brand-primary"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Период"
+          options={PERIODS.map((p) => ({ value: p.key, label: p.label }))}
+          value={period}
+          onChange={(v) => setPeriod(v as Period)}
+        />
       </div>
 
       {rulesOpen && (

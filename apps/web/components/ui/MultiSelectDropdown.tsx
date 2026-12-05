@@ -78,7 +78,7 @@ export function MultiSelectDropdown({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={cn(`h-8 inline-flex items-center gap-1.5 px-3 rounded-full text-xs font-semibold transition duration-300 ${
+        className={cn(`h-8 inline-flex items-center gap-1.5 px-3 rounded-full type-button transition duration-200 ${
           isActive
             ? "bg-brand-accent text-white"
             : "bg-brand-bg text-brand-muted hover:bg-brand-panel border border-brand-border"
@@ -96,7 +96,7 @@ export function MultiSelectDropdown({
       {open && (
         <div
           ref={menuRef}
-          className={`absolute top-full mt-1.5 z-30 min-w-[14rem] max-w-[min(20rem,calc(100vw-2rem))] max-h-[20rem] flex flex-col bg-white border border-brand-border rounded-xl shadow-[0_8px_32px_-4px_rgba(0,0,0,0.12)] overflow-hidden ${
+          className={`absolute top-full mt-1.5 z-30 min-w-[14rem] max-w-[min(20rem,calc(100vw-2rem))] max-h-[20rem] flex flex-col bg-white border border-brand-border rounded-xl shadow-overlay overflow-hidden ${
             (align === "right") !== flip ? "right-0" : "left-0"
           }`}
           role="listbox"
@@ -120,7 +120,7 @@ export function MultiSelectDropdown({
                     aria-selected={checked}
                   >
                     <span
-                      className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center transition duration-150 ${
+                      className={`w-4 h-4 shrink-0 rounded-md border flex items-center justify-center transition duration-150 ${
                         checked
                           ? "bg-brand-accent border-brand-accent"
                           : "bg-white border-brand-border"

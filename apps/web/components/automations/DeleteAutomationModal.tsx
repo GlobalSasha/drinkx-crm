@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import type { AutomationOut } from "@/lib/types";
 
@@ -23,20 +24,12 @@ export function DeleteAutomationModal({ automation, onClose, onConfirm }: Props)
           будет удалена. Запущенные шаги текущих исполнений сохранятся в истории.
         </p>
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-sm font-semibold text-brand-muted hover:text-brand-primary"
-          >
+          <Button type="button" variant="ghost" onClick={onClose}>
             Отмена
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="px-4 py-1.5 text-sm font-semibold bg-rose text-white rounded-full hover:bg-rose/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose focus-visible:ring-offset-2"
-          >
+          </Button>
+          <Button type="button" variant="destructive" onClick={onConfirm}>
             Удалить
-          </button>
+          </Button>
         </div>
       </>
     </Modal>

@@ -11,7 +11,7 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 
 // Arbitrary px Tailwind values (`text-[28px]`, `border-[1.5px]`) drift away
 // from the 4-8-12-16-24-32 spacing/type scale. This local rule flags new ones
-// at WARN level — it does not fail the build, and the ~229 pre-existing usages
+// at WARN level — it does not fail the build, and the pre-existing usages
 // are deliberately left untouched (a separate mechanical sweep, see BACKLOG).
 const ARBITRARY_PX = /-\[\d*\.?\d+px\]/;
 

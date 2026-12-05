@@ -5,6 +5,7 @@
 // Google OAuth identity. Name is stored as a single "Имя Фамилия" string
 // in `users.name`; we split on the frontend so the UI feels like two fields.
 
+import { Button } from "@/components/ui/Button";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChevronLeft, Loader2 } from "lucide-react";
@@ -94,13 +95,13 @@ export default function ProfilePage() {
     <div className={pageContainerVariants({ surface: "reading" })}>
       <Link
         href="/settings"
-        className="inline-flex items-center gap-1 text-xs font-mono text-brand-muted hover:text-brand-primary mb-4 transition-colors"
+        className="inline-flex items-center gap-1 type-caption text-brand-muted hover:text-brand-primary mb-4 transition-colors"
       >
         <ChevronLeft size={12} />
         Назад к настройкам
       </Link>
 
-      <h1 className="type-card-title mb-6">Мой профиль</h1>
+      <h1 className="type-page-title mb-6">Мой профиль</h1>
 
       <div className="bg-white border border-brand-border rounded-card p-6 mb-4">
         <div className="flex items-center gap-4 mb-6 pb-6 border-b border-brand-border">
@@ -178,19 +179,19 @@ export default function ProfilePage() {
         <p className="type-caption text-brand-muted mb-3">Информация об аккаунте</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <p className={T.mono + " text-brand-muted"}>Роль</p>
+            <p className="type-caption text-brand-muted">Роль</p>
             <p className="type-body font-medium mt-0.5">
               {ROLE_LABEL[me.role] ?? me.role}
             </p>
           </div>
           <div>
-            <p className={T.mono + " text-brand-muted"}>В системе с</p>
+            <p className="type-caption text-brand-muted">В системе с</p>
             <p className="type-body font-medium mt-0.5">
               {formatFullDate(me.created_at)}
             </p>
           </div>
           <div>
-            <p className={T.mono + " text-brand-muted"}>Последний вход</p>
+            <p className="type-caption text-brand-muted">Последний вход</p>
             <p className="type-body font-medium mt-0.5">
               {formatShortDate(me.last_login_at)}
             </p>
@@ -199,18 +200,13 @@ export default function ProfilePage() {
       </div>
 
       {error && (
-        <p className="text-xs font-mono text-rose mb-3">{error}</p>
+        <p className="text-xs text-rose mb-3">{error}</p>
       )}
 
       <div className="flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="px-5 py-2 bg-brand-accent text-white rounded-full text-sm font-semibold disabled:opacity-50 hover:opacity-90 transition-opacity"
-        >
+        <Button type="button" onClick={handleSave} disabled={saving}>
           {saved ? "Сохранено ✓" : saving ? "Сохранение…" : "Сохранить"}
-        </button>
+        </Button>
       </div>
     </div>
   );

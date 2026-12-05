@@ -167,7 +167,7 @@ export function GateModal({ leadId, targetStage, fallbackCriteria, onClose, onSu
                 type="checkbox"
                 checked={forceSkip}
                 onChange={(e) => setForceSkip(e.target.checked)}
-                className="w-4 h-4 accent-rose rounded"
+                className="w-4 h-4 accent-rose rounded-md"
               />
               <span className="text-sm font-medium text-rose">
                 Force-move (пропустить gate)

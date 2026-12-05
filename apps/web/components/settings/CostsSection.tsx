@@ -4,6 +4,7 @@
 // Shows total AI spend + a per-provider breakdown for the chosen
 // period (this month / last month / all time). Read from
 // GET /admin/llm-costs?period=… — see app/admin (backend).
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
 import { Coins, Loader2, ShieldAlert } from "lucide-react";
 
@@ -36,9 +37,7 @@ export function CostsSection() {
 
   if (me.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 

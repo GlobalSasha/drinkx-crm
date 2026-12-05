@@ -36,6 +36,7 @@ import type { CompanyUpdate, CompanyLeadSummary } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { dealTypeLabel } from "@/lib/i18n";
 import { STAGE_COLOR_FALLBACK } from "@/components/ui/Chart";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { CompanyMergeModal } from "@/components/companies/CompanyMergeModal";
 
@@ -157,11 +158,11 @@ export default function CompanyCardPage({ params }: Props) {
                   if (e.key === "Escape") setEditField(null);
                 }}
                 autoFocus
-                className="text-xl font-semibold tracking-tight text-brand-primary bg-transparent border-b-2 border-brand-accent outline-none w-full"
+                className="type-page-title text-brand-primary bg-transparent border-b-2 border-brand-accent outline-none w-full"
               />
             ) : (
               <h1
-                className="text-xl font-semibold tracking-tight text-brand-primary cursor-text hover:text-brand-accent-text transition-colors truncate"
+                className="type-page-title text-brand-primary cursor-text hover:text-brand-accent-text transition-colors truncate"
                 onClick={() => startEdit("name", company.name)}
                 title="Редактировать"
               >
@@ -192,34 +193,33 @@ export default function CompanyCardPage({ params }: Props) {
               )}
             </div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => setReqOpen(true)}
             aria-label="Реквизиты"
-            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 type-body font-semibold ${C.button.ghost}`}
           >
             <FileText size={13} />
             <span className="hidden sm:inline">Реквизиты</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={handleCreateLead}
             disabled={createLead.isPending}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 type-body font-semibold bg-brand-accent text-white rounded-full disabled:opacity-50 transition hover:bg-brand-accent/90 active:scale-[0.96]"
           >
             <Plus size={13} />
             Создать лид
-          </button>
+          </Button>
           {isAdmin && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => setMergeOpen(true)}
               aria-label="Объединить"
-              className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 type-body font-semibold ${C.button.ghost}`}
             >
               <GitMerge size={13} />
               <span className="hidden sm:inline">Объединить</span>
-            </button>
+            </Button>
           )}
         </div>
       </header>
@@ -258,15 +258,15 @@ export default function CompanyCardPage({ params }: Props) {
                 <p className="type-body text-brand-muted">
                   Пока нет сделок с этой компанией.
                 </p>
-                <button
+                <Button
                   type="button"
                   onClick={handleCreateLead}
                   disabled={createLead.isPending}
-                  className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 type-body font-semibold bg-brand-accent text-white rounded-full disabled:opacity-50 transition hover:bg-brand-accent/90 active:scale-[0.98]"
+                  className="mt-3"
                 >
                   <Plus size={13} />
                   Создать лид
-                </button>
+                </Button>
               </div>
             ) : (
               <ul className="space-y-3">
@@ -281,7 +281,7 @@ export default function CompanyCardPage({ params }: Props) {
 
           {/* Side — contacts + recent activity */}
           <aside className="flex flex-col gap-4">
-            <section className="bg-white rounded-card border border-brand-border p-5">
+            <section className="bg-white rounded-card border border-brand-border p-6">
               <h2 className={`type-card-title ${C.color.text} mb-3`}>
                 Контакты{" "}
                 <span className={`type-caption ${C.color.muted}`}>
@@ -316,7 +316,7 @@ export default function CompanyCardPage({ params }: Props) {
               )}
             </section>
 
-            <section className="bg-white rounded-card border border-brand-border p-5">
+            <section className="bg-white rounded-card border border-brand-border p-6">
               <h2 className={`type-card-title ${C.color.text} mb-3`}>
                 Активность{" "}
                 <span className={`type-caption ${C.color.muted}`}>
@@ -501,7 +501,7 @@ function Stat({
   value: string;
 }) {
   return (
-    <div className="rounded-card border border-brand-border bg-white px-4 py-3">
+    <div className="rounded-card border border-brand-border bg-white p-4">
       <div className={`flex items-center gap-1.5 type-caption ${C.color.muted}`}>
         <span className="shrink-0">{icon}</span>
         <span className="truncate">{label}</span>
@@ -515,7 +515,7 @@ function DealCard({ lead }: { lead: CompanyLeadSummary }) {
   return (
     <Link
       href={`/leads/${lead.id}` as `/leads/${string}`}
-      className="group block rounded-card border border-brand-border bg-white p-4 transition-colors hover:border-brand-accent/40"
+      className="group block rounded-card border border-brand-border bg-white p-6 transition-colors hover:border-brand-accent/40"
     >
       <div className="flex items-center justify-between gap-3">
         <span

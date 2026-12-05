@@ -88,7 +88,7 @@ export function GlobalSearch({ open, onClose }: Props) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl max-w-xl w-full shadow-overlay overflow-hidden"
+        className="bg-white rounded-xl max-w-xl w-full shadow-overlay overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-5 py-4 border-b border-brand-border">
@@ -251,10 +251,10 @@ export function GlobalSearch({ open, onClose }: Props) {
 
 /** Keycap chip — renders a single key as a small bordered cap so the
  *  shortcut hints read as keys, not run-in text (make-interfaces-feel-better:
- *  subtle shadow for depth, min-width keeps single glyphs square). */
+ *  min-width keeps single glyphs square). */
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex min-w-[1.5rem] items-center justify-center rounded-md border border-brand-border bg-white px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-brand-muted-strong shadow-[0_1px_0_rgba(17,17,17,0.06)]">
+    <kbd className="inline-flex min-w-[1.5rem] items-center justify-center rounded-md border border-brand-border bg-white px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-brand-muted-strong">
       {children}
     </kbd>
   );

@@ -6,8 +6,9 @@
 // and hidden here for other roles. System rows (Яндекс Директ, Сайт) can be
 // renamed/toggled but not deleted.
 
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import {
   useLeadSources,
@@ -79,9 +80,7 @@ export function LeadSourcesSection() {
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 size={18} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       ) : (
         <ul className="space-y-2">
           {sources.map((s) => (

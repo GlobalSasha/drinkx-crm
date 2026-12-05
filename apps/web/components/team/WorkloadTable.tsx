@@ -27,15 +27,15 @@ export function WorkloadTable() {
     <div className="overflow-x-auto rounded-card border border-brand-border bg-white">
       <table className="min-w-full text-sm">
         <thead>
-          <tr className="border-b border-brand-border text-left text-xs text-brand-muted">
-            <th className="px-4 py-3 font-semibold sticky left-0 z-10 bg-white">Менеджер</th>
+          <tr className="border-b border-brand-border text-left type-table-header text-brand-muted">
+            <th className="px-4 py-3 sticky left-0 z-10 bg-white">Менеджер</th>
             {data.stages.map((s) => (
-              <th key={s.id} className="px-3 py-3 font-semibold whitespace-nowrap">
+              <th key={s.id} className="px-3 py-3 whitespace-nowrap">
                 {s.name}
               </th>
             ))}
-            <th className="px-3 py-3 font-semibold">Итого</th>
-            <th className="px-3 py-3 font-semibold">Зависшие</th>
+            <th className="px-3 py-3">Итого</th>
+            <th className="px-3 py-3">Зависшие</th>
           </tr>
         </thead>
         <tbody>
@@ -45,7 +45,7 @@ export function WorkloadTable() {
                 <Link
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   href={`/pipeline?assigned_to=${m.user_id}` as any}
-                  className="hover:underline text-brand-accent-text"
+                  className="text-brand-primary hover:text-brand-accent-text"
                 >
                   {m.name}
                 </Link>

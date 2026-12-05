@@ -73,7 +73,7 @@ describe("ManagerSpeedCard", () => {
 
   it("сегодня: без скорости — понятная подпись, без графика и раскрытия", () => {
     render(<ManagerSpeedCard />);
-    fireEvent.click(screen.getByRole("tab", { name: "Сегодня" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сегодня" }));
     expect(screen.getByText("ещё никого не обработал")).toBeInTheDocument();
     expect(screen.getByText("нет новых")).toBeInTheDocument();
     expect(screen.queryByLabelText("по дням недели")).not.toBeInTheDocument();

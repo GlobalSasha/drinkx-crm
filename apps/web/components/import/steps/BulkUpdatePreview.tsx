@@ -124,13 +124,13 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
 
       {/* Errors panel */}
       {failed.length > 0 && (
-        <div className="rounded-card border border-amber-200/60 bg-amber-50">
-          <div className="px-4 py-2.5 border-b border-amber-200/60 flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+        <div className="rounded-card border border-warning/20 bg-warning/10">
+          <div className="px-4 py-2.5 border-b border-warning/20 flex items-center gap-1.5 text-xs font-semibold text-warning">
             <AlertTriangle size={13} />
             Не удалось распознать
             <span className="font-mono ml-1">{failed.length}</span>
           </div>
-          <div className="divide-y divide-amber-200/40 max-h-[24vh] overflow-y-auto">
+          <div className="divide-y divide-warning/20 max-h-[24vh] overflow-y-auto">
             {failed.slice(0, VISIBLE_ITEMS).map((item, i) => (
               <div
                 key={`err-${i}`}
@@ -139,11 +139,11 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
                 <span className="font-semibold text-brand-primary">
                   {item.company_name || "—"}
                 </span>
-                <span className="text-amber-800 truncate">{item.error}</span>
+                <span className="text-warning truncate">{item.error}</span>
               </div>
             ))}
             {failed.length > VISIBLE_ITEMS && (
-              <div className="px-4 py-2 text-xs font-mono text-amber-800/70">
+              <div className="px-4 py-2 text-xs font-mono text-warning/70">
                 …и ещё {failed.length - VISIBLE_ITEMS}
               </div>
             )}
@@ -169,7 +169,7 @@ export function BulkUpdatePreview({ job, onClose, onApplied }: Props) {
         <button
           onClick={startApply}
           disabled={totalActionable === 0 || apply.isPending}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-200"
         >
           {apply.isPending && <Loader2 size={14} className="animate-spin" />}
           {apply.isPending
@@ -249,7 +249,7 @@ function ActionBadge({ isCreate }: { isCreate: boolean }) {
       className={clsx(
         "text-xs font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-md",
         isCreate
-          ? "bg-emerald-500/10 text-emerald-700"
+          ? "bg-success/10 text-success"
           : "bg-info/100/10 text-info",
       )}
     >
@@ -282,9 +282,9 @@ const OP_SIGN: Record<BulkUpdateChange["op"], string> = {
 };
 
 const OP_TONE: Record<BulkUpdateChange["op"], string> = {
-  add: "text-emerald-600",
+  add: "text-success",
   remove: "text-rose",
-  replace: "text-amber-600",
+  replace: "text-warning",
   set: "text-brand-muted",
 };
 
@@ -351,8 +351,8 @@ function StatCard({
 }) {
   const palette = {
     info: "bg-info/10 text-info border-info/20",
-    success: "bg-emerald-50 text-emerald-700 border-emerald-200/60",
-    warning: "bg-amber-50 text-amber-800 border-amber-200/60",
+    success: "bg-success/10 text-success border-success/20",
+    warning: "bg-warning/10 text-warning border-warning/20",
     neutral: "bg-brand-bg text-brand-primary border-brand-border",
   }[tone];
   return (

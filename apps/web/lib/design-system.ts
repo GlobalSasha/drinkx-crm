@@ -66,23 +66,10 @@ export const C = {
   // set — colors + transform — so hover tint and the active:scale press both
   // ease. active:scale-[0.96] gives a tactile press (make-interfaces-feel-better).
   button: {
-    primary: 'bg-brand-accent text-white rounded-full font-medium transition hover:bg-brand-accent/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
-    pill:    'bg-brand-panel text-brand-muted-strong border border-brand-border rounded-full font-medium transition hover:bg-brand-border active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
-    nav:     'bg-brand-panel text-brand-primary rounded-full font-medium transition hover:bg-brand-border active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
-    ghost:   'bg-transparent text-brand-muted border border-brand-border rounded-full font-medium transition hover:bg-brand-panel active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
-  },
-
-  // ─── Layout ──────────────────────────────────────────────
-  layout: {
-    maxW:           'max-w-[1800px]',
-    px:             'px-4 md:px-6',
-    ptNav:          'pt-[112px]',
-    pbSection:      'pb-[6vh]',
-    subtitle:       'max-w-4xl',
-    subtitleNarrow: 'max-w-2xl',
-    gap:            'gap-4',
-    gapLg:          'gap-6 lg:gap-8',
-    headerMb:       'mb-6',
+    primary: 'bg-brand-accent text-white rounded-full font-semibold transition hover:bg-brand-accent/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
+    pill:    'bg-brand-panel text-brand-muted-strong border border-brand-border rounded-full font-semibold transition hover:bg-brand-border active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
+    nav:     'bg-brand-panel text-brand-primary rounded-full font-semibold transition hover:bg-brand-border active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
+    ghost:   'bg-transparent text-brand-muted border border-brand-border rounded-full font-semibold transition hover:bg-brand-panel active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg',
   },
 
   // ─── Формы ───────────────────────────────────────────────

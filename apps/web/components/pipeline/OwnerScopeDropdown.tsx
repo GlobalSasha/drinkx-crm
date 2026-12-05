@@ -97,7 +97,7 @@ export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-full text-xs font-semibold transition duration-300 ${
+        className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-full text-xs font-semibold transition duration-200 ${
           isActive
             ? "bg-brand-accent text-white"
             : "bg-brand-bg text-brand-muted hover:bg-brand-panel border border-brand-border"
@@ -113,7 +113,7 @@ export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1.5 z-30 min-w-[14rem] max-w-[min(20rem,calc(100vw-2rem))] max-h-[20rem] flex flex-col bg-white border border-brand-border rounded-xl shadow-[0_8px_32px_-4px_rgba(0,0,0,0.12)] overflow-hidden">
+        <div className="absolute left-0 top-full mt-1.5 z-30 min-w-[14rem] max-w-[min(20rem,calc(100vw-2rem))] max-h-[20rem] flex flex-col bg-white border border-brand-border rounded-xl shadow-overlay overflow-hidden">
           <ul role="listbox" aria-label="Ответственный" className="flex-1 overflow-y-auto py-1">
             {rows.map((row, i) => {
               const checked = row.key === value;
