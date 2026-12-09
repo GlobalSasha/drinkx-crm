@@ -49,10 +49,9 @@ celery_app.conf.update(
 )
 
 celery_app.conf.beat_schedule = {
-    "daily-plan-generator": {
-        "task": "app.scheduled.jobs.daily_plan_generator",
-        "schedule": crontab(minute=0),    # every hour at :00 UTC
-    },
+    # «План дня» (daily_plan_generator) снят с расписания 09.12.2026: его
+    # нигде не показывали, а утреннее письмо теперь строится из задач.
+    # Задача осталась зарегистрированной — вернуть можно одной записью здесь.
     "followup-reminder-dispatcher": {
         "task": "app.scheduled.jobs.followup_reminder_dispatcher",
         "schedule": crontab(minute="*/15"),
@@ -91,9 +90,8 @@ celery_app.conf.beat_schedule = {
     },
     "recompute-lead-rotting": {
         # Флаги застоя лидов (is_rotting_*) — виджет «Устаревает» на /today,
-        # метка на карточке, +20 к приоритету плана. Правила: app.leads.rotting.
+        # метка на карточке. Правила: app.leads.rotting.
         "task": "app.scheduled.jobs.recompute_lead_rotting",
-        # :50 — за 10 минут до daily-plan-generator, который берёт +20 за застой.
         "schedule": crontab(minute=50),
     },
     "purge-orphan-storage-files": {
