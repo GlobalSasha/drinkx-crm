@@ -14,9 +14,16 @@ import {
 } from "lucide-react";
 import { useCreateActivity } from "@/lib/hooks/use-feed";
 import { useLead } from "@/lib/hooks/use-lead";
+import { useAddParticipant, useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
-import { activeMentionQuery, insertAtCaret, insertMention } from "@/lib/mentions";
+import { canManageLead } from "@/lib/lead-roles";
+import {
+  activeMentionQuery,
+  insertAtCaret,
+  insertMention,
+  mentionedNames,
+} from "@/lib/mentions";
 import { useUploadLeadFile } from "@/lib/hooks/use-task-files";
 
 // Unsent comment survives a failed send, a reload and leaving the card —
@@ -90,6 +97,28 @@ export function FeedComposer({
   const { data: me } = useMe();
   const { data: users } = useUsers();
   const { data: lead } = useLead(leadId);
+  const { data: participants } = useLeadParticipants(leadId);
+  const addParticipant = useAddParticipant(leadId);
+  // Отметили того, кто не видит карточку, — ответственный (руководитель,
+  // админ) может тут же сделать его участником: тогда тот откроет лид по
+  // ссылке из уведомления, прочитает историю и ответит здесь же.
+  const [grantAccess, setGrantAccess] = useState(true);
+  const [grantError, setGrantError] = useState(false);
+
+  const participantIds = new Set((participants ?? []).map((p) => p.user_id));
+  const seesCard = (u: { id: string; role: string }) =>
+    !lead || u.role !== "manager" || lead.assigned_to === u.id || participantIds.has(u.id);
+  const canManage = canManageLead(me, lead);
+  const mentionedHidden =
+    mode === "comment"
+      ? (() => {
+          const names = mentionedNames(text, (users?.items ?? []).map((u) => u.name));
+          return (users?.items ?? []).filter(
+            (u) => u.id !== me?.id && names.includes(u.name) && !seesCard(u),
+          );
+        })()
+      : [];
+  const hiddenNames = mentionedHidden.map((u) => u.name).join(", ");
 
   const mention = mode === "comment" ? activeMentionQuery(text, caret) : null;
   const candidates =
@@ -105,7 +134,7 @@ export function FeedComposer({
 
   const create = useCreateActivity(leadId);
   const uploadFile = useUploadLeadFile(leadId);
-  const isPending = create.isPending || uploadFile.isPending;
+  const isPending = create.isPending || uploadFile.isPending || addParticipant.isPending;
 
   // Restore an unsent comment for this lead (client-only: no SSR mismatch).
   useEffect(() => {
@@ -145,6 +174,8 @@ export function FeedComposer({
     setTaskDue("");
     setCallMinutes("");
     setPicked(null);
+    setGrantAccess(true);
+    setGrantError(false);
   }
 
   async function handleSubmit(e?: React.FormEvent) {
@@ -154,6 +185,19 @@ export function FeedComposer({
     if (mode !== "file" && !value) return;
 
     if (mode === "comment") {
+      // Сначала доступ, потом комментарий: уведомление об упоминании
+      // приходит со ссылкой, только если человек уже участник.
+      if (canManage && grantAccess && mentionedHidden.length > 0) {
+        setGrantError(false);
+        try {
+          for (const u of mentionedHidden) {
+            await addParticipant.mutateAsync({ user_id: u.id });
+          }
+        } catch {
+          setGrantError(true);
+          return;
+        }
+      }
       try {
         await create.mutateAsync({ type: "comment", body: value });
         // Drop the draft right away — not one render later via the save
@@ -329,8 +373,7 @@ export function FeedComposer({
           className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-brand-border bg-white p-1"
         >
           {candidates.map((u, i) => {
-            const hidden =
-              u.role === "manager" && !!lead && lead.assigned_to !== u.id;
+            const hidden = !seesCard(u);
             return (
               <li
                 key={u.id}
@@ -448,6 +491,35 @@ export function FeedComposer({
             {isPending && <Loader2 size={12} className="animate-spin" />}
             Загрузить
           </button>
+        </div>
+      )}
+
+      {mentionedHidden.length > 0 && (
+        <div className="mt-2 px-2">
+          {canManage ? (
+            <label className="inline-flex items-start gap-2 type-caption text-brand-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={grantAccess}
+                onChange={(e) => setGrantAccess(e.target.checked)}
+                className="mt-0.5 accent-brand-accent"
+              />
+              <span>
+                Добавить в участники: {hiddenNames}. Увидит карточку и сможет ответить
+                здесь же; ответственный не меняется
+              </span>
+            </label>
+          ) : (
+            <p className="type-caption text-brand-muted">
+              {hiddenNames} не видит эту карточку: уведомление придёт без ссылки.
+              Попросите ответственного добавить в участники
+            </p>
+          )}
+          {grantError && (
+            <p role="alert" className="type-caption text-rose mt-1">
+              Не получилось добавить в участники, комментарий не отправлен
+            </p>
+          )}
         </div>
       )}
 

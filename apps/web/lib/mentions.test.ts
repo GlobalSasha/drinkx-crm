@@ -3,6 +3,7 @@ import {
   activeMentionQuery,
   insertAtCaret,
   insertMention,
+  mentionedNames,
   splitMentions,
 } from "./mentions";
 
@@ -50,5 +51,14 @@ describe("вставка", () => {
   it("отделяет @ пробелом от слова", () => {
     expect(insertAtCaret("вопрос", 6)).toEqual({ text: "вопрос @", caret: 8 });
     expect(insertAtCaret("", 0)).toEqual({ text: "@", caret: 1 });
+  });
+});
+
+describe("mentionedNames", () => {
+  it("находит отмеченных без учёта регистра и не путает с почтой", () => {
+    expect(mentionedNames("@антон и @Влада, a@kirill.ru", ["Антон", "Влада", "Кирилл"])).toEqual([
+      "Антон",
+      "Влада",
+    ]);
   });
 });

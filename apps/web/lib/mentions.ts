@@ -64,3 +64,13 @@ export function insertAtCaret(
     caret: caret + inserted.length,
   };
 }
+
+/** Имена из `names`, упомянутые в тексте через «@» (по правилу splitMentions). */
+export function mentionedNames(text: string, names: string[]): string[] {
+  const found = new Set(
+    splitMentions(text, names)
+      .filter((p) => p.mention)
+      .map((p) => p.text.slice(1).toLocaleLowerCase()),
+  );
+  return names.filter((n) => found.has(n.trim().toLocaleLowerCase()));
+}
