@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     # Comma-separated emails that get the daily digest. Empty = every
     # active user. Lets the digest roll out to one person first.
     digest_recipients: str = ""
+    # Master switch for the 08:30 digest. Off since 09.12.2026: the letter
+    # repeated the same AI «plan» every day and showed no real tasks
+    # (Кирилл asked to stop it). Turn on once it is built from tasks.
+    digest_enabled: bool = False
 
     # Web Push (phone notifications with the CRM closed). Off while the
     # keys are empty: subscriptions are still stored, nothing is sent.

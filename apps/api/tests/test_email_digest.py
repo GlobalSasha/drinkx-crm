@@ -295,3 +295,22 @@ def test_recipient_allowlist_parses_and_empty_means_everyone():
         "kirill.v@drinkx.tech",
         "a@b.c",
     }
+
+
+@pytest.mark.asyncio
+async def test_runner_sends_nothing_while_digest_disabled(monkeypatch):
+    """DIGEST_ENABLED off (default) → no user is even loaded."""
+    from types import SimpleNamespace
+
+    from app.scheduled import digest_runner
+
+    monkeypatch.setattr(
+        digest_runner, "get_settings",
+        lambda: SimpleNamespace(digest_enabled=False, digest_recipients=""),
+    )
+
+    class _NoDb:
+        async def execute(self, *a, **k):  # pragma: no cover — must not run
+            raise AssertionError("disabled digest must not query users")
+
+    assert await digest_runner.run_daily_digest_for_all_users(_NoDb()) == 0
