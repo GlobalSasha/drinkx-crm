@@ -42,6 +42,9 @@ def _recipient_allowlist(raw: str) -> set[str] | None:
 
 async def run_daily_digest_for_all_users(session: AsyncSession) -> int:
     """Returns the count of digests that were sent (or stubbed)."""
+    if not get_settings().digest_enabled:
+        log.info("digest_runner.disabled")
+        return 0
     threshold = datetime.now(timezone.utc) - timedelta(days=_INACTIVITY_DAYS)
     res = await session.execute(
         select(User).where(User.last_login_at >= threshold)

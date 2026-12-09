@@ -114,6 +114,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: '${SMTP_FROM:-DrinkX CRM <noreply@crm.drinkx.tech>}'
       DIGEST_RECIPIENTS: ${DIGEST_RECIPIENTS:-}
+      DIGEST_ENABLED: ${DIGEST_ENABLED:-false}
       # Web Push to phones. Empty keys keep it off (see app/notifications/push.py).
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
