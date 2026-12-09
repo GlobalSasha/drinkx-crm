@@ -1,105 +1,19 @@
-"""Tests for the daily email digest pipeline — Sprint 1.5 group 5.
-
-SQLAlchemy stubbed at import time. No DB, no SMTP, no asyncpg.
+"""Tests for the daily email digest: SMTP sender, the task-based letter
+(09.12.2026) and the runner switch. No DB, no SMTP — the task windows are
+faked here; the real query is covered in test_digest_tasks.py.
 """
 from __future__ import annotations
 
-import sys
 import uuid
-from datetime import date
-from types import ModuleType, SimpleNamespace
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 
 # ---------------------------------------------------------------------------
-# Stub sqlalchemy before any ORM imports
-# ---------------------------------------------------------------------------
-
-def _stub_sqlalchemy():
-    if "sqlalchemy" in sys.modules:
-        return
-
-    def _noop(*a, **kw):
-        return None
-
-    class _Callable:
-        def __init__(self, *a, **kw): pass
-        def __call__(self, *a, **kw): return _Callable()
-        def __class_getitem__(cls, item): return cls
-        def __getitem__(self, key): return _Callable()
-        def __getattr__(self, name): return _Callable()
-        def __eq__(self, other): return True
-        def __ne__(self, other): return True
-        # Comparison operators chain the stub instead of falling back to
-        # Python's default rich-comparison rules — needed for service code
-        # that builds queries like `Model.timestamp < datetime.now()`.
-        def __lt__(self, other): return _Callable()
-        def __le__(self, other): return _Callable()
-        def __gt__(self, other): return _Callable()
-        def __ge__(self, other): return _Callable()
-
-    sa = ModuleType("sqlalchemy")
-    for name in (
-        "Column", "ForeignKey", "Integer", "String", "Text", "JSON",
-        "Numeric", "DateTime", "Boolean", "Index", "select",
-        "desc", "false", "UniqueConstraint", "text", "nullslast",
-        "asc", "or_", "and_", "update", "delete", "cast", "literal",
-        "Date",
-    ):
-        setattr(sa, name, _Callable)
-
-    class _Func:
-        def __getattr__(self, name):
-            return _Callable
-
-    sa.func = _Func()
-
-    sa_ext = ModuleType("sqlalchemy.ext")
-    sa_async = ModuleType("sqlalchemy.ext.asyncio")
-    sa_dialects = ModuleType("sqlalchemy.dialects")
-    sa_pg = ModuleType("sqlalchemy.dialects.postgresql")
-    sa_orm = ModuleType("sqlalchemy.orm")
-
-    class _Mapped:
-        def __class_getitem__(cls, item): return cls
-        def __getitem__(self, key): return _Callable()
-
-    class _DeclarativeBase:
-        metadata = MagicMock()
-
-    sa_orm.DeclarativeBase = _DeclarativeBase
-    sa_orm.Mapped = _Mapped
-    sa_orm.mapped_column = lambda *a, **kw: _Callable()
-    sa_orm.relationship = _Callable()
-    sa_orm.selectinload = _Callable()
-    sa_orm.joinedload = _Callable()
-
-    sa_pg.UUID = _Callable
-    sa_pg.JSON = _Callable
-
-    sa_async.AsyncSession = object
-    sa_async.async_sessionmaker = _Callable
-    sa_async.create_async_engine = _Callable
-    sa_async.AsyncEngine = object
-
-    sys.modules["sqlalchemy"] = sa
-    sys.modules["sqlalchemy.ext"] = sa_ext
-    sys.modules["sqlalchemy.ext.asyncio"] = sa_async
-    sys.modules["sqlalchemy.dialects"] = sa_dialects
-    sys.modules["sqlalchemy.dialects.postgresql"] = sa_pg
-    sys.modules["sqlalchemy.orm"] = sa_orm
-
-    if "asyncpg" not in sys.modules:
-        sys.modules["asyncpg"] = ModuleType("asyncpg")
-
-
-_stub_sqlalchemy()
-
-
-# ---------------------------------------------------------------------------
-# Imports after stubbing
+# Imports
 # ---------------------------------------------------------------------------
 
 import app.notifications.digest as digest_mod  # noqa: E402
@@ -120,55 +34,47 @@ def _settings(smtp_host: str = ""):
     )
 
 
-def _make_session(plan, plan_items, overdue, briefs):
-    """Return an AsyncMock session whose `execute()` walks 4 result objects in
-    the same order build_digest_for_user issues queries:
-      1) plan lookup
-      2) plan items (skipped if plan is None or status != ready)
-      3) overdue followups
-      4) yesterday's briefs
-    """
-    session = AsyncMock()
-
-    plan_res = MagicMock()
-    plan_res.scalar_one_or_none.return_value = plan
-
-    items_res = MagicMock()
-    items_res.all.return_value = plan_items
-
-    overdue_res = MagicMock()
-    overdue_res.all.return_value = overdue
-
-    briefs_res = MagicMock()
-    briefs_res.all.return_value = briefs
-
-    # The digest issues plan-items query only when plan is ready.
-    if plan is not None and getattr(plan, "status", None) == "ready":
-        side_effect = [plan_res, items_res, overdue_res, briefs_res]
-    else:
-        side_effect = [plan_res, overdue_res, briefs_res]
-
-    session.execute = AsyncMock(side_effect=side_effect)
-    return session
+def _task(text: str, due, company: str | None = "Acme") -> dict:
+    return {"text": text, "task_due_at": due, "lead_company_name": company}
 
 
-def _plan(status: str = "ready"):
-    p = MagicMock()
-    p.id = uuid.uuid4()
-    p.status = status
-    return p
+def _windows(overdue=(), today=(), week=()):
+    """Fake `open_tasks_due_between`: the digest asks three windows in order
+    overdue → today → week; record the bounds it asked for."""
+    answers = [list(overdue), list(today), list(week)]
+    calls: list[dict] = []
+
+    async def fake(_session, **kw):
+        calls.append(kw)
+        return answers[len(calls) - 1]
+
+    return fake, calls
 
 
-def _plan_item(position: int, company: str = "Acme"):
-    item = MagicMock()
-    item.id = uuid.uuid4()
-    item.position = position
-    item.time_block = "morning"
-    item.hint_one_liner = f"Позвонить {company}"
-    lead = MagicMock()
-    lead.id = uuid.uuid4()
-    lead.company_name = company
-    return (item, lead)
+async def _build(fake_windows, *, now, tz=None, today=None):
+    from zoneinfo import ZoneInfo
+
+    captured: dict = {}
+
+    async def fake_send(*, to: str, subject: str, html: str) -> bool:
+        captured.update(to=to, subject=subject, html=html)
+        return True
+
+    with (
+        patch.object(digest_mod, "open_tasks_due_between", fake_windows),
+        patch.object(digest_mod, "send_email", fake_send),
+    ):
+        sent = await digest_mod.build_digest_for_user(
+            AsyncMock(),
+            user_id=uuid.uuid4(),
+            workspace_id=uuid.uuid4(),
+            user_name="Кирилл",
+            user_email="kirill@example.com",
+            today=today or date(2026, 12, 9),
+            tz=tz or ZoneInfo("Europe/Moscow"),
+            now=now,
+        )
+    return sent, captured
 
 
 # ---------------------------------------------------------------------------
@@ -210,80 +116,57 @@ async def test_send_returns_false_on_smtp_error():
     fake_aiosmtplib.send.assert_awaited_once()
 
 
-@pytest.mark.asyncio
-async def test_digest_skips_when_no_plan_no_overdue_no_briefs():
-    """All three sections empty → return False, send_email not called."""
-    session = _make_session(plan=None, plan_items=[], overdue=[], briefs=[])
+NOW = datetime(2026, 12, 9, 5, 30, tzinfo=timezone.utc)  # 08:30 МСК
 
-    fake_send = AsyncMock(return_value=True)
-    with patch.object(digest_mod, "send_email", fake_send):
-        sent = await digest_mod.build_digest_for_user(
-            session,
-            user_id=uuid.uuid4(),
-            workspace_id=uuid.uuid4(),
-            user_name="Sasha",
-            user_email="sasha@example.com",
-            today=date(2026, 5, 7),
-        )
+
+@pytest.mark.asyncio
+async def test_digest_skips_when_no_tasks():
+    fake, _ = _windows()
+    sent, captured = await _build(fake, now=NOW)
     assert sent is False
-    fake_send.assert_not_awaited()
+    assert captured == {}
 
 
 @pytest.mark.asyncio
-async def test_digest_renders_top5_plan_items():
-    """Builder slices plan items at 5; the 6th must NOT appear in the HTML."""
-    plan = _plan("ready")
-    items = [_plan_item(i, company=f"Company-{i}") for i in range(6)]
-    session = _make_session(plan=plan, plan_items=items, overdue=[], briefs=[])
+async def test_digest_windows_follow_the_local_day():
+    """Today ends at Moscow midnight, the week covers the next 7 days."""
+    fake, calls = _windows(today=[_task("Позвонить", NOW + timedelta(hours=6))])
+    await _build(fake, now=NOW)
+    moscow_midnight = datetime(2026, 12, 9, 21, 0, tzinfo=timezone.utc)
+    assert calls[0]["due_from"] is None and calls[0]["due_before"] == NOW
+    assert calls[1]["due_from"] == NOW and calls[1]["due_before"] == moscow_midnight
+    assert calls[2]["due_from"] == moscow_midnight
+    assert calls[2]["due_before"] == moscow_midnight + timedelta(days=7)
 
-    captured: dict[str, str] = {}
 
-    async def fake_send(*, to: str, subject: str, html: str) -> bool:
-        captured["html"] = html
-        return True
-
-    with patch.object(digest_mod, "send_email", fake_send):
-        sent = await digest_mod.build_digest_for_user(
-            session,
-            user_id=uuid.uuid4(),
-            workspace_id=uuid.uuid4(),
-            user_name="Sasha",
-            user_email="sasha@example.com",
-            today=date(2026, 5, 7),
-        )
-
-    assert sent is True
+@pytest.mark.asyncio
+async def test_digest_renders_real_tasks_and_hides_empty_sections():
+    fake, _ = _windows(
+        overdue=[_task("Отправить КП", datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc), "Пятёрочка")],
+        today=[_task("Перезвонить <ЛПР>", datetime(2026, 12, 9, 11, 0, tzinfo=timezone.utc), None)],
+    )
+    sent, captured = await _build(fake, now=NOW)
     html = captured["html"]
-    for i in range(5):
-        assert f"Company-{i}" in html, f"missing Company-{i} in rendered HTML"
-    assert "Company-5" not in html, "6th item should be sliced off (top-5 only)"
+    assert sent is True
+    assert captured["subject"] == "Задачи на 09.12.2026 — DrinkX CRM"
+    assert "Просрочено · 1" in html and "Отправить КП" in html and "Пятёрочка" in html
+    assert "05.12" in html
+    assert "Сегодня · 1" in html and "14:00" in html  # 11:00 UTC → 14:00 МСК
+    assert "&lt;ЛПР&gt;" in html and "Без лида" in html
+    assert "На неделе" not in html
+    assert "План на" not in html and "AI Brief" not in html
 
 
 @pytest.mark.asyncio
-async def test_digest_sends_when_plan_exists():
-    """Two plan items + nothing else → send_email called once with `to=email`."""
-    plan = _plan("ready")
-    items = [_plan_item(0, "Acme"), _plan_item(1, "Beta")]
-    session = _make_session(plan=plan, plan_items=items, overdue=[], briefs=[])
-
-    fake_send = AsyncMock(return_value=True)
-    with patch.object(digest_mod, "send_email", fake_send):
-        sent = await digest_mod.build_digest_for_user(
-            session,
-            user_id=uuid.uuid4(),
-            workspace_id=uuid.uuid4(),
-            user_name="Sasha",
-            user_email="sasha@example.com",
-            today=date(2026, 5, 7),
-        )
-
-    assert sent is True
-    fake_send.assert_awaited_once()
-    kwargs = fake_send.await_args.kwargs
-    assert kwargs["to"] == "sasha@example.com"
-    assert "07.05.2026" in kwargs["subject"]
-    assert "Acme" in kwargs["html"]
-    assert "Beta" in kwargs["html"]
+async def test_digest_caps_a_section_and_points_to_tasks():
+    due = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+    week = [_task(f"Задача-{i:02d}", due) for i in range(13)]
+    fake, _ = _windows(week=week)
+    _, captured = await _build(fake, now=NOW)
+    html = captured["html"]
+    assert "На неделе · 13" in html and "пт 11.12" in html
+    assert "Задача-09" in html and "Задача-10" not in html
+    assert "и ещё 3" in html
 
 
 def test_recipient_allowlist_parses_and_empty_means_everyone():

@@ -346,6 +346,34 @@ async def list_my_tasks(
     )
 
 
+async def open_tasks_due_between(
+    db: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    due_from: datetime | None,
+    due_before: datetime,
+    limit: int = 50,
+) -> list[dict]:
+    """Открытые задачи этого человека со сроком в [due_from, due_before).
+
+    Тот же круг задач, что и в `/me/tasks` (явный исполнитель → владелец
+    лида → автор), тот же порядок. Нужен утреннему письму: «просрочено»,
+    «сегодня», «на неделе» — это три окна по сроку.
+    """
+    query, Lead = _tasks_query(workspace_id)
+    query = query.where(
+        _assigned_to_clause(Lead, user_id),
+        Activity.task_done.is_(False),
+        Activity.task_due_at.isnot(None),
+        Activity.task_due_at < due_before,
+    )
+    if due_from is not None:
+        query = query.where(Activity.task_due_at >= due_from)
+    rows = (await db.execute(query.order_by(*_task_order_by()).limit(limit))).all()
+    return [_task_row_to_dict(*row) for row in rows]
+
+
 async def get_task_out(
     db: AsyncSession, *, workspace_id: uuid.UUID, task_id: uuid.UUID
 ) -> dict | None:
