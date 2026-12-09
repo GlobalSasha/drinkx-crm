@@ -64,6 +64,7 @@ async def run_daily_digest_for_all_users(session: AsyncSession) -> int:
             tz = ZoneInfo(u.timezone) if u.timezone else timezone.utc
             local_today: date = datetime.now(tz).date()
         except Exception:
+            tz = timezone.utc
             local_today = datetime.now(timezone.utc).date()
 
         try:
@@ -74,6 +75,7 @@ async def run_daily_digest_for_all_users(session: AsyncSession) -> int:
                 user_name=u.name or u.email,
                 user_email=u.email,
                 today=local_today,
+                tz=tz,
             )
             if sent:
                 sent_count += 1
