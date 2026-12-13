@@ -84,12 +84,14 @@ class ManagerRow(BaseModel):
     new_leads: int
     actions: int
     kp_sent: int
+    comments: int = 0
     stage_moves: int
     tasks_done: int
     tasks_overdue: int
     in_work: int
     stuck: int
     oldest_stuck_days: int
+    no_next_step: int = 0  # open deals with no open task
     last_active_at: datetime | None
 
 

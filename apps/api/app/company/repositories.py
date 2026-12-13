@@ -376,6 +376,36 @@ async def actions_per_user(
     return {r.user_id: int(r.n) for r in rows}
 
 
+async def comments_per_user(
+    db: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    user_ids: list[uuid.UUID],
+    from_: datetime,
+    to: datetime,
+) -> dict[uuid.UUID, int]:
+    """Комментарии менеджера к лидам за период."""
+    if not user_ids:
+        return {}
+    sql = text("""
+        SELECT a.user_id, count(*) AS n
+        FROM activities a
+        JOIN leads l ON l.id = a.lead_id
+        WHERE l.workspace_id = :wid
+          AND a.user_id = ANY(:uids)
+          AND a.type = 'comment'
+          AND a.archived_at IS NULL
+          AND a.created_at >= :from_ AND a.created_at <= :to
+        GROUP BY a.user_id
+    """)
+    rows = (
+        await db.execute(
+            sql, {"wid": workspace_id, "uids": user_ids, "from_": from_, "to": to}
+        )
+    ).all()
+    return {r.user_id: int(r.n) for r in rows}
+
+
 async def tasks_overdue_per_user(
     db: AsyncSession,
     *,
@@ -413,7 +443,9 @@ async def portfolio_per_user(
     workspace_id: uuid.UUID,
     user_ids: list[uuid.UUID],
 ) -> dict[uuid.UUID, dict]:
-    """Batched portfolio KPI over active assigned non-terminal leads."""
+    """Batched portfolio KPI over active assigned non-terminal leads.
+
+    no_next_step — сделки без единой открытой задачи: следующий шаг не запланирован."""
     if not user_ids:
         return {}
     sql = text(f"""
@@ -429,7 +461,14 @@ async def portfolio_per_user(
                  ) FILTER (WHERE NOT {_ON_FIRST_STAGE}
                              AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'),
                  0
-               ) AS oldest_stuck_days
+               ) AS oldest_stuck_days,
+               count(*) FILTER (
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM activities t
+                   WHERE t.lead_id = l.id AND t.type = 'task'
+                     AND t.task_done = false AND t.archived_at IS NULL
+                 )
+               ) AS no_next_step
         FROM leads l
         JOIN stages s ON s.id = l.stage_id
         WHERE l.workspace_id = :wid
@@ -445,15 +484,10 @@ async def portfolio_per_user(
             "in_work": int(r.in_work),
             "stuck": int(r.stuck),
             "oldest_stuck_days": int(r.oldest_stuck_days or 0),
+            "no_next_step": int(r.no_next_step),
         }
         for r in rows
     }
-
-
-async def workspace_has_leads(db: AsyncSession, *, workspace_id: uuid.UUID) -> bool:
-    """Cheap existence check — gates silent-manager alerts."""
-    sql = text("SELECT EXISTS(SELECT 1 FROM leads WHERE workspace_id = :wid)")
-    return bool((await db.execute(sql, {"wid": workspace_id})).scalar_one())
 
 
 # Label for leads with neither a lead source nor a web form — typed in by hand

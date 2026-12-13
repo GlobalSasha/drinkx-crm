@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -18,6 +19,8 @@ interface Props {
   summary: string | null;
   primary?: HeroAction | null;
   secondary?: HeroAction | null;
+  /** Блок под сводкой — у руководителя инфографика по менеджерам. */
+  children?: ReactNode;
 }
 
 /**
@@ -25,7 +28,7 @@ interface Props {
  * сводки из реальных цифр. Без анимаций — экран открывают десятки раз в день.
  * На телефоне героиня скрыта: текст важнее, а картинка заняла бы полэкрана.
  */
-export function TodayHero({ dateCaption, greeting, name, summary, primary, secondary }: Props) {
+export function TodayHero({ dateCaption, greeting, name, summary, primary, secondary, children }: Props) {
   return (
     <section className="relative overflow-hidden bg-white border border-brand-border rounded-card mb-6">
       <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)] sm:min-h-60">
@@ -57,6 +60,8 @@ export function TodayHero({ dateCaption, greeting, name, summary, primary, secon
           ) : (
             <p className="mt-3 max-w-prose text-lg leading-snug text-brand-muted-strong">{summary}</p>
           )}
+
+          {children}
 
           {(primary || secondary) && (
             <div className="mt-6 flex flex-wrap items-center gap-2">

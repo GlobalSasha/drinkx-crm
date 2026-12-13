@@ -439,6 +439,9 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
     tasks_done = await team_repo.tasks_completed_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids, from_=from_, to=now
     )
+    comments = await repo.comments_per_user(
+        db, workspace_id=workspace_id, user_ids=user_ids, from_=from_, to=now
+    )
     tasks_overdue = await repo.tasks_overdue_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids
     )
@@ -448,9 +451,8 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
     last_active = await team_repo.last_active_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids
     )
-    has_leads = await repo.workspace_has_leads(db, workspace_id=workspace_id)
 
-    empty_portfolio = {"in_work": 0, "stuck": 0, "oldest_stuck_days": 0}
+    empty_portfolio = {"in_work": 0, "stuck": 0, "oldest_stuck_days": 0, "no_next_step": 0}
     managers_out: list[dict] = []
     alerts: list[dict] = []
 
@@ -482,12 +484,14 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
             "new_leads": nl,
             "actions": act,
             "kp_sent": kp,
+            "comments": comments.get(uid, 0),
             "stage_moves": stage_moves.get(uid, 0),
             "tasks_done": tasks_done.get(uid, 0),
             "tasks_overdue": tasks_overdue.get(uid, 0),
             "in_work": port["in_work"],
             "stuck": port["stuck"],
             "oldest_stuck_days": port["oldest_stuck_days"],
+            "no_next_step": port["no_next_step"],
             "last_active_at": last_active_at,
         })
 
@@ -500,7 +504,9 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
                 "count": stuck_n,
             })
         silent = last_active_at is None or (now - last_active_at) >= timedelta(hours=48)
-        if silent and has_leads:
+        # Молчание важно только у того, кто ведёт сделки: сотрудник без своих
+        # лидов, который не заходит, ничего не тормозит.
+        if silent and port["in_work"] > 0:
             if last_active_at is None:
                 days = 0
             else:

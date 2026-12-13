@@ -13,9 +13,10 @@ import { ChevronRight, ArrowDown, ArrowUp } from "lucide-react";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
-import { useCompanyInflow, useCompanyManagers, useCompanySummary } from "@/lib/hooks/use-company";
+import { useCompanyInflow, useCompanyManagers } from "@/lib/hooks/use-company";
 import { useMe } from "@/lib/hooks/use-me";
 import { TodayHero } from "@/components/today/TodayHero";
+import { TeamPulse } from "@/components/today/TeamPulse";
 import { BrandsCard } from "@/components/today/BrandsCard";
 import { CitiesProductsCard } from "@/components/today/CitiesProductsCard";
 import { DigestCard } from "@/components/today/DigestCard";
@@ -104,13 +105,14 @@ export function TeamOverview() {
   const { data, isLoading, isError } = useCompanyManagers(period);
   const managers = data?.managers ?? [];
   const me = useMe();
-  const flow = useCompanySummary("week");
+  // Шапка всегда показывает неделю, что бы ни было выбрано в таблице ниже.
+  const week = useCompanyManagers("week");
   // Same counting as «Входящие заявки» below: local days, base loads excluded.
   const inflow = useCompanyInflow();
 
-  // Hero summary: today's inbound, stuck deals, the first silent manager.
+  // Hero summary: today's inbound; the team's week goes in TeamPulse below it.
   const heroSummary = useMemo(() => {
-    if (flow.isLoading || inflow.isLoading || isLoading) return null;
+    if (inflow.isLoading) return null;
     const realToday = (day: string | undefined) => {
       if (!inflow.data || !day) return null;
       const manual = new Set(inflow.data.sources.filter((s) => s.is_manual).map((s) => s.name));
@@ -122,15 +124,11 @@ export function TeamOverview() {
     const yesterday = today
       ? new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
       : undefined;
-    const silent = data?.alerts.find((a) => a.type === "silent");
     return headSummary({
       leadsToday: realToday(today),
       leadsYesterday: realToday(yesterday),
-      stuck: flow.data?.stuck_count ?? null,
-      firstStageIdle: flow.data?.first_stage_idle_count ?? null,
-      silent: silent ? { name: silent.name, days: silent.days ?? 0 } : null,
     });
-  }, [flow.isLoading, flow.data, inflow.isLoading, inflow.data, isLoading, data]);
+  }, [inflow.isLoading, inflow.data]);
   const firstName = me.data?.name?.split(" ")[0] || "коллега";
 
   const dateCaption = useMemo(() => {
@@ -150,7 +148,9 @@ export function TeamOverview() {
         summary={heroSummary}
         primary={{ href: "/incoming", label: "Открыть заявки" }}
         secondary={{ href: "/pipeline", label: "Воронка" }}
-      />
+      >
+        {week.data && <TeamPulse managers={week.data.managers} />}
+      </TodayHero>
 
       <DigestCard />
       <InflowCard />
