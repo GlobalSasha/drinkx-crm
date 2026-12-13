@@ -10,6 +10,7 @@ import { SEGMENT_OPTIONS } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/SearchInput";
 import type { LeadListItem } from "@/lib/types";
+import { plural } from "@/lib/today-summary";
 
 interface Props {
   leads: LeadListItem[];
@@ -97,8 +98,8 @@ export function PipelineHeader({ leads, totalCount }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 shrink-0">
           <h1 className="type-page-title">Воронка</h1>
-          <span className="bg-black/5 text-brand-muted text-xs font-mono px-2 py-0.5 rounded-full">
-            {totalCount}
+          <span className="type-label tabular-nums text-brand-muted-strong">
+            {totalCount} {plural(totalCount, "лид", "лида", "лидов")}
           </span>
         </div>
 

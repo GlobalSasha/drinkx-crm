@@ -407,7 +407,9 @@ async def list_leads(
         )
         .outerjoin(Contact, Contact.id == Lead.primary_contact_id)
         .options(defer(Lead.ai_data), defer(Lead.agent_state))
-        .order_by(Lead.created_at.desc())
+        # id — для одинакового created_at (импорт пачкой): без него порядок
+        # между страницами плавает, и доска воронки теряла бы лидов.
+        .order_by(Lead.created_at.desc(), Lead.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
