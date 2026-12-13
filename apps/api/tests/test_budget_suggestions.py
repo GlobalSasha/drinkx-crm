@@ -34,7 +34,8 @@ def _prev_month() -> date:
 
 async def _comment(db, lead, user, body, days_ago=1, by_user=True):
     a = Activity(
-        lead_id=lead.id, workspace_id=lead.workspace_id,
+        # Как в боевой базе: у комментариев workspace_id пустой, пространство — по лиду.
+        lead_id=lead.id, workspace_id=None,
         user_id=user.id if by_user else None, type="comment", body=body,
         payload_json={}, created_at=datetime.now(timezone.utc) - timedelta(days=days_ago),
     )
