@@ -35,7 +35,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { C } from "@/lib/design-system";
-import { useLeads } from "@/lib/hooks/use-leads";
+import { useAllLeads } from "@/lib/hooks/use-leads";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useNotificationsList, useMarkRead } from "@/lib/hooks/use-notifications";
 import { useMyTasks, useCompleteMyTask } from "@/lib/hooks/use-my-tasks";
@@ -94,10 +94,12 @@ const WIDGET_SPAN: Record<WidgetId, string> = {
   "w-notif":     `sm:col-span-2 xl:col-span-2 ${BIG_WIDGET_MIN_H}`,
 };
 
-// Single shared filter object for `useLeads`. TanStack Query dedupes
+// Single shared filter object for `useAllLeads`. TanStack Query dedupes
 // identical query keys, so the widgets that consume this share one
 // network request.
-const TODAY_LEADS_FILTER = { page_size: 200 } as const;
+// Свои лиды целиком: раньше бралась одна страница на 200, и у менеджера
+// с большой книгой «застрявшие» и воронка считались бы не по всем.
+const TODAY_LEADS_FILTER = {} as const;
 
 // ─── Greeting ──────────────────────────────────────────────
 
@@ -191,7 +193,7 @@ function WidgetHeader({
 // ─── Counter wrappers (data-aware) ─────────────────────────
 
 function RottingCounter() {
-  const { data, isLoading, isError } = useLeads(TODAY_LEADS_FILTER);
+  const { data, isLoading, isError } = useAllLeads(TODAY_LEADS_FILTER);
   const leads = data?.items ?? [];
   const count = leads.filter(
     (l) => l.assignment_status === "assigned" && l.is_rotting_stage,
@@ -213,7 +215,7 @@ function RottingCounter() {
 }
 
 function PipelineCounter() {
-  const { data, isLoading, isError } = useLeads(TODAY_LEADS_FILTER);
+  const { data, isLoading, isError } = useAllLeads(TODAY_LEADS_FILTER);
   const leads = data?.items ?? [];
   const count = leads.filter((l) => l.assignment_status === "assigned").length;
   const note = isError
@@ -371,7 +373,7 @@ function FunnelWidget() {
   const { data: pipelines, isLoading: pipelinesLoading, isError: pipelinesError } =
     usePipelines();
   const { data: leadsData, isLoading: leadsLoading, isError: leadsError } =
-    useLeads(TODAY_LEADS_FILTER);
+    useAllLeads(TODAY_LEADS_FILTER);
   const isLoading = pipelinesLoading || leadsLoading;
   const isError = pipelinesError || leadsError;
 
@@ -676,7 +678,7 @@ function TodayPageInner() {
   // Hero summary — same queries the widgets below use (TanStack dedupes),
   // so the greeting costs no extra requests.
   const myTasks = useMyTasks();
-  const leadsQuery = useLeads(TODAY_LEADS_FILTER);
+  const leadsQuery = useAllLeads(TODAY_LEADS_FILTER);
   const hero = useMemo(() => {
     if (myTasks.isLoading || leadsQuery.isLoading) return null;
     if (myTasks.isError || leadsQuery.isError) {
