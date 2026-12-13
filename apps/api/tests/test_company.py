@@ -511,9 +511,11 @@ async def test_manager_speed_forms_own_and_hanging(db, workspace, user, monkeypa
     own_fresh = lead("Свой только что", SPEED_NOW - timedelta(minutes=10))
     imported = lead("Из базы", mon_10)                         # нет lead.create — не считается
     deleted_form = lead("Удалённая", today_9, "form:site", deleted=True)
-    old_form = lead("Прошлая неделя", fri_last_week, "form:site")
+    # Пришла 10 дней назад и до сих пор без ответа: вне недели, но «висит».
+    waits_since = lead("Ждёт с прошлой недели", fri_last_week - timedelta(days=5), "form:site")
+    old_form = lead("Месяц назад", SPEED_NOW - timedelta(days=40), "form:site")
     db.add_all([form_done, form_waiting, own_done, own_note_only, own_fresh,
-                imported, deleted_form, old_form])
+                imported, deleted_form, waits_since, old_form])
     await db.flush()
 
     for own in (own_done, own_note_only, own_fresh):
@@ -530,7 +532,8 @@ async def test_manager_speed_forms_own_and_hanging(db, workspace, user, monkeypa
 
     out = await svc.manager_speed(db, workspace_id=workspace.id, tz="Europe/Moscow")
 
-    assert str(out["week_from"]) == "2026-11-09"
+    # Неделя — последние 7 дней, как во всех карточках, а не с понедельника.
+    assert str(out["week_from"]) == "2026-11-05"
     assert len(out["managers"]) == 1
     m = out["managers"][0]
     week, today = m["week"], m["today"]
@@ -543,10 +546,14 @@ async def test_manager_speed_forms_own_and_hanging(db, workspace, user, monkeypa
     assert today["forms"]["total"] == 1 and today["forms"]["hanging"] == 1
     assert today["own"]["total"] == 2 and today["own"]["handled"] == 1
 
-    assert [h["company_name"] for h in m["hanging"]] == ["Свой только запись", "Форма ждёт"]
-    # По дням: пн, вт, ср. Понедельник — форма за 3 раб. ч; среда — свой за 2.
-    assert [str(d["day"]) for d in m["days"]] == ["2026-11-09", "2026-11-10", "2026-11-11"]
-    assert m["days"][0]["forms"] == 3.0 and m["days"][0]["own"] is None
-    assert m["days"][1] == {"day": m["days"][1]["day"], "forms": None, "own": None}
-    assert m["days"][2]["own"] == 2.0
-    assert {h["kind"] for h in m["hanging"]} == {"own", "form"}
+    # «Висят» — за 30 дней, до пяти на каждый тип: заявка с прошлой недели
+    # не пропадает. Сначала заявки, потом свои, внутри — самые старые первыми.
+    assert [h["company_name"] for h in m["hanging"]] == [
+        "Ждёт с прошлой недели", "Форма ждёт", "Свой только запись",
+    ]
+    assert m["hanging_total"] == {"form": 2, "own": 1}
+    # По дням: 5–11 ноября. Понедельник 9-го — форма за 3 раб. ч; среда — свой за 2.
+    assert [str(d["day"]) for d in m["days"]] == [f"2026-11-{n:02d}" for n in range(5, 12)]
+    assert m["days"][4]["forms"] == 3.0 and m["days"][4]["own"] is None
+    assert m["days"][5] == {"day": m["days"][5]["day"], "forms": None, "own": None}
+    assert m["days"][6]["own"] == 2.0

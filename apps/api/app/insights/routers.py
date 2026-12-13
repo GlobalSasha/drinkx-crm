@@ -78,7 +78,9 @@ async def company_voice(
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(require_admin_or_head)] = ...,
 ) -> CompanyVoiceOut:
-    data = await svc.voice(db, workspace_id=user.workspace_id, period=period)
+    data = await svc.voice(
+        db, workspace_id=user.workspace_id, period=period, tz=user.timezone
+    )
     return data  # type: ignore[return-value]
 
 

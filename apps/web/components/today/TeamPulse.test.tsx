@@ -39,7 +39,7 @@ describe("TeamPulse", () => {
       />,
     );
     const cards = screen.getAllByRole("article");
-    expect(cards.map((c) => within(c).getByRole("heading", { level: 2 }).textContent)).toEqual([
+    expect(cards.map((c) => within(c).getByRole("heading", { level: 3 }).textContent)).toEqual([
       "Дмитрий",
       "Кирилл",
     ]);

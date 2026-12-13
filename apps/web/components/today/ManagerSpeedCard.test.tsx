@@ -31,6 +31,7 @@ const data = {
         { day: "2026-11-10", forms: null, own: null },
         { day: "2026-11-11", forms: 8, own: 0.9 },
       ],
+      hanging_total: { form: 7, own: 1 },
       hanging: [
         { lead_id: "l1", company_name: "Кофейня у дома", kind: "form", hours: 30 },
         { lead_id: "l2", company_name: "Свой без звонка", kind: "own", hours: 5 },
@@ -65,19 +66,22 @@ describe("ManagerSpeedCard", () => {
     render(<ManagerSpeedCard />);
     fireEvent.click(screen.getByRole("button", { name: /7 висят/ }));
     expect(screen.getByRole("link", { name: /Кофейня у дома/ })).toHaveAttribute("href", "/leads/l1");
+    expect(screen.getByText("Самые давние: 1 из 7")).toBeInTheDocument();
     expect(screen.queryByText("Свой без звонка")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /1 висит/ }));
     expect(screen.getByText("Свой без звонка")).toBeInTheDocument();
     expect(screen.queryByText("Кофейня у дома")).not.toBeInTheDocument();
   });
 
-  it("сегодня: без скорости — понятная подпись, без графика и раскрытия", () => {
+  it("сегодня: без скорости — понятная подпись, без графика, «висят» открываются", () => {
     render(<ManagerSpeedCard />);
     fireEvent.click(screen.getByRole("button", { name: "Сегодня" }));
     expect(screen.getByText("ещё никого не обработал")).toBeInTheDocument();
     expect(screen.getByText("нет новых")).toBeInTheDocument();
     expect(screen.queryByLabelText("по дням недели")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /висят/ })).not.toBeInTheDocument();
+    // «Висят» — за 30 дней, одинаково в обоих режимах.
+    fireEvent.click(screen.getByRole("button", { name: /7 висят/ }));
+    expect(screen.getByText("Кофейня у дома")).toBeInTheDocument();
   });
 
   it("подсказка «как считается» открывается по кнопке", () => {

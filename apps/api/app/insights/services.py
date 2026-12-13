@@ -16,6 +16,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.periods import local_day_start
 from app.insights.categories import CATEGORIES, GROUP_LABELS, normalize_competitor
 from app.insights.models import CommentInsight, CommentInsightScan
 from app.insights.schemas import IngestIn
@@ -138,11 +139,14 @@ async def _mark(db: AsyncSession, workspace_id: uuid.UUID, activity_id: uuid.UUI
     await db.execute(stmt)
 
 
-async def voice(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) -> dict:
+async def voice(
+    db: AsyncSession, *, workspace_id: uuid.UUID, period: str, tz: str | None = None
+) -> dict:
     """Tags per category over the last 7 or 30 days vs the same span before."""
     days = 30 if period == "month" else 7
-    now = datetime.now(timezone.utc)
-    cur_from = now - timedelta(days=days)
+    # Local days, like every other card on /today: the last 7 (or 30) days
+    # including today, from local midnight.
+    cur_from = local_day_start(tz, days_back=days - 1)
     prev_from = cur_from - timedelta(days=days)
 
     rows = (await db.execute(text("""

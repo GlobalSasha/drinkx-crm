@@ -55,7 +55,7 @@ describe("InflowCard", () => {
 
   it("switches the table to months", async () => {
     render(<InflowCard />);
-    await userEvent.click(screen.getByRole("tab", { name: "По месяцам" }));
+    await userEvent.click(screen.getByRole("button", { name: "По месяцам" }));
     expect(screen.getByRole("columnheader", { name: "Этот месяц" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Прошлый" })).toBeInTheDocument();
   });

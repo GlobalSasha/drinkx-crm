@@ -146,7 +146,12 @@ async def company_digest(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
         FROM leads l
         LEFT JOIN users u ON u.id = l.assigned_to
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
-        WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.created_at >= :since
+        WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL
+          AND l.created_at >= :since
+          -- Same rule as the header and «Входящие заявки»: a lead with a real
+          -- source or from a web form. Hand-typed leads and base loads stay out,
+          -- otherwise one file load adds hundreds of rows here.
+          AND (ls.name IS NOT NULL OR l.source LIKE 'form:%')
         ORDER BY l.created_at DESC
     """), {"wid": workspace_id, "since": new_from})).all()
 

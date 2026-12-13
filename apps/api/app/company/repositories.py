@@ -329,14 +329,19 @@ async def new_leads_per_user(
 ) -> dict[uuid.UUID, int]:
     if not user_ids:
         return {}
+    # «Новых лидов добавил» — лиды, которые менеджер завёл сам (кнопка
+    # «Новый лид» пишет lead.create в журнал). Заявки с сайта, которые CRM
+    # назначила на него, и загрузка базы сюда не попадают.
     sql = text("""
-        SELECT assigned_to AS user_id, count(*) AS n
-        FROM leads
-        WHERE workspace_id = :wid
-          AND assigned_to = ANY(:uids)
-          AND created_at >= :from_ AND created_at <= :to
-          AND deleted_at IS NULL AND archived_at IS NULL
-        GROUP BY assigned_to
+        SELECT al.user_id, count(DISTINCT al.entity_id) AS n
+        FROM audit_log al
+        JOIN leads l ON l.id = al.entity_id
+        WHERE al.workspace_id = :wid
+          AND al.user_id = ANY(:uids)
+          AND al.action = 'lead.create'
+          AND al.created_at >= :from_ AND al.created_at <= :to
+          AND l.deleted_at IS NULL AND l.archived_at IS NULL
+        GROUP BY al.user_id
     """)
     rows = (
         await db.execute(

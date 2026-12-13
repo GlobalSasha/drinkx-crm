@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -19,11 +20,31 @@ import {
   ThumbsUp,
   XCircle,
 } from "lucide-react";
-import { Card } from "@/components/ui/Card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
 import { useCompanyVoice } from "@/lib/hooks/use-company";
-import type { VoiceGroup, VoiceItem } from "@/lib/types";
+import { plural } from "@/lib/today-summary";
+import type { CompanyVoice, VoiceGroup, VoiceItem } from "@/lib/types";
+
+// Ночной разбор идёт раз в сутки; больше полутора суток без него — сломался
+// (то же правило, что у «Сводки за 5 дней»).
+const STALE_HOURS = 36;
+
+/** Разбор отстал: комментарии ждут, а последний проход был давно или не было вовсе. */
+export function voiceStale(data: CompanyVoice, now = Date.now()): boolean {
+  if (data.comments_pending === 0) return false;
+  if (!data.last_scan_at) return true;
+  return now - Date.parse(data.last_scan_at) > STALE_HOURS * 3600_000;
+}
+
+function staleText(data: CompanyVoice): string {
+  const n = data.comments_pending;
+  const waiting = `ждут разбора ${n} ${plural(n, "комментарий", "комментария", "комментариев")}`;
+  if (!data.last_scan_at) return `Разбора ещё не было, ${waiting}.`;
+  const d = new Date(data.last_scan_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  return `Разбор не обновлялся с ${d}: ${waiting}. Цифры ниже неполные.`;
+}
 
 type Period = "week" | "month";
 
@@ -51,11 +72,7 @@ const GROUP_BAR: Record<VoiceGroup["group"], string> = {
 };
 
 export function leadsWord(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "лид";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "лида";
-  return "лидов";
+  return plural(n, "лид", "лида", "лидов");
 }
 
 export function VoiceCard() {
@@ -67,21 +84,21 @@ export function VoiceCard() {
 
   return (
     <Card className="mb-5">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+      <CardHeader className="flex-col items-start sm:flex-row sm:items-start gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="type-card-title text-brand-primary">Голос клиентов</h3>
+            <CardTitle>Голос клиентов</CardTitle>
             <button
               type="button"
               onClick={() => setRulesOpen((v) => !v)}
               aria-expanded={rulesOpen}
               aria-label="Откуда эти данные"
-              className={`w-7 h-7 inline-flex items-center justify-center rounded-full text-brand-muted hover:bg-brand-panel transition-colors ${C.focusRing}`}
+              className={`w-7 h-7 coarse:w-11 coarse:h-11 inline-flex items-center justify-center rounded-full text-brand-muted hover:bg-brand-panel transition-colors ${C.focusRing}`}
             >
               <Info size={16} aria-hidden />
             </button>
           </div>
-          <p className="type-hint not-italic text-brand-muted">Что клиенты говорят менеджерам</p>
+          <CardDescription>Что клиенты говорят менеджерам</CardDescription>
         </div>
         <SegmentedControl
           ariaLabel="Период"
@@ -89,7 +106,7 @@ export function VoiceCard() {
           value={period}
           onChange={(v) => setPeriod(v as Period)}
         />
-      </div>
+      </CardHeader>
 
       {rulesOpen && (
         <div className="mb-4 rounded-lg bg-brand-bg p-4 type-body text-brand-muted-strong space-y-1">
@@ -111,6 +128,12 @@ export function VoiceCard() {
         </p>
       ) : (
         <div className="space-y-6">
+          {voiceStale(data) && (
+            <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-4 py-3 type-body text-brand-primary">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+              {staleText(data)}
+            </p>
+          )}
           {data.groups.map((g) => (
             <GroupBlock key={g.group} group={g} max={max} />
           ))}

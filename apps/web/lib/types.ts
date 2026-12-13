@@ -390,15 +390,17 @@ export interface ManagerSpeedRow {
   name: string;
   today: SpeedPeriod;
   week: SpeedPeriod;
-  days: SpeedDay[];
-  hanging: HangingLead[]; // this week, oldest first, up to 5
+  days: SpeedDay[]; // the last 7 local days, today last
+  /** Unanswered leads of the last 30 days, per kind. */
+  hanging_total: { form: number; own: number };
+  hanging: HangingLead[]; // oldest five of each kind
 }
 
 /** `/company/manager-speed` — handling speed per manager, today and this week. */
 export interface CompanyManagerSpeed {
   timezone: string;
   today: string; // YYYY-MM-DD
-  week_from: string; // local Monday, YYYY-MM-DD
+  week_from: string; // first of the last 7 local days, YYYY-MM-DD
   managers: ManagerSpeedRow[];
 }
 

@@ -7,8 +7,9 @@
 import Link from "next/link";
 import { AlertTriangle, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { C } from "@/lib/design-system";
+import { plural } from "@/lib/today-summary";
 import { useCompanyBudget, useDecideBudgetSuggestion } from "@/lib/hooks/use-company";
 import type { BudgetSuggestion, BudgetTierKey, CompanyBudget } from "@/lib/types";
 
@@ -39,24 +40,16 @@ export function monthLabel(iso: string | null, now = new Date()): string {
   return d.getFullYear() === now.getFullYear() ? m : `${m} ${d.getFullYear()}`;
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
-
 export function BudgetCard() {
   const { data, isLoading, isError } = useCompanyBudget();
   return (
     <Card className="mb-5">
-      <div className="mb-4">
-        <h3 className="type-card-title text-brand-primary">Потенциальный бюджет</h3>
-        <p className="type-hint not-italic text-brand-muted">
-          Открытые сделки на поздних этапах · суммы и месяцы из карточек лидов
-        </p>
-      </div>
+      <CardHeader>
+        <div>
+          <CardTitle>Потенциальный бюджет</CardTitle>
+          <CardDescription>Открытые сделки на поздних этапах · суммы и месяцы из карточек лидов</CardDescription>
+        </div>
+      </CardHeader>
       {isError ? (
         <p className="type-body text-rose py-6 text-center">Не удалось загрузить — обновите страницу.</p>
       ) : isLoading || !data ? (
@@ -100,7 +93,7 @@ function Body({ data }: { data: CompanyBudget }) {
             </p>
             <p className="type-card-title text-brand-primary tabular-nums mt-1">{formatMoney(t.amount)}</p>
             <p
-              className={`type-caption tabular-nums ${t.with_amount < t.deals ? "text-warning" : "text-brand-muted"}`}
+              className={`type-caption tabular-nums ${t.with_amount < t.deals ? "text-brand-muted-strong font-semibold" : "text-brand-muted"}`}
             >
               {t.deals === 0
                 ? "сделок нет"

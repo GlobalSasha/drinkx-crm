@@ -1,12 +1,13 @@
 "use client";
 
-// CEO /today — панель работы менеджеров. «Труд ↔ результат»: сколько менеджер
-// реально работал в CRM (активное время) и что с его лидами. Один переключатель
-// периода (день/неделя/месяц) — единственный источник правды, гонит один запрос.
-// 1 менеджер → большая карточка-спотлайт; много → таблица-строки с сортировкой.
-// Старый обзор потока заявок — свёрнутой секцией внизу.
+// /today руководителя. Сверху вниз: приветствие с неделей каждого менеджера
+// (TeamPulse), сразу под ним — то, что требует действий: плашки «не заходил» /
+// «застряло» и блок «Команда» с переключателем периода (день / неделя / месяц).
+// Ниже — карточки про сделки и заявки, справочные «Бренды» и «Города» в конце.
+// «Неделя» и «сегодня» везде считаются одинаково: местные сутки, последние
+// 7 дней включая сегодня (app/common/periods.py).
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, ArrowDown, ArrowUp } from "lucide-react";
 
@@ -14,6 +15,7 @@ import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
 import { useCompanyInflow, useCompanyManagers } from "@/lib/hooks/use-company";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/Empty";
 import { useMe } from "@/lib/hooks/use-me";
 import { TodayHero } from "@/components/today/TodayHero";
 import { TeamPulse } from "@/components/today/TeamPulse";
@@ -25,7 +27,7 @@ import { InflowCard } from "@/components/today/InflowCard";
 import { ReactionCard } from "@/components/today/ReactionCard";
 import { ManagerSpeedCard } from "@/components/today/ManagerSpeedCard";
 import { VoiceCard } from "@/components/today/VoiceCard";
-import { GREETING, dayPart, headSummary } from "@/lib/today-summary";
+import { GREETING, dayPart, headSummary, plural } from "@/lib/today-summary";
 import { relativeTime } from "@/lib/relative-time";
 import type { ManagerRow, ManagerPeriod, ManagerAlert } from "@/lib/types";
 
@@ -53,12 +55,14 @@ function lastActiveText(iso: string | null): string {
   return iso ? relativeTime(iso) : "—";
 }
 
-function pluralRu(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
+/** Цвет «Был активен» по давности: сегодня-вчера — зелёный, до двух суток —
+ *  обычный, дольше — красный (так же считает плашка «не заходил»). */
+export function lastActiveTone(iso: string | null, now = Date.now()): string {
+  if (!iso) return "text-rose";
+  const hours = (now - Date.parse(iso)) / 3600_000;
+  if (hours < 24) return "text-success";
+  if (hours < 48) return "text-brand-muted-strong";
+  return "text-rose";
 }
 
 // Подпись под именем. Панель показывает и менеджеров, и руководителей —
@@ -78,26 +82,28 @@ function initials(name: string): string {
   return (parts[0]?.[0] ?? "?").toUpperCase();
 }
 
-/** Fill the sparkline to 14 continuous days ending today (UTC keys). */
+/** Fill the sparkline to 14 continuous days ending today. The server buckets
+ *  minutes by local date, so the keys are local dates too. */
 function fill14(daily: { date: string; minutes: number }[]): number[] {
   const byDate = new Map(daily.map((d) => [d.date, d.minutes]));
   const out: number[] = [];
   const today = new Date();
   for (let i = 13; i >= 0; i--) {
-    const d = new Date(today);
-    d.setUTCDate(today.getUTCDate() - i);
-    out.push(byDate.get(d.toISOString().slice(0, 10)) ?? 0);
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    out.push(byDate.get(key) ?? 0);
   }
   return out;
 }
 
-function alertText(a: ManagerAlert): string {
+export function alertText(a: ManagerAlert): string {
   if (a.type === "silent") {
-    const d = a.days ?? 0;
-    return `${a.name} не заходил ${d} ${pluralRu(d, "день", "дня", "дней")}`;
+    if (a.days == null) return `${a.name} ещё ни разу не заходил`;
+    const d = a.days;
+    return `${a.name} не заходил ${d} ${plural(d, "день", "дня", "дней")}`;
   }
   const c = a.count ?? 0;
-  return `${c} ${pluralRu(c, "лид застрял", "лида застряли", "лидов застряло")} 7+ дней у ${a.name}`;
+  return `${c} ${plural(c, "лид застрял", "лида застряли", "лидов застряло")} 7+ дней у ${a.name}`;
 }
 
 // ── page ────────────────────────────────────────────────────────────
@@ -153,22 +159,13 @@ export function TeamOverview() {
         {week.data && <TeamPulse managers={week.data.managers} />}
       </TodayHero>
 
-      <BudgetCard />
-      <DigestCard />
-      <InflowCard />
-      <ReactionCard />
-      <ManagerSpeedCard />
-      <VoiceCard />
-      <BrandsCard />
-      <CitiesProductsCard />
-
-      {/* Header + period toggle */}
-      <div className="bg-white border border-brand-border rounded-card p-6 mb-5">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      {/* Самое срочное — сразу под шапкой: кто молчит, у кого застряло, и таблица. */}
+      <section aria-labelledby="team-title" className="mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-4">
           <div>
-            <h2 className={`type-page-title ${C.color.text}`}>Команда</h2>
+            <h2 id="team-title" className={`type-section-title ${C.color.text}`}>Команда</h2>
             <p className={`type-caption ${C.color.mutedLight} mt-1`}>
-              Кто сколько работает и что с их лидами
+              Кто сколько работает и что с их лидами · {periodCaption(period)}
             </p>
           </div>
           <div className="self-start sm:self-auto">
@@ -180,49 +177,84 @@ export function TeamOverview() {
             />
           </div>
         </div>
-      </div>
 
-      <AlertsStrip alerts={data?.alerts} />
+        <AlertsStrip alerts={data?.alerts} />
 
-      {isError ? (
-        <div className="rounded-card border border-rose/20 bg-rose/5 p-6">
-          <p className="type-card-title text-rose">Не удалось загрузить данные</p>
-          <p className="type-body text-brand-muted mt-1">
-            Обновите страницу — данные временно недоступны.
-          </p>
-        </div>
-      ) : isLoading ? (
-        <div className="bg-white border border-brand-border rounded-card p-7 space-y-4">
-          <div className="h-11 w-40 rounded-lg bg-brand-panel animate-pulse" />
-          <div className="h-9 w-full rounded-lg bg-brand-panel animate-pulse" />
-          <div className="h-9 w-full rounded-lg bg-brand-panel animate-pulse" />
-        </div>
-      ) : managers.length === 0 ? (
-        <div className="bg-white border border-brand-border rounded-card p-10 text-center">
-          <p className="type-card-title text-brand-primary">Пока нет менеджеров</p>
-          <p className="type-body text-brand-muted mt-1">
-            Добавьте менеджеров в команду — и здесь появится их работа и результаты.
-          </p>
-          <Link
-            href="/team"
-            className={`inline-flex items-center gap-1 mt-4 type-button text-brand-accent-text hover:underline ${C.focusRing}`}
-          >
-            Перейти в команду <ChevronRight size={14} />
-          </Link>
-        </div>
-      ) : managers.length === 1 ? (
-        <Spotlight m={managers[0]} period={period} />
-      ) : (
-        <ManagerTable managers={managers} />
-      )}
+        {isError ? (
+          <p className="type-body text-rose py-6 text-center">Не удалось загрузить — обновите страницу.</p>
+        ) : isLoading ? (
+          <div className="bg-white border border-brand-border rounded-card p-6 space-y-4" aria-hidden>
+            <div className="h-11 w-40 rounded-lg bg-brand-panel animate-pulse" />
+            <div className="h-9 w-full rounded-lg bg-brand-panel animate-pulse" />
+            <div className="h-9 w-full rounded-lg bg-brand-panel animate-pulse" />
+          </div>
+        ) : managers.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Пока нет менеджеров</EmptyTitle>
+              <EmptyDescription>
+                Добавьте менеджеров в команду — и здесь появится их работа и результаты.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Link
+                href="/team"
+                className={`inline-flex items-center gap-1 type-button text-brand-accent-text hover:underline ${C.focusRing}`}
+              >
+                Перейти в команду <ChevronRight size={14} aria-hidden />
+              </Link>
+            </EmptyContent>
+          </Empty>
+        ) : managers.length === 1 ? (
+          <Spotlight m={managers[0]} period={period} />
+        ) : (
+          <ManagerTable managers={managers} />
+        )}
 
-      <p className="type-hint text-brand-muted text-center mt-4 px-4">
-        «Активное время» — минуты реальной работы (мышь / клавиши / переходы), а не «вкладка
-        открыта». Замер копится с момента запуска.
-      </p>
+        <p className="type-hint text-brand-muted text-center mt-4 px-4">
+          «Активное время» — минуты реальной работы (мышь / клавиши / переходы), а не «вкладка
+          открыта». Замер копится с момента запуска.
+        </p>
+      </section>
 
+      <section aria-labelledby="deals-title">
+        <h2 id="deals-title" className={`type-section-title ${C.color.text} mb-4`}>
+          Сделки и заявки
+        </h2>
+        <BudgetCard />
+        <DigestCard />
+        <InflowCard />
+        <ReactionCard />
+        <ManagerSpeedCard />
+        <VoiceCard />
+        {/* Справочные карточки внизу грузятся, когда до них долистали:
+            при открытии экрана меньше запросов, «Города» считаются тяжело. */}
+        <WhenVisible>
+          <BrandsCard />
+          <CitiesProductsCard />
+        </WhenVisible>
+      </section>
     </div>
   );
+}
+
+/** Рисует детей, когда блок почти доскроллили (за 400px). Без
+ *  IntersectionObserver (старый браузер, тесты) — сразу. */
+function WhenVisible({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (shown || !ref.current) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setShown(true);
+      },
+      { rootMargin: "400px" },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [shown]);
+  return <div ref={ref}>{shown ? children : <div className="h-32" aria-hidden />}</div>;
 }
 
 // ── alerts ──────────────────────────────────────────────────────────
@@ -251,9 +283,9 @@ function Spotlight({ m, period }: { m: ManagerRow; period: ManagerPeriod }) {
   const spark = fill14(m.active_daily);
   const sparkMax = Math.max(1, ...spark);
   return (
-    <div className="bg-white border border-brand-border rounded-card p-6 sm:p-7">
+    <div className="bg-white border border-brand-border rounded-card p-6">
       {/* manager header */}
-      <div className="flex items-center gap-3.5 mb-6">
+      <div className="flex items-center gap-3 mb-6">
         <span className="size-11 shrink-0 rounded-full bg-brand-soft text-brand-accent-text flex items-center justify-center type-card-title">
           {initials(m.name)}
         </span>
@@ -263,7 +295,9 @@ function Spotlight({ m, period }: { m: ManagerRow; period: ManagerPeriod }) {
         </div>
         <div className="ml-auto text-right shrink-0">
           <div className="type-caption text-brand-muted">был активен</div>
-          <div className="type-label text-success">{lastActiveText(m.last_active_at)}</div>
+          <div className={`type-label ${lastActiveTone(m.last_active_at)}`}>
+            {lastActiveText(m.last_active_at)}
+          </div>
         </div>
       </div>
 
@@ -291,7 +325,7 @@ function Spotlight({ m, period }: { m: ManagerRow; period: ManagerPeriod }) {
             </div>
           </div>
           <div>
-            <MetricRow k="Новых лидов добавил" v={m.new_leads} />
+            <MetricRow k="Новых лидов добавил сам" v={m.new_leads} />
             <MetricRow k="Действий всего" v={m.actions} />
             <MetricRow k="КП отправлено" v={m.kp_sent} last />
           </div>
@@ -305,9 +339,9 @@ function Spotlight({ m, period }: { m: ManagerRow; period: ManagerPeriod }) {
           <div>
             <MetricRow k="В работе сейчас" v={m.in_work} />
             <MetricRow
-              k="Продвинул по воронке"
+              k="Продвинул вперёд по воронке"
               v={m.stage_moves}
-              suffix={pluralRu(m.stage_moves, "этап", "этапа", "этапов")}
+              suffix={plural(m.stage_moves, "раз", "раза", "раз")}
             />
             <MetricRow k="Застряло 7+ дней" v={m.stuck} danger={m.stuck > 0} />
             <MetricRow
@@ -377,9 +411,9 @@ type SortKey =
 
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "active_minutes", label: "Активн. время" },
-  { key: "new_leads", label: "Новых лидов" },
+  { key: "new_leads", label: "Добавил лидов" },
   { key: "actions", label: "Действий" },
-  { key: "stage_moves", label: "Двинул этапов" },
+  { key: "stage_moves", label: "Продвинул" },
   { key: "kp_sent", label: "КП" },
   { key: "stuck", label: "Застряло" },
   { key: "last_active", label: "Был активен" },
@@ -413,9 +447,14 @@ function ManagerTable({ managers }: { managers: ManagerRow[] }) {
         <table className="w-full min-w-3xl border-collapse">
           <thead>
             <tr className="border-b border-brand-border">
-              <th className="type-table-header text-brand-muted text-left px-5 py-3.5">Менеджер</th>
+              <th scope="col" className="type-table-header text-brand-muted text-left px-5 py-3">Менеджер</th>
               {COLUMNS.map((c) => (
-                <th key={c.key} className="type-table-header text-brand-muted text-right px-4 py-3.5">
+                <th
+                  key={c.key}
+                  scope="col"
+                  aria-sort={sortKey === c.key ? (dir === "asc" ? "ascending" : "descending") : "none"}
+                  className="type-table-header text-brand-muted text-right px-4 py-3"
+                >
                   <button
                     type="button"
                     onClick={() => onSort(c.key)}
@@ -433,9 +472,6 @@ function ManagerTable({ managers }: { managers: ManagerRow[] }) {
           </thead>
           <tbody>
             {sorted.map((m) => {
-              const silent = m.last_active_at
-                ? Date.now() - Date.parse(m.last_active_at) > 48 * 3600_000
-                : true;
               return (
                 <tr key={m.user_id} className="border-b border-brand-bg last:border-0 hover:bg-brand-bg/60">
                   <td className="px-5 py-4">
@@ -456,16 +492,16 @@ function ManagerTable({ managers }: { managers: ManagerRow[] }) {
                       </span>
                     </Link>
                   </td>
-                  <NumCell v={fmtMinutes(m.active_minutes)} danger={m.active_minutes === 0} />
-                  <NumCell v={m.new_leads} danger={m.new_leads === 0} />
-                  <NumCell v={m.actions} danger={m.actions === 0} />
+                  {/* Ноль — не тревога: утром в режиме «Сегодня» нули у всех.
+                      Красным — только «Застряло» и давний «Был активен». */}
+                  <NumCell v={fmtMinutes(m.active_minutes)} />
+                  <NumCell v={m.new_leads} />
+                  <NumCell v={m.actions} />
                   <NumCell v={m.stage_moves} />
                   <NumCell v={m.kp_sent} />
                   <NumCell v={m.stuck} danger={m.stuck > 0} />
                   <td
-                    className={`px-4 py-4 text-right type-body tabular-nums whitespace-nowrap ${
-                      silent ? "text-rose font-semibold" : "text-brand-muted"
-                    }`}
+                    className={`px-4 py-4 text-right type-body tabular-nums whitespace-nowrap ${lastActiveTone(m.last_active_at)}`}
                   >
                     {lastActiveText(m.last_active_at)}
                   </td>

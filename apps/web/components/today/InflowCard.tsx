@@ -19,7 +19,9 @@ import {
   ChartContainer,
   ChartTooltip,
 } from "@/components/ui/Chart";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
+import { plural } from "@/lib/today-summary";
 import { useCompanyInflow } from "@/lib/hooks/use-company";
 import type { CompanyInflow, InflowPoint } from "@/lib/types";
 
@@ -74,14 +76,6 @@ function pct(cur: number, prev: number): number | null {
   return Math.round(((cur - prev) / prev) * 100);
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
-}
-
 export function InflowCard() {
   const { data, isLoading, isError } = useCompanyInflow();
   const [mode, setMode] = useState<Mode>("day");
@@ -95,33 +89,17 @@ export function InflowCard() {
 
   return (
     <Card className="mb-5">
-      <CardHeader>
+      <CardHeader className="flex-wrap gap-3">
         <CardTitle>Входящие заявки</CardTitle>
-        <div
-          className="inline-flex bg-brand-panel rounded-full p-1 gap-0.5"
-          role="tablist"
-          aria-label="Разрез"
-        >
-          {(
-            [
-              ["day", "По дням"],
-              ["month", "По месяцам"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={mode === key}
-              onClick={() => setMode(key)}
-              className={`px-4 py-1.5 rounded-full type-button transition-colors ${C.focusRing} ${
-                mode === key ? "bg-white text-brand-primary" : "text-brand-muted hover:text-brand-primary"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Разрез"
+          options={[
+            { value: "day", label: "По дням" },
+            { value: "month", label: "По месяцам" },
+          ]}
+          value={mode}
+          onChange={(v) => setMode(v as Mode)}
+        />
       </CardHeader>
 
       {isError ? (
@@ -239,7 +217,7 @@ function InflowBody({
                 type="button"
                 aria-pressed={!off}
                 onClick={() => onToggle(s.name)}
-                className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border type-caption transition-colors ${C.focusRing} ${
+                className={`inline-flex items-center gap-2 h-7 coarse:h-11 px-3 rounded-full border type-caption transition-colors ${C.focusRing} ${
                   off
                     ? "border-dashed border-brand-border text-brand-muted line-through"
                     : "border-brand-border bg-white text-brand-primary hover:bg-brand-bg"

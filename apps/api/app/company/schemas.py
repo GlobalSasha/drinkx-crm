@@ -204,14 +204,17 @@ class ManagerSpeedRow(BaseModel):
     name: str
     today: SpeedPeriod
     week: SpeedPeriod
-    days: list[SpeedDay]  # Monday … today
-    hanging: list[HangingLead]  # this week, oldest first, up to 5
+    days: list[SpeedDay]  # the last 7 local days, today last
+    # Unanswered leads of the last 30 days: the count per kind and the oldest
+    # five of each kind.
+    hanging_total: dict[str, int] = {"form": 0, "own": 0}
+    hanging: list[HangingLead]
 
 
 class CompanyManagerSpeedOut(BaseModel):
     timezone: str
     today: date
-    week_from: date  # local Monday the week starts on
+    week_from: date  # first of the last 7 local days
     managers: list[ManagerSpeedRow]  # only managers with leads this week
 
 

@@ -14,8 +14,9 @@ import {
   TrendingUp,
   UserPlus,
 } from "lucide-react";
-import { Card } from "@/components/ui/Card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { C } from "@/lib/design-system";
+import { plural } from "@/lib/today-summary";
 import { useCompanyDigest } from "@/lib/hooks/use-company";
 import type { CompanyDigest, DigestItem } from "@/lib/types";
 
@@ -63,30 +64,24 @@ export function periodLabel(fromIso: string, toIso: string): string {
   return `${dayMonth(fromIso)} – ${dayMonth(toIso)}`;
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
-
 export function DigestCard() {
   const { data, isLoading, isError } = useCompanyDigest();
 
   return (
     <Card className="mb-5">
-      <div className="mb-4">
-        <h3 className="type-card-title text-brand-primary">Сводка за 5 дней</h3>
-        {data?.digest && (
-          <p className="type-hint not-italic text-brand-muted">
-            {periodLabel(data.digest.period_from, data.digest.period_to)} ·{" "}
-            {data.digest.comments}{" "}
-            {plural(data.digest.comments, "комментарий", "комментария", "комментариев")} по{" "}
-            {data.digest.leads} {plural(data.digest.leads, "лиду", "лидам", "лидам")}
-          </p>
-        )}
-      </div>
+      <CardHeader>
+        <div>
+          <CardTitle>Сводка за 5 дней</CardTitle>
+          {data?.digest && (
+            <CardDescription>
+              {periodLabel(data.digest.period_from, data.digest.period_to)} ·{" "}
+              {data.digest.comments}{" "}
+              {plural(data.digest.comments, "комментарий", "комментария", "комментариев")} по{" "}
+              {data.digest.leads} {plural(data.digest.leads, "лиду", "лидам", "лидам")}
+            </CardDescription>
+          )}
+        </div>
+      </CardHeader>
 
       {isError ? (
         <p className="type-body text-rose py-6 text-center">Не удалось загрузить — обновите страницу.</p>
