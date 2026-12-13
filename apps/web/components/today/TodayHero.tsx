@@ -27,6 +27,8 @@ interface Props {
 /**
  * Приветствие на /today: Люси, героиня DrinkX, говорит «Доброе утро, Имя» и одну-две фразы
  * сводки из реальных цифр. Без анимаций — экран открывают десятки раз в день.
+ * Блок `children` (карточки менеджеров) идёт ниже, на всю ширину, — высота
+ * шапки с Люси от него не зависит.
  * На телефоне героиня скрыта: текст важнее, а картинка заняла бы полэкрана.
  */
 export function TodayHero({ dateCaption, greeting, name, summary, primary, secondary, children }: Props) {
@@ -64,8 +66,6 @@ export function TodayHero({ dateCaption, greeting, name, summary, primary, secon
             <p className="mt-3 max-w-prose type-body text-brand-muted-strong">{summary}</p>
           )}
 
-          {children}
-
           {(primary || secondary) && (
             <div className="mt-6 flex flex-wrap items-center gap-2">
               {primary && (
@@ -87,6 +87,10 @@ export function TodayHero({ dateCaption, greeting, name, summary, primary, secon
           )}
         </div>
       </div>
+
+      {/* Блок под приветствием — на всю ширину, отдельной полосой: внутри
+          колонки с текстом он растягивал шапку, и Люси вырастала поверх текста. */}
+      {children && <div className="border-t border-brand-border px-6 pb-6 sm:px-8">{children}</div>}
     </section>
   );
 }
