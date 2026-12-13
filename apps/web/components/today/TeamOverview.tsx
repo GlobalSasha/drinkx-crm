@@ -156,7 +156,7 @@ export function TeamOverview() {
         primary={{ href: "/incoming", label: "Открыть заявки" }}
         secondary={{ href: "/pipeline", label: "Воронка" }}
       >
-        {week.data && <TeamPulse managers={week.data.managers} />}
+        {week.data?.managers.some((m) => m.in_work > 0) && <TeamPulse managers={week.data.managers} />}
       </TodayHero>
 
       {/* Самое срочное — сразу под шапкой: кто молчит, у кого застряло, и таблица. */}
