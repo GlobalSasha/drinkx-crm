@@ -213,3 +213,54 @@ class CompanyManagerSpeedOut(BaseModel):
     today: date
     week_from: date  # local Monday the week starts on
     managers: list[ManagerSpeedRow]  # only managers with leads this week
+
+
+class BudgetTierOut(BaseModel):
+    key: str = ""  # contract | close | thinking
+    label: str = ""
+    deals: int = 0
+    with_amount: int = 0
+    amount: float = 0.0
+
+
+class BudgetMonthOut(BaseModel):
+    month: date | None = None  # None = месяц не указан
+    contract: float = 0.0
+    close: float = 0.0
+    thinking: float = 0.0
+
+
+class BudgetGapOut(BaseModel):
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    tier: str = ""
+    manager_name: str | None = None
+    has_amount: bool = False
+    has_month: bool = False
+
+
+class BudgetSuggestionOut(BaseModel):
+    id: uuid.UUID
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    amount: float | None = None
+    quantity: int | None = None
+    close_month: date | None = None
+    quote: str = ""
+
+
+class BudgetSuggestionDecisionOut(BaseModel):
+    status: str = ""  # accepted | dismissed
+    lead_id: uuid.UUID
+
+
+class CompanyBudgetOut(BaseModel):
+    total_amount: float = 0.0
+    tiers: list[BudgetTierOut] = []
+    months: list[BudgetMonthOut] = []
+    gaps: list[BudgetGapOut] = []
+    gaps_total: int = 0
+    suggestions: list[BudgetSuggestionOut] = []
+    suggestions_total: int = 0

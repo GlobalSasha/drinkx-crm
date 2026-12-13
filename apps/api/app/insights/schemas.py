@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -173,3 +173,44 @@ class CompanyDigestOut(BaseModel):
     stale: bool  # no fresh digest in the last DIGEST_STALE_HOURS
     new_leads_from: datetime
     new_leads: list[NewLeadOut]  # straight from the base, newest first, no AI
+
+
+# ── Подсказки по бюджету ─────────────────────────────────────────────────────
+
+class BudgetSourceComment(BaseModel):
+    at: datetime
+    author: str | None = None
+    text: str  # phones and e-mails already cut out
+
+
+class BudgetSourceLead(BaseModel):
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    tier: str = ""
+    deal_amount: float | None = None
+    expected_close_month: date | None = None
+    deal_quantity: int | None = None
+    deal_equipment: str | None = None
+    comments: list[BudgetSourceComment] = []  # newest first
+
+
+class BudgetSourceOut(BaseModel):
+    leads: list[BudgetSourceLead] = []
+
+
+class BudgetSuggestionIn(BaseModel):
+    lead_id: uuid.UUID
+    amount: float | None = None
+    quantity: int | None = None
+    close_month: date | None = None
+    quote: str = ""
+
+
+class BudgetSuggestionsIn(BaseModel):
+    items: list[BudgetSuggestionIn] = Field(default_factory=list, max_length=200)
+
+
+class BudgetSuggestionsInOut(BaseModel):
+    stored: int
+    dropped: int

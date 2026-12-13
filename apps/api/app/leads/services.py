@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
@@ -685,6 +686,7 @@ async def patch_deal_fields(
     deal_quantity: object,
     deal_equipment: object,
     deal_brand: object = None,
+    expected_close_month: date | None = None,
 ) -> Lead:
     """Partial update of deal commercial model, amount, quantity, equipment and brand.
 
@@ -701,6 +703,11 @@ async def patch_deal_fields(
         lead.commercial_model = commercial_model  # type: ignore[assignment]
     if "deal_amount" in fields_set:
         lead.deal_amount = deal_amount  # type: ignore[assignment]
+    if "expected_close_month" in fields_set:
+        # Всегда 1-е число месяца; null очищает.
+        lead.expected_close_month = (  # type: ignore[assignment]
+            expected_close_month.replace(day=1) if expected_close_month else None
+        )
     if "deal_quantity" in fields_set:
         lead.deal_quantity = deal_quantity  # type: ignore[assignment]
     if "deal_equipment" in fields_set:
