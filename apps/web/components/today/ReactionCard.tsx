@@ -101,7 +101,7 @@ function ReactionBody({ reaction }: { reaction: InflowReaction }) {
 
       <div>
         <div className="flex items-baseline justify-between gap-3 mb-2">
-          <h3 className="type-card-title text-brand-primary">Ждут ответа</h3>
+          <h4 className="type-card-title text-brand-primary">Ждут ответа</h4>
           <span className={`type-label tabular-nums ${reaction.waiting_count > 0 ? "text-rose" : "text-success"}`}>
             {reaction.waiting_count > 0 ? reaction.waiting_count : "никто"}
           </span>

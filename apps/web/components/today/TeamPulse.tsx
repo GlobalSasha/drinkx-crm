@@ -18,12 +18,14 @@ interface Metric {
 
 const DONE: Metric[] = [
   { key: "comments", label: "Комментарии", bar: "bg-success", text: "text-brand-primary" },
-  { key: "stage_moves", label: "Продвинул по этапам", bar: "bg-success", text: "text-brand-primary" },
+  { key: "stage_moves", label: "Продвинул вперёд по этапам", bar: "bg-success", text: "text-brand-primary" },
 ];
 
 const ATTENTION: Metric[] = [
   { key: "tasks_overdue", label: "Просрочено задач", bar: "bg-rose", text: "text-rose" },
-  { key: "no_next_step", label: "Сделки без следующего шага", bar: "bg-warning", text: "text-warning" },
+  // Цифра — тёмным: мелкий оранжевый текст на белом читается плохо (контраст
+  // ниже 4,5). Цвет «внимания» несёт полоска.
+  { key: "no_next_step", label: "Сделки без следующего шага", bar: "bg-warning", text: "text-brand-primary" },
 ];
 
 const ALL = [...DONE, ...ATTENTION];
@@ -39,21 +41,24 @@ export function TeamPulse({ managers }: { managers: ManagerRow[] }) {
   ) as Max;
 
   return (
-    <div className="mt-4 grid gap-3 lg:grid-cols-2" aria-label="Работа менеджеров за неделю">
-      {rows.map((r) => (
-        <article key={r.user_id} className="rounded-xl border border-brand-border bg-brand-panel/40 p-4">
-          <header className="flex items-baseline justify-between gap-3">
-            <h2 className="type-card-title text-brand-primary truncate">{r.name}</h2>
-            <span className="type-caption text-brand-muted tabular-nums shrink-0">
-              {r.in_work} в работе
-            </span>
-          </header>
+    <section className="mt-4" aria-labelledby="team-pulse-title">
+      <h2 id="team-pulse-title" className="sr-only">Работа менеджеров за неделю</h2>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {rows.map((r) => (
+          <article key={r.user_id} className="rounded-card border border-brand-border bg-brand-panel/40 p-4">
+            <header className="flex items-baseline justify-between gap-3">
+              <h3 className="type-card-title text-brand-primary truncate">{r.name}</h3>
+              <span className="type-caption text-brand-muted tabular-nums shrink-0">
+                {r.in_work} в работе
+              </span>
+            </header>
 
-          <Group title="За неделю" metrics={DONE} row={r} max={max} />
-          <Group title="Требует внимания" metrics={ATTENTION} row={r} max={max} />
-        </article>
-      ))}
-    </div>
+            <Group title="За неделю" metrics={DONE} row={r} max={max} />
+            <Group title="Требует внимания" metrics={ATTENTION} row={r} max={max} />
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -70,7 +75,7 @@ function Group({
 }) {
   return (
     <section className="mt-3">
-      <h3 className="type-hint not-italic text-brand-muted">{title}</h3>
+      <h4 className="type-hint not-italic text-brand-muted">{title}</h4>
       <div className="mt-1 space-y-2">
         {metrics.map((m) => {
           const value = row[m.key];

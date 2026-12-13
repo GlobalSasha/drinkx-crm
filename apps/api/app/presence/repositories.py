@@ -53,20 +53,21 @@ async def active_daily(
     user_id: uuid.UUID,
     from_: datetime,
     to: datetime,
+    tz: str = "Europe/Moscow",
 ) -> list[dict]:
-    """Per-day minute counts for one user, ascending by date."""
+    """Per-day minute counts for one user, ascending by local date."""
     sql = text("""
-        SELECT minute::date AS day, count(*) AS n
+        SELECT (minute AT TIME ZONE CAST(:tz AS text))::date AS day, count(*) AS n
         FROM presence_minutes
         WHERE workspace_id = :wid
           AND user_id = :uid
           AND minute >= :from_ AND minute <= :to
-        GROUP BY minute::date
+        GROUP BY 1
         ORDER BY day ASC
     """)
     rows = (
         await db.execute(
-            sql, {"wid": workspace_id, "uid": user_id, "from_": from_, "to": to}
+            sql, {"wid": workspace_id, "uid": user_id, "from_": from_, "to": to, "tz": tz}
         )
     ).all()
     return [{"date": r.day, "minutes": int(r.n)} for r in rows]

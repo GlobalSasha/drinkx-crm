@@ -69,7 +69,9 @@ async def company_managers(
     user: Annotated[User, Depends(require_admin_or_head)] = ...,
 ) -> CompanyManagersOut:
     try:
-        data = await svc.managers(db, workspace_id=user.workspace_id, period=period)
+        data = await svc.managers(
+            db, workspace_id=user.workspace_id, period=period, tz=user.timezone
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)

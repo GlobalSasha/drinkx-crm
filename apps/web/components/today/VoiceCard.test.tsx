@@ -6,7 +6,7 @@ import type { CompanyVoice } from "@/lib/types";
 const { voiceMock } = vi.hoisted(() => ({ voiceMock: vi.fn() }));
 vi.mock("@/lib/hooks/use-company", () => ({ useCompanyVoice: (p: string) => voiceMock(p) }));
 
-import { VoiceCard, leadsWord } from "./VoiceCard";
+import { VoiceCard, leadsWord, voiceStale } from "./VoiceCard";
 
 const data = {
   period: "week",
@@ -89,5 +89,25 @@ describe("VoiceCard", () => {
     });
     render(<VoiceCard />);
     expect(screen.getByText(/12 ждут ночной разметки/)).toBeInTheDocument();
+  });
+});
+
+describe("voiceStale", () => {
+  const now = Date.parse("2026-11-20T12:00:00Z");
+  it("предупреждает, когда разбор отстал больше чем на полтора дня", () => {
+    expect(voiceStale({ ...data, last_scan_at: "2026-11-18T00:00:00Z" }, now)).toBe(true);
+    expect(voiceStale({ ...data, last_scan_at: "2026-11-20T03:00:00Z" }, now)).toBe(false);
+    expect(voiceStale({ ...data, last_scan_at: null }, now)).toBe(true);
+    expect(voiceStale({ ...data, comments_pending: 0, last_scan_at: null }, now)).toBe(false);
+  });
+
+  it("на карточке — жёлтая строка «Разбор не обновлялся»", () => {
+    voiceMock.mockReturnValue({
+      data: { ...data, last_scan_at: "2020-01-01T00:00:00Z" },
+      isLoading: false,
+      isError: false,
+    });
+    render(<VoiceCard />);
+    expect(screen.getByText(/Разбор не обновлялся с .*ждут разбора 5 комментариев/)).toBeInTheDocument();
   });
 });

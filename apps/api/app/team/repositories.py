@@ -75,14 +75,20 @@ async def leads_moved_per_user(
 ) -> dict[uuid.UUID, int]:
     if not user_ids:
         return {}
+    # Только движение вперёд: на более поздний этап или в «Выиграно».
+    # Перенос назад и закрытие как «Проиграно» продвижением не считаются.
     sql = text("""
-        SELECT user_id, count(*) AS n
-        FROM audit_log
-        WHERE workspace_id = :wid
-          AND user_id = ANY(:uids)
-          AND action = 'lead.move_stage'
-          AND created_at >= :from_ AND created_at <= :to
-        GROUP BY user_id
+        SELECT al.user_id, count(*) AS n
+        FROM audit_log al
+        JOIN stages ts ON ts.id = CAST(al.delta_json ->> 'to_stage' AS uuid)
+        LEFT JOIN stages fs ON fs.id = CAST(al.delta_json ->> 'from_stage' AS uuid)
+        WHERE al.workspace_id = :wid
+          AND al.user_id = ANY(:uids)
+          AND al.action = 'lead.move_stage'
+          AND al.created_at >= :from_ AND al.created_at <= :to
+          AND NOT ts.is_lost
+          AND (fs.id IS NULL OR ts.is_won OR ts.position > fs.position)
+        GROUP BY al.user_id
     """)
     rows = (await db.execute(
         sql, {"wid": workspace_id, "uids": user_ids, "from_": from_, "to": to}

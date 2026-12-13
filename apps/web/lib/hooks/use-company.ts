@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   CompanyBrands,
@@ -93,7 +93,9 @@ export function useCompanyCitiesProducts() {
   return useQuery({
     queryKey: ["company-cities-products"],
     queryFn: () => api.get<CompanyCitiesProducts>("/company/cities-products"),
-    staleTime: 60 * 1000,
+    // Три месяца лидов с данными форм — тяжёлый подсчёт, а картина за минуту
+    // не меняется: держим 10 минут.
+    staleTime: 10 * 60 * 1000,
   });
 }
 
@@ -103,5 +105,7 @@ export function useCompanyManagers(period: ManagerPeriod = "week") {
     queryKey: ["company-managers", period],
     queryFn: () => api.get<CompanyManagers>(`/company/managers?period=${period}`),
     staleTime: 60 * 1000,
+    // При смене периода таблица и плашки остаются на месте, пока грузится новый.
+    placeholderData: keepPreviousData,
   });
 }
