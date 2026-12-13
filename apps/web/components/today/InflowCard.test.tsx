@@ -59,4 +59,13 @@ describe("InflowCard", () => {
     expect(screen.getByRole("columnheader", { name: "Этот месяц" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Прошлый" })).toBeInTheDocument();
   });
+
+  it("adds a «Всего» row over the switched-on sources", async () => {
+    render(<InflowCard />);
+    const totalRow = () => screen.getByRole("rowheader", { name: "Всего" }).closest("tr") as HTMLElement;
+    // 30 дней: только «Сайт» (3), загрузка базы выключена.
+    expect(within(totalRow()).getAllByText("3").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: /Вручную и загрузка базы/ }));
+    expect(within(totalRow()).getAllByText("83").length).toBeGreaterThan(0);
+  });
 });

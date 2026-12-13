@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import {
@@ -75,6 +75,10 @@ function pct(cur: number, prev: number): number | null {
   if (prev <= 0) return null;
   return Math.round(((cur - prev) / prev) * 100);
 }
+
+
+/** Ключ итога в строке графика — не совпадёт с именем источника. */
+const TOTAL_KEY = "__total";
 
 export function InflowCard() {
   const { data, isLoading, isError } = useCompanyInflow();
@@ -187,7 +191,13 @@ function InflowBody({
   const byBucket = mode === "day" ? view.byDay : view.byMonth;
   const rows = keys.map((k) => {
     const row: Record<string, string | number> = { label: mode === "day" ? dayLabel(k) : monthLabel(k) };
-    for (const s of visible) row[s.name] = byBucket.get(s.name)?.get(k) ?? 0;
+    let total = 0;
+    for (const s of visible) {
+      const n = byBucket.get(s.name)?.get(k) ?? 0;
+      row[s.name] = n;
+      total += n;
+    }
+    row[TOTAL_KEY] = total;
     return row;
   });
 
@@ -233,7 +243,7 @@ function InflowBody({
           height={240}
           aria-label={mode === "day" ? "Новые заявки по дням за 30 дней" : "Новые заявки по месяцам за год"}
         >
-          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+          <BarChart data={rows} margin={{ top: mode === "month" ? 20 : 8, right: 8, bottom: 8, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_COLOR} vertical={false} />
             <XAxis
               dataKey="label"
@@ -245,8 +255,18 @@ function InflowBody({
             />
             <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: CHART_AXIS_COLOR }} axisLine={false} tickLine={false} width={32} />
             <ChartTooltip />
-            {visible.map((s) => (
-              <Bar key={s.name} dataKey={s.name} name={s.name} stackId="s" fill={view.color.get(s.name)} isAnimationActive={false} />
+            {visible.map((s, i) => (
+              <Bar key={s.name} dataKey={s.name} name={s.name} stackId="s" fill={view.color.get(s.name)} isAnimationActive={false}>
+                {/* Итог месяца — над верхним сегментом столбика. По дням 30 подписей не влезают. */}
+                {mode === "month" && i === visible.length - 1 && (
+                  <LabelList
+                    dataKey={TOTAL_KEY}
+                    position="top"
+                    formatter={(v: unknown) => (Number(v) > 0 ? String(v) : "")}
+                    style={{ fontSize: 12, fill: CHART_AXIS_COLOR, fontVariantNumeric: "tabular-nums" }}
+                  />
+                )}
+              </Bar>
             ))}
           </BarChart>
         </ChartContainer>
@@ -300,9 +320,34 @@ function InflowBody({
               );
             })}
           </tbody>
+          <tfoot>
+            {(() => {
+              const total = (pick: (name: string) => number) => visible.reduce((acc, s) => acc + pick(s.name), 0);
+              const cur = total((n) =>
+                mode === "day" ? sumRange(view.byDay.get(n), view.days) : sumRange(view.byMonth.get(n), [thisMonthKey]),
+              );
+              const prev = total((n) =>
+                mode === "day" ? sumRange(view.byDay.get(n), view.prevDays) : sumRange(view.byMonth.get(n), [prevMonthKey]),
+              );
+              const year = visible.reduce((acc, s) => acc + s.total, 0);
+              return (
+                <tr className="border-t-2 border-brand-border text-brand-primary">
+                  <th scope="row" className="py-2.5 pr-3 text-left type-body font-semibold">
+                    Всего
+                  </th>
+                  <td className="py-2.5 text-right type-body tabular-nums font-semibold">{cur}</td>
+                  <td className="py-2.5 text-right type-body tabular-nums text-brand-muted">
+                    {prev}
+                    <Trend cur={cur} prev={prev} />
+                  </td>
+                  <td className="py-2.5 text-right type-body tabular-nums font-semibold">{year}</td>
+                </tr>
+              );
+            })()}
+          </tfoot>
         </table>
         <p className="type-hint text-brand-muted mt-3">
-          Считаются все новые лиды. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
+          Считаются все новые лиды. «Всего» и цифры над столбиками — по включённым источникам. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
           загрузка базы даёт всплеск в один день, поэтому по умолчанию эта строка скрыта —
           включите её кнопкой выше, цифры сверху пересчитаются.
         </p>
