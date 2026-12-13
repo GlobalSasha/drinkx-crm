@@ -35,7 +35,7 @@ export function TodayHero({ dateCaption, greeting, name, summary, primary, secon
   return (
     <section className="relative overflow-hidden bg-white border border-brand-border rounded-card mb-6">
       <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)] sm:min-h-60">
-        <div className="relative hidden sm:block" aria-hidden>
+        <div className="relative hidden sm:block overflow-hidden" aria-hidden>
           <div className="absolute left-1/2 bottom-0 w-48 h-48 -translate-x-1/2 translate-y-1/3 rounded-full bg-brand-soft" />
           <Image
             src="/today/lucy.webp"
