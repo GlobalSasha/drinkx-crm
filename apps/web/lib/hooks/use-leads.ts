@@ -75,6 +75,40 @@ export function useLeads(filters: LeadFilters = {}) {
   });
 }
 
+/** Сервер отдаёт не больше 200 лидов за запрос (routers.py, le=200). */
+const MAX_PAGE_SIZE = 200;
+
+/**
+ * Все лиды выборки — страницами по 200, пока не наберётся `total`.
+ *
+ * Для доски воронки: раньше она просила одну страницу на 200 и молча
+ * теряла всё, что дальше (в декабре 2026 — 150 из 339 лидов). Ключ
+ * начинается с "leads", поэтому оптимистичный перенос между этапами и
+ * сброс кэша после правок работают с ним как с обычным списком.
+ */
+export function useAllLeads(filters: Omit<LeadFilters, "page" | "page_size"> = {}) {
+  return useQuery<LeadListOut>({
+    queryKey: ["leads", filters, "all"],
+    queryFn: async () => {
+      const first = await api.get<LeadListOut>(
+        buildQuery({ ...filters, page: 1, page_size: MAX_PAGE_SIZE }),
+      );
+      const pages = Math.ceil(first.total / MAX_PAGE_SIZE);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
+          api.get<LeadListOut>(buildQuery({ ...filters, page: i + 2, page_size: MAX_PAGE_SIZE })),
+        ),
+      );
+      // Лид мог сместиться между страницами, пока они грузились — без дублей.
+      const seen = new Set<string>();
+      const items = [first, ...rest]
+        .flatMap((p) => p.items)
+        .filter((l) => (seen.has(l.id) ? false : (seen.add(l.id), true)));
+      return { ...first, items, page: 1, page_size: items.length };
+    },
+  });
+}
+
 /** Сколько карточек базы приходит за один запрос. */
 export const POOL_PAGE_SIZE = 50;
 

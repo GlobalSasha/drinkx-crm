@@ -9,7 +9,7 @@ import { SprintModal } from "@/components/pipeline/SprintModal";
 import { CreateLeadModal } from "@/components/pipeline/CreateLeadModal";
 import { OwnerScopeDropdown } from "@/components/pipeline/OwnerScopeDropdown";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
-import { useLeads } from "@/lib/hooks/use-leads";
+import { useAllLeads } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
@@ -101,7 +101,7 @@ function PipelinePageInner() {
   // Server-side: pipeline + free-text search only. Segment/city
   // multi-select are applied client-side below — keeps the dropdowns
   // independent of the API's single-value query params.
-  const leadsQuery = useLeads({
+  const leadsQuery = useAllLeads({
     pipeline_id: activePipelineId ?? undefined,
     q: filters.q || undefined,
     assigned_to:
@@ -109,7 +109,6 @@ function PipelinePageInner() {
         ? ownerScope
         : undefined,
     all_assignees: isPrivileged && ownerScope === "all" ? true : undefined,
-    page_size: 200,
   });
 
   const rawLeads = leadsQuery.data?.items ?? [];
