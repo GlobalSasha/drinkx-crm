@@ -427,12 +427,15 @@ export interface ManagerRow {
   new_leads: number;
   actions: number;
   kp_sent: number;
+  comments: number;
   stage_moves: number;
   tasks_done: number;
   tasks_overdue: number;
   in_work: number;
   stuck: number;
   oldest_stuck_days: number;
+  /** Сделки без открытой задачи — следующий шаг не запланирован. */
+  no_next_step: number;
   last_active_at: string | null;
 }
 

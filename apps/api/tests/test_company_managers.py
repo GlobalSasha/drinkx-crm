@@ -136,6 +136,8 @@ async def test_managers_metrics_and_stuck_alert(db, workspace, user):
     assert m["actions"] >= 3            # comment + file + task
     assert m["kp_sent"] == 1
     assert m["oldest_stuck_days"] >= 1
+    assert m["comments"] == 1           # «hello» on «Active Co»
+    assert m["no_next_step"] == 1       # «Stuck Co» has no open task
 
     stuck_alerts = [a for a in out["alerts"] if a["type"] == "stuck"]
     assert len(stuck_alerts) == 1
@@ -206,7 +208,11 @@ async def test_managers_includes_idle_manager_with_zeros(db, workspace, user):
     assert idle_row["in_work"] == 0
     assert idle_row["stuck"] == 0
     assert idle_row["oldest_stuck_days"] == 0
+    assert idle_row["comments"] == 0
+    assert idle_row["no_next_step"] == 0
     assert idle_row["active_daily"] == []
+    # Never logged in, but carries no deals — nothing to warn about.
+    assert [a for a in out["alerts"] if a["type"] == "silent" and a["user_id"] == idle.id] == []
 
 
 @skip_no_pg
