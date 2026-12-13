@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CompanyBudget } from "@/lib/types";
@@ -10,7 +10,7 @@ vi.mock("@/lib/hooks/use-company", () => ({
   useDecideBudgetSuggestion: () => ({ mutate: decideMock, isPending: false, isError: false, variables: undefined }),
 }));
 
-import { BudgetCard, formatMoney, monthLabel } from "./BudgetCard";
+import { BudgetCard, formatMoney, monthLabel, monthPassed } from "./BudgetCard";
 
 const data: CompanyBudget = {
   total_amount: 9_120_000,
@@ -103,5 +103,31 @@ describe("BudgetCard", () => {
     budgetMock.mockReturnValue({ data: undefined, isLoading: false, isError: true });
     render(<BudgetCard />);
     expect(screen.getByText(/Не удалось загрузить/)).toBeInTheDocument();
+  });
+});
+
+describe("«Когда могут подписать»", () => {
+  it("месяцы — строками, сумма без месяца — одной строкой", () => {
+    budgetMock.mockReturnValue({ data, isLoading: false, isError: false });
+    render(<BudgetCard />);
+    const section = screen.getByRole("region", { name: "Когда могут подписать" });
+    expect(within(section).getByText(/Без месяца — 6,8 млн/)).toBeInTheDocument();
+    expect(within(section).queryByText("не указан")).not.toBeInTheDocument();
+  });
+
+  it("ни одного месяца — подсказка вместо графика", () => {
+    budgetMock.mockReturnValue({
+      data: { ...data, months: [{ month: null, contract: 1, close: 0, thinking: 0 }] },
+      isLoading: false,
+      isError: false,
+    });
+    render(<BudgetCard />);
+    expect(screen.getByText(/Месяц пока не указан ни у одной сделки/)).toBeInTheDocument();
+  });
+
+  it("прошедший месяц помечен", () => {
+    const now = new Date("2026-12-13T12:00:00");
+    expect(monthPassed("2026-10-01", now)).toBe(true);
+    expect(monthPassed("2026-12-01", now)).toBe(false);
   });
 });

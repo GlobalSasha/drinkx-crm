@@ -112,36 +112,58 @@ function Body({ data }: { data: CompanyBudget }) {
   );
 }
 
+/** Месяц уже прошёл: сделка «на октябрь» в декабре — повод уточнить срок. */
+export function monthPassed(iso: string, now = new Date()): boolean {
+  const d = new Date(`${iso}T00:00:00`);
+  return d.getFullYear() * 12 + d.getMonth() < now.getFullYear() * 12 + now.getMonth();
+}
+
+/** «Когда могут подписать»: строка на месяц с горизонтальной полосой по
+ *  группам. Сумма без месяца — одной строкой текста, а не столбиком: пока
+ *  месяцы не заполнены, такой столбик съедал бы всю шкалу и ничего не говорил. */
 function Months({ data }: { data: CompanyBudget }) {
-  const months = data.months;
-  if (months.length === 0) return null;
-  const sums = months.map((m) => m.contract + m.close + m.thinking);
-  const max = Math.max(1, ...sums);
+  const sum = (m: CompanyBudget["months"][number]) => m.contract + m.close + m.thinking;
+  const dated = data.months.filter((m) => m.month);
+  const undated = data.months.filter((m) => !m.month).reduce((acc, m) => acc + sum(m), 0);
+  if (dated.length === 0 && undated === 0) return null;
+  const max = Math.max(1, ...dated.map(sum));
   return (
     <section aria-label="Когда могут подписать">
       <h4 className="type-button text-brand-primary mb-3">Когда могут подписать</h4>
-      <ul className="flex items-end gap-2 overflow-x-auto pb-1">
-        {months.map((m, i) => (
-          <li key={m.month ?? "none"} className="flex min-w-16 flex-1 flex-col items-center gap-1">
-            <span className="type-caption text-brand-muted-strong tabular-nums">{formatMoney(sums[i])}</span>
-            <div
-              className={`flex h-24 w-full max-w-12 flex-col-reverse overflow-hidden rounded-md ${
-                m.month ? "bg-brand-panel" : "border border-dashed border-brand-border bg-brand-bg"
-              }`}
-              aria-hidden
-            >
-              {TIERS.map((k) =>
-                m[k] > 0 ? (
-                  <div key={k} className={TIER_BAR[k]} style={{ height: `${(m[k] / max) * 100}%` }} />
-                ) : null,
-              )}
-            </div>
-            <span className={`type-caption ${m.month ? "text-brand-muted" : "text-warning"}`}>
-              {monthLabel(m.month)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {dated.length === 0 ? (
+        <p className="type-body text-brand-muted">
+          Месяц пока не указан ни у одной сделки. Заполните «Ожидаемый месяц» в карточке лида — здесь
+          появится разбивка по месяцам.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {dated.map((m) => {
+            const past = monthPassed(m.month as string);
+            return (
+              <li
+                key={m.month}
+                className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-center gap-3"
+              >
+                <span className={`type-label truncate ${past ? "text-rose" : "text-brand-muted-strong"}`}>
+                  {monthLabel(m.month)}
+                  {past && " · прошёл"}
+                </span>
+                <div className="flex h-2 overflow-hidden rounded-full bg-brand-panel" aria-hidden>
+                  {TIERS.map((k) =>
+                    m[k] > 0 ? (
+                      <div key={k} className={TIER_BAR[k]} style={{ width: `${(m[k] / max) * 100}%` }} />
+                    ) : null,
+                  )}
+                </div>
+                <span className="type-label tabular-nums text-brand-primary">{formatMoney(sum(m))}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {dated.length > 0 && undated > 0 && (
+        <p className="type-caption text-brand-muted mt-2">Без месяца — {formatMoney(undated)}</p>
+      )}
     </section>
   );
 }
