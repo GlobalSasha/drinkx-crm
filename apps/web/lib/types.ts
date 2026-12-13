@@ -145,6 +145,8 @@ export interface LeadOut {
   deal_quantity: number | null;
   deal_equipment: string | null;
   deal_brand: DealBrand | null;
+  /** Ожидаемый месяц подписания, YYYY-MM-01. */
+  expected_close_month: string | null;
   // Russian label derived from `priority` letter server-side via
   // `app.leads.scoring.priority_label`. The LeadCard reads this
   // instead of the raw letter so the UI never has to translate.
@@ -290,6 +292,39 @@ export interface DigestItem {
   client: string | null; // null in digests written before the label existed
   text: string;
   leads: { id: string; company_name: string }[];
+}
+
+export type BudgetTierKey = "contract" | "close" | "thinking";
+
+export interface CompanyBudget {
+  total_amount: number;
+  tiers: { key: BudgetTierKey; label: string; deals: number; with_amount: number; amount: number }[];
+  /** month — первое число месяца (YYYY-MM-DD); null — месяц не указан. */
+  months: { month: string | null; contract: number; close: number; thinking: number }[];
+  gaps: {
+    lead_id: string;
+    company_name: string;
+    stage_name: string;
+    tier: BudgetTierKey;
+    manager_name: string | null;
+    has_amount: boolean;
+    has_month: boolean;
+  }[];
+  gaps_total: number;
+  /** Подсказки ИИ из комментариев — ждут, пока руководитель примет или скроет. */
+  suggestions?: BudgetSuggestion[];
+  suggestions_total?: number;
+}
+
+export interface BudgetSuggestion {
+  id: string;
+  lead_id: string;
+  company_name: string;
+  stage_name: string;
+  amount: number | null;
+  quantity: number | null;
+  close_month: string | null;
+  quote: string;
 }
 
 export interface CompanyDigest {
@@ -1318,6 +1353,7 @@ export interface DealPatchIn {
   deal_quantity?: number | null;
   deal_equipment?: string | null;
   deal_brand?: DealBrand | null;
+  expected_close_month?: string | null;
 }
 
 // ---- Audit (Sprint 1.5 group 4) ----

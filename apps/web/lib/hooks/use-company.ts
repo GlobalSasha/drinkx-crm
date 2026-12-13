@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   CompanyBrands,
+  CompanyBudget,
   CompanyCitiesProducts,
   CompanyDigest,
   CompanySummary,
@@ -41,6 +42,27 @@ export function useCompanyManagerSpeed() {
 
 /** «Голос клиентов»: what clients say, from AI tags on comments. Admin/head only. */
 /** «Сводка за 5 дней»: the AI digest of comments + new leads. Admin/head only. */
+export function useCompanyBudget() {
+  return useQuery({
+    queryKey: ["company-budget"],
+    queryFn: () => api.get<CompanyBudget>("/company/budget"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Принять или скрыть подсказку ИИ к бюджету. Принятая пишет в лид только пустые поля. */
+export function useDecideBudgetSuggestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "accept" | "dismiss" }) =>
+      api.post<{ status: string }>(`/company/budget/suggestions/${id}/${decision}`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["company-budget"] });
+      qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
 export function useCompanyDigest() {
   return useQuery({
     queryKey: ["company-digest"],

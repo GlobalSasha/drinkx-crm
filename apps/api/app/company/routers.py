@@ -6,9 +6,12 @@
   GET /api/company/manager-speed                — per-manager handling speed, today / week
   GET /api/company/brands                       — active leads per brand
   GET /api/company/cities-products              — last 3 months by city and product
+  GET /api/company/budget                       — potential budget by deal tier / month
+  POST /api/company/budget/suggestions/{id}/accept|dismiss — head's decision on an AI suggestion
 """
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -16,8 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_admin_or_head
 from app.auth.models import User
+from app.company import budget as budget_svc
+from app.company import budget_suggestions as budget_sug_svc
 from app.company import services as svc
 from app.company.schemas import (
+    BudgetSuggestionDecisionOut,
+    CompanyBudgetOut,
     CompanyAttentionOut,
     CompanyBrandsOut,
     CompanyCitiesProductsOut,
@@ -104,3 +111,48 @@ async def company_cities_products(
 ) -> CompanyCitiesProductsOut:
     data = await svc.cities_products(db, workspace_id=user.workspace_id)
     return data  # type: ignore[return-value]
+
+
+@router.get("/budget", response_model=CompanyBudgetOut)
+async def company_budget(
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(require_admin_or_head)] = ...,
+) -> CompanyBudgetOut:
+    data = await budget_svc.company_budget(db, workspace_id=user.workspace_id)
+    return data  # type: ignore[return-value]
+
+
+async def _decide(
+    suggestion_id: uuid.UUID, accept: bool, db: AsyncSession, user: User
+) -> BudgetSuggestionDecisionOut:
+    lead_id = await budget_sug_svc.decide(
+        db,
+        workspace_id=user.workspace_id,
+        suggestion_id=suggestion_id,
+        user_id=user.id,
+        accept=accept,
+    )
+    if lead_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Suggestion not found")
+    await db.commit()
+    return BudgetSuggestionDecisionOut(
+        status="accepted" if accept else "dismissed", lead_id=lead_id
+    )
+
+
+@router.post("/budget/suggestions/{suggestion_id}/accept", response_model=BudgetSuggestionDecisionOut)
+async def accept_budget_suggestion(
+    suggestion_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(require_admin_or_head)] = ...,
+) -> BudgetSuggestionDecisionOut:
+    return await _decide(suggestion_id, True, db, user)
+
+
+@router.post("/budget/suggestions/{suggestion_id}/dismiss", response_model=BudgetSuggestionDecisionOut)
+async def dismiss_budget_suggestion(
+    suggestion_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(require_admin_or_head)] = ...,
+) -> BudgetSuggestionDecisionOut:
+    return await _decide(suggestion_id, False, db, user)

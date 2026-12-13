@@ -18,6 +18,7 @@ import { useMe } from "@/lib/hooks/use-me";
 import { TodayHero } from "@/components/today/TodayHero";
 import { TeamPulse } from "@/components/today/TeamPulse";
 import { BrandsCard } from "@/components/today/BrandsCard";
+import { BudgetCard } from "@/components/today/BudgetCard";
 import { CitiesProductsCard } from "@/components/today/CitiesProductsCard";
 import { DigestCard } from "@/components/today/DigestCard";
 import { InflowCard } from "@/components/today/InflowCard";
@@ -152,6 +153,7 @@ export function TeamOverview() {
         {week.data && <TeamPulse managers={week.data.managers} />}
       </TodayHero>
 
+      <BudgetCard />
       <DigestCard />
       <InflowCard />
       <ReactionCard />

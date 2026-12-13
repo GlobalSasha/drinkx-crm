@@ -930,6 +930,7 @@ async def patch_deal(
             fields_set=payload.model_fields_set,
             commercial_model=payload.commercial_model,
             deal_amount=payload.deal_amount,
+            expected_close_month=payload.expected_close_month,
             deal_quantity=payload.deal_quantity,
             deal_equipment=payload.deal_equipment,
             deal_brand=payload.deal_brand,

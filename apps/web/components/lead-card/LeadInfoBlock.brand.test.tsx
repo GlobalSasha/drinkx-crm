@@ -68,3 +68,16 @@ describe("LeadInfoBlock — бренд", () => {
     );
   });
 });
+
+import { closeMonthLabel, closeMonthOptions } from "./LeadInfoBlock";
+
+describe("expected close month", () => {
+  it("13 месяцев вперёд, прошлый сохранённый — в начале", () => {
+    const now = new Date(2026, 11, 13);
+    const opts = closeMonthOptions(null, now);
+    expect(opts[0]).toBe("2026-12-01");
+    expect(opts).toHaveLength(13);
+    expect(closeMonthOptions("2026-09-01", now)[0]).toBe("2026-09-01");
+    expect(closeMonthLabel("2027-03-01")).toBe("март 2027");
+  });
+});

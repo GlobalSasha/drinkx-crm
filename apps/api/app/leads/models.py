@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
 import sqlalchemy as sa
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
@@ -157,6 +157,8 @@ class Lead(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     # sale = one-off sale total, rental = monthly rental fee.
     commercial_model: Mapped[str | None] = mapped_column(String(20), nullable=True)
     deal_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # В каком месяце клиент может подписать/купить; всегда 1-е число месяца.
+    expected_close_month: Mapped[date | None] = mapped_column(Date, nullable=True)
     deal_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deal_equipment: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # Бренд (AeroMilk / DrinkX) отдельно от модели аппарата в deal_equipment:

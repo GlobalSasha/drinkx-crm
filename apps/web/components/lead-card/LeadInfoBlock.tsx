@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  CalendarClock,
   CircleDollarSign,
   Package,
   Bookmark,
@@ -136,6 +137,11 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
   const onDealEquipment = async (v: string | null) =>
     updateDeal.mutateAsync({ deal_equipment: v ?? null });
 
+  const onCloseMonth = async (v: string | null) =>
+    updateDeal.mutateAsync({ expected_close_month: v || null });
+
+  const monthOptions = closeMonthOptions(lead.expected_close_month);
+
   const onDealBrand = async (v: string | null) =>
     updateDeal.mutateAsync({ deal_brand: (v || null) as DealBrand | null });
 
@@ -226,6 +232,19 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           onSave={onDealAmount}
           inputType="number"
           inputProps={{ min: 0, step: "1", placeholder: "2400000" }}
+        />
+        <Row
+          readOnly={readOnly}
+          icon={<CalendarClock size={15} className={C.color.muted} />}
+          label="Ожидаемый месяц"
+          value={lead.expected_close_month ? closeMonthLabel(lead.expected_close_month) : null}
+          placeholder="Не указан"
+          hint="когда клиент может подписать или купить"
+          onSave={onCloseMonth}
+          rawValue={lead.expected_close_month}
+          inputType="select"
+          options={monthOptions}
+          optionLabel={closeMonthLabel}
         />
         <Row
           readOnly={readOnly}
@@ -463,6 +482,23 @@ interface RowProps {
   optionLabel?: (v: string) => string;
   /** Строка не правится на месте, а открывает своё окно — как «Воронка». */
   onOpen?: () => void;
+}
+
+/** «март 2027» for a YYYY-MM-01 date. */
+export function closeMonthLabel(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  return d.toLocaleDateString("ru-RU", { month: "long", year: "numeric" }).replace(" г.", "");
+}
+
+/** This month and the next 12 as YYYY-MM-01; a past saved month stays selectable. */
+export function closeMonthOptions(current: string | null, now = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < 13; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`);
+  }
+  if (current && !out.includes(current.slice(0, 10))) out.unshift(current.slice(0, 10));
+  return out;
 }
 
 function Row({

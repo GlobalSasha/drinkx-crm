@@ -1,7 +1,7 @@
 """Pydantic DTOs for leads endpoints."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -138,6 +138,7 @@ class LeadOut(LeadBase):
     # Deal-value strip (Lead Card v2, migration 0030)
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
+    expected_close_month: date | None = None
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
@@ -202,6 +203,7 @@ class LeadListItemOut(LeadBase):
     primary_contact_phone: str | None = None
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
+    expected_close_month: date | None = None
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
@@ -391,6 +393,7 @@ class DealPatchIn(BaseModel):
 
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
+    expected_close_month: date | None = None
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
