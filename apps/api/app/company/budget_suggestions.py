@@ -84,8 +84,11 @@ async def _comments(
                 f"""
                 SELECT a.lead_id, a.created_at, u.name AS author, {_COMMENT_TEXT} AS body
                 FROM activities a
+                -- Пространство — по лиду: у комментариев в боевой базе
+                -- activities.workspace_id пустой.
+                JOIN leads l ON l.id = a.lead_id AND l.workspace_id = :ws
                 LEFT JOIN users u ON u.id = a.user_id
-                WHERE a.workspace_id = :ws AND a.lead_id = ANY(:ids)
+                WHERE a.lead_id = ANY(:ids)
                   AND a.type = 'comment' AND a.user_id IS NOT NULL AND a.archived_at IS NULL
                   AND a.created_at >= :since
                 ORDER BY a.created_at DESC
