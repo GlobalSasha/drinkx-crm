@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -56,6 +56,11 @@ function withClientIds(fields: FieldDefinition[]): FieldRow[] {
   }));
 }
 
+/** Ровно тот блок, что показан в «Код для вставки»: точка монтирования + <script>. */
+export function buildFullSnippet(form: Pick<WebFormOut, "slug" | "embed_snippet">): string {
+  return `<div id="drinkx-form-${form.slug}"></div>\n${form.embed_snippet ?? ""}`;
+}
+
 function stripClientIds(rows: FieldRow[]): FieldDefinition[] {
   return rows.map(({ _clientId, ...rest }) => ({  // eslint-disable-line @typescript-eslint/no-unused-vars
     ...rest,
@@ -96,9 +101,16 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   const pipelinesQuery = usePipelines();
   const usersQuery = useUsers();
 
-  // Reset state every time the editor opens — fresh form / fresh edits.
+  // Reset state every time the editor opens or switches to another form.
+  // Keyed by id, not by object: after «Сменить ключ» the parent passes a
+  // fresh copy of the same form, and that must not wipe unsaved edits or
+  // throw the manager off the «Встроить» tab.
+  const formRef = useRef(form);
+  formRef.current = form;
+  const resetKey = open ? (form?.id ?? "new") : null;
   useEffect(() => {
-    if (!open) return;
+    if (resetKey === null) return;
+    const form = formRef.current;
     setError(null);
     setCopied(false);
     setTab("settings");
@@ -131,7 +143,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
       setAutoreplySubject("");
       setAutoreplyBody("");
     }
-  }, [open, form]);
+  }, [resetKey]);
 
   // Esc closes the modal — but not while a save is in flight, otherwise
   // the manager could close mid-mutation and miss the success/failure.
@@ -206,7 +218,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   async function copyEmbed() {
     if (!form?.embed_snippet) return;
     try {
-      await navigator.clipboard.writeText(form.embed_snippet);
+      await navigator.clipboard.writeText(buildFullSnippet(form));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -360,7 +372,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
                 form={form}
                 copied={copied}
                 onCopy={copyEmbed}
-                onRotateKey={() => rotateKey.mutate(form.id)}
+                onRotateKey={() => rotateKey.mutate(form.id, { onSuccess: onSaved })}
                 rotatingKey={rotateKey.isPending}
               />
             )}
@@ -806,10 +818,7 @@ function EmbedTab({
   // tag; we add the <div> mount-point so the manager has one block to
   // paste. embed.js falls back to document.currentScript.parentElement
   // when the div is missing, but providing it is cleaner.
-  const fullSnippet = useMemo(() => {
-    const script = form.embed_snippet ?? "";
-    return `<div id="drinkx-form-${form.slug}"></div>\n${script}`;
-  }, [form.embed_snippet, form.slug]);
+  const fullSnippet = useMemo(() => buildFullSnippet(form), [form]);
 
   const directUrl = useMemo(() => {
     // Recover api_base_url from the script src in embed_snippet so

@@ -92,3 +92,15 @@ describe("CustomFieldsPanel — открытие поля на правку", ()
     expect(mutate.mock.calls[0][0]).toMatchObject({ definition_id: "def-number" });
   });
 });
+
+describe("CustomFieldsPanel — участник лида (BUG-46)", () => {
+  it("видит значения, но открыть поле на правку не может", () => {
+    attrs = [attr("text", "Комментарий", "привет")];
+    render(<CustomFieldsPanel leadId="lead-1" readOnly />);
+    expect(screen.getByText("привет")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByText("привет"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+});

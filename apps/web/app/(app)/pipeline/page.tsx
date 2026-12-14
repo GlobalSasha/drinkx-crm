@@ -12,7 +12,10 @@ import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useAllLeads } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
+import { useDebouncedValue } from "@/lib/hooks/use-search";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
+
+const SEARCH_DEBOUNCE_MS = 250;
 
 export default function PipelinePage() {
   // `useSearchParams` (deep-link `?stage=…` / `?filter=…` reader)
@@ -101,30 +104,43 @@ function PipelinePageInner() {
   // Server-side: pipeline + free-text search only. Segment/city
   // multi-select are applied client-side below — keeps the dropdowns
   // independent of the API's single-value query params.
-  const leadsQuery = useAllLeads({
-    pipeline_id: activePipelineId ?? undefined,
-    q: filters.q || undefined,
-    assigned_to:
-      isPrivileged && ownerScope && ownerScope !== "all"
-        ? ownerScope
-        : undefined,
-    all_assignees: isPrivileged && ownerScope === "all" ? true : undefined,
-  });
+  //
+  // Не раньше, чем известны роль и воронка: до этого запрос уходил без
+  // воронки и без выбора «чьи лиды», а его ответ тут же выбрасывался.
+  // Поиск — с задержкой, а не на каждую букву (BUG-49).
+  const searchQ = useDebouncedValue(filters.q, SEARCH_DEBOUNCE_MS);
+  const leadsQuery = useAllLeads(
+    {
+      pipeline_id: activePipelineId ?? undefined,
+      q: searchQ || undefined,
+      assigned_to:
+        isPrivileged && ownerScope && ownerScope !== "all"
+          ? ownerScope
+          : undefined,
+      all_assignees: isPrivileged && ownerScope === "all" ? true : undefined,
+    },
+    { enabled: Boolean(meQuery.data && activePipelineId) },
+  );
 
-  const rawLeads = leadsQuery.data?.items ?? [];
+  const rawLeads = useMemo(() => leadsQuery.data?.items ?? [], [leadsQuery.data]);
+  // Проигранные с доски убраны — и в счётчиках фильтров их быть не должно,
+  // иначе «Москва (12)» обещает карточки, которых на доске нет.
+  const openLeads = useMemo(
+    () => rawLeads.filter((l) => !(l.stage_id && lostStageIds.has(l.stage_id))),
+    [rawLeads, lostStageIds],
+  );
 
   const allLeads = useMemo(() => {
     const segSet = new Set(filters.segments);
     const countrySet = new Set(filters.countries);
     const citySet = new Set(filters.cities);
-    return rawLeads.filter((l) => {
-      if (l.stage_id && lostStageIds.has(l.stage_id)) return false;
+    return openLeads.filter((l) => {
       if (segSet.size > 0 && (!l.segment || !segSet.has(l.segment))) return false;
       if (countrySet.size > 0 && (!l.country || !countrySet.has(l.country))) return false;
       if (citySet.size > 0 && (!l.city || !citySet.has(l.city))) return false;
       return true;
     });
-  }, [rawLeads, filters.segments, filters.countries, filters.cities, lostStageIds]);
+  }, [openLeads, filters.segments, filters.countries, filters.cities]);
 
   const isLoading =
     meQuery.isLoading || pipelinesQuery.isLoading || leadsQuery.isLoading;
@@ -155,7 +171,7 @@ function PipelinePageInner() {
           unfiltered set so selecting one segment doesn't hide the rest.
           Total badge reflects the visible (post-filter) count. */}
       <PipelineHeader
-        leads={rawLeads}
+        leads={openLeads}
         totalCount={allLeads.length}
       />
 

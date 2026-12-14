@@ -46,7 +46,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: lead.id });
+  } = useSortable({ id: lead.id, disabled: isParticipantOnly });
 
   const style = {
     transform: CSS.Transform.toString(transform),

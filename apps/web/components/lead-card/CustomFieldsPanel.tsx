@@ -21,6 +21,8 @@ import type { LeadAttributeOut } from "@/lib/types";
 
 interface Props {
   leadId: string;
+  /** Участник лида поля только видит: сервер на правку отвечает 403. */
+  readOnly?: boolean;
 }
 
 const _DATE_FMT = new Intl.DateTimeFormat("ru-RU", {
@@ -56,7 +58,7 @@ function formatDisplay(attr: LeadAttributeOut): string {
 }
 
 
-export function CustomFieldsPanel({ leadId }: Props) {
+export function CustomFieldsPanel({ leadId, readOnly = false }: Props) {
   const listQuery = useLeadAttributes(leadId);
   const items = listQuery.data ?? [];
 
@@ -76,7 +78,12 @@ export function CustomFieldsPanel({ leadId }: Props) {
         </h3>
         <div className="divide-y divide-brand-border">
           {items.map((attr) => (
-            <CustomFieldRow key={attr.definition_id} leadId={leadId} attr={attr} />
+            <CustomFieldRow
+              key={attr.definition_id}
+              leadId={leadId}
+              attr={attr}
+              readOnly={readOnly}
+            />
           ))}
         </div>
       </section>
@@ -88,9 +95,11 @@ export function CustomFieldsPanel({ leadId }: Props) {
 function CustomFieldRow({
   leadId,
   attr,
+  readOnly,
 }: {
   leadId: string;
   attr: LeadAttributeOut;
+  readOnly: boolean;
 }) {
   const upsert = useUpsertLeadAttribute(leadId);
 
@@ -183,7 +192,17 @@ function CustomFieldRow({
       </div>
 
       <div className="flex-1 min-w-0">
-        {draft === null ? (
+        {readOnly ? (
+          <div className="flex items-center px-1.5 py-1 min-h-7">
+            {display ? (
+              <span className="text-sm text-brand-primary truncate">{display}</span>
+            ) : (
+              <span className="type-hint text-brand-muted">
+                не заполнено
+              </span>
+            )}
+          </div>
+        ) : draft === null ? (
           <button
             type="button"
             onClick={startEdit}

@@ -33,9 +33,8 @@ function fmt(usd: number): string {
 export function CostsSection() {
   const me = useMe();
   const [period, setPeriod] = useState<CostPeriod>("this_month");
-  const { data, isLoading } = useLlmCosts(period);
-
   const isAdmin = me.data?.role === "admin";
+  const { data, isLoading, isError } = useLlmCosts(period, { enabled: isAdmin });
 
   if (me.isLoading) {
     return (
@@ -69,7 +68,11 @@ export function CostsSection() {
         onChange={(v) => setPeriod(v as CostPeriod)}
       />
 
-      {isLoading || !data ? (
+      {isError ? (
+        <p className="text-sm text-rose">
+          Не удалось загрузить расходы. Обновите страницу или попробуйте позже.
+        </p>
+      ) : isLoading || !data ? (
         <div className="flex items-center gap-2 text-brand-muted">
           <Loader2 size={16} className="animate-spin" /> Загрузка…
         </div>

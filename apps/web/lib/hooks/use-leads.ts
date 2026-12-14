@@ -86,17 +86,28 @@ const MAX_PAGE_SIZE = 200;
  * начинается с "leads", поэтому оптимистичный перенос между этапами и
  * сброс кэша после правок работают с ним как с обычным списком.
  */
-export function useAllLeads(filters: Omit<LeadFilters, "page" | "page_size"> = {}) {
+export function useAllLeads(
+  filters: Omit<LeadFilters, "page" | "page_size"> = {},
+  options: { enabled?: boolean } = {},
+) {
   return useQuery<LeadListOut>({
     queryKey: ["leads", filters, "all"],
-    queryFn: async () => {
+    enabled: options.enabled ?? true,
+    // `signal` отменяет все страницы разом, когда условия сменились
+    // раньше, чем догрузка закончилась (BUG-49): иначе на каждую букву
+    // поиска уходила своя пачка запросов, и все дорабатывали до конца.
+    queryFn: async ({ signal }) => {
       const first = await api.get<LeadListOut>(
         buildQuery({ ...filters, page: 1, page_size: MAX_PAGE_SIZE }),
+        { signal },
       );
       const pages = Math.ceil(first.total / MAX_PAGE_SIZE);
       const rest = await Promise.all(
         Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
-          api.get<LeadListOut>(buildQuery({ ...filters, page: i + 2, page_size: MAX_PAGE_SIZE })),
+          api.get<LeadListOut>(
+            buildQuery({ ...filters, page: i + 2, page_size: MAX_PAGE_SIZE }),
+            { signal },
+          ),
         ),
       );
       // Лид мог сместиться между страницами, пока они грузились — без дублей.

@@ -23,6 +23,10 @@ vi.mock("@/lib/hooks/use-utm-stats", () => ({
 vi.mock("@/lib/hooks/use-stage-dwell", () => ({
   useStageDwell: () => ({ data: [], isLoading: false }),
 }));
+// Роль в приложении уже загружена шапкой — отдельного запроса страница не делает.
+vi.mock("@/lib/hooks/use-me", () => ({
+  useMe: () => ({ data: { id: "me", role: "head" }, isLoading: false }),
+}));
 
 import ForecastPage from "./page";
 
