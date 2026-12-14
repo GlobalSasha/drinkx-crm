@@ -33,9 +33,9 @@ describe("useAllLeads — доска воронки", () => {
 describe("useAllLeads — без лишних запросов (BUG-49)", () => {
   function wrapper() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    );
+    return function Wrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    };
   }
 
   it("выключенный запрос ничего не отправляет", async () => {

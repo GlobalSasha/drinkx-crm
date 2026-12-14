@@ -122,7 +122,7 @@ function PipelinePageInner() {
     { enabled: Boolean(meQuery.data && activePipelineId) },
   );
 
-  const rawLeads = leadsQuery.data?.items ?? [];
+  const rawLeads = useMemo(() => leadsQuery.data?.items ?? [], [leadsQuery.data]);
   // Проигранные с доски убраны — и в счётчиках фильтров их быть не должно,
   // иначе «Москва (12)» обещает карточки, которых на доске нет.
   const openLeads = useMemo(
