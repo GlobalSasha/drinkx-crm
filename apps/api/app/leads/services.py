@@ -164,6 +164,60 @@ async def current_stage_days(db: AsyncSession, lead: Lead) -> int:
     return max(0, int(math.floor(elapsed / 86400)))
 
 
+async def _check_lead_refs(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    *,
+    source_id: uuid.UUID | None = None,
+    company_id: uuid.UUID | None = None,
+    pipeline_id: uuid.UUID | None = None,
+    stage_id: uuid.UUID | None = None,
+) -> None:
+    """Ссылки лида обязаны вести в то же рабочее пространство.
+
+    Раньше присланный UUID писался как есть: лид можно было привязать к
+    чужому источнику, компании, воронке или этапу (BUG-22). `ValueError`
+    роутер превращает в 400.
+    """
+    from sqlalchemy import select
+
+    from app.companies.models import Company
+    from app.lead_sources.models import LeadSource
+    from app.pipelines.models import Pipeline, Stage
+
+    async def _exists(stmt) -> bool:
+        return (await db.execute(stmt.limit(1))).scalar_one_or_none() is not None
+
+    if source_id is not None and not await _exists(
+        select(LeadSource.id).where(
+            LeadSource.id == source_id, LeadSource.workspace_id == workspace_id
+        )
+    ):
+        raise ValueError("Источник лида не найден")
+    if company_id is not None and not await _exists(
+        select(Company.id).where(
+            Company.id == company_id, Company.workspace_id == workspace_id
+        )
+    ):
+        raise ValueError("Компания не найдена")
+    if pipeline_id is not None and not await _exists(
+        select(Pipeline.id).where(
+            Pipeline.id == pipeline_id, Pipeline.workspace_id == workspace_id
+        )
+    ):
+        raise ValueError("Воронка не найдена")
+    if stage_id is not None:
+        stmt = (
+            select(Stage.id)
+            .join(Pipeline, Pipeline.id == Stage.pipeline_id)
+            .where(Stage.id == stage_id, Pipeline.workspace_id == workspace_id)
+        )
+        if pipeline_id is not None:
+            stmt = stmt.where(Stage.pipeline_id == pipeline_id)
+        if not await _exists(stmt):
+            raise ValueError("Этап не найден в выбранной воронке")
+
+
 async def create_lead(
     db: AsyncSession,
     workspace_id: uuid.UUID,
@@ -175,6 +229,14 @@ async def create_lead(
 
     _validate_enum_fields(payload.priority, payload.deal_type)
     data = payload.model_dump(exclude_none=False)
+    await _check_lead_refs(
+        db,
+        workspace_id,
+        source_id=data.get("source_id"),
+        company_id=data.get("company_id"),
+        pipeline_id=data.get("pipeline_id"),
+        stage_id=data.get("stage_id"),
+    )
 
     # Default placement: position-0 stage of the workspace's default pipeline.
     # Without this, manager-created leads land in no column on the Kanban.
@@ -276,6 +338,13 @@ async def update_lead(
         if not title:
             raise ValueError("Название лида не может быть пустым")
         patch["company_name"] = title
+    await _check_lead_refs(db, workspace_id, source_id=patch.get("source_id"))
+    # Отклонить авто-созданную карточку (кнопка в базе лидов). Вместе со
+    # статусом снимаем владельца и пометку «на проверке»: иначе карточка
+    # оставалась и отклонённой, и закреплённой, и ждущей подтверждения.
+    if patch.get("assignment_status") == "deleted":
+        patch["assigned_to"] = None
+        patch["needs_review"] = False
     # company_profile is the manager-editable AI brief narrative. It lives
     # inside the ai_data JSON, not as a column — merge it so AI signals
     # (coffee/growth/triggers) aren't clobbered. New dict assignment so
@@ -974,8 +1043,10 @@ async def change_pipeline(
 ) -> Lead:
     """Перенести лида в другую воронку.
 
-    Если `stage_id` не указан, лид встаёт на первый этап (position == 0) целевой
-    воронки. `lead.pipeline_id` выставляется ДО вызова движка переходов: гейт
+    Если `stage_id` не указан, лид встаёт на первый рабочий этап целевой
+    воронки. Перенос внутри той же воронки и перенос на этап отказа здесь
+    запрещены: у них свой путь с гейтами и причиной отказа (BUG-22).
+    `lead.pipeline_id` выставляется ДО вызова движка переходов: гейт
     `check_pipeline_match` сверяет воронку лида с воронкой целевого этапа и иначе
     отклонит переход.
     """
@@ -1003,11 +1074,17 @@ async def change_pipeline(
         if to_stage is None:
             raise StageNotFound(stage_id)
     else:
+        # Первый рабочий этап по порядку, а не «этап с position == 0»:
+        # после перестановки этапов нулевой позиции могло не быть вовсе.
         result = await db.execute(
-            select(Stage).where(
+            select(Stage)
+            .where(
                 Stage.pipeline_id == pipeline_id,
-                Stage.position == 0,
+                Stage.is_won.is_(False),
+                Stage.is_lost.is_(False),
             )
+            .order_by(Stage.position.asc())
+            .limit(1)
         )
         to_stage = result.scalar_one_or_none()
         if to_stage is None:
@@ -1016,6 +1093,18 @@ async def change_pipeline(
     # No-op: не пишем историю, если лид уже там, куда его переносят.
     if lead.pipeline_id == pipeline_id and lead.stage_id == to_stage.id:
         return lead
+
+    # Ниже переход идёт с gate_skipped=True. Внутри той же воронки это был
+    # бы обход гейтов, а на этап отказа — закрытие сделки без причины.
+    if lead.pipeline_id == pipeline_id:
+        raise ValueError(
+            "Для смены этапа в той же воронке используйте перенос по этапам"
+        )
+    if to_stage.is_lost:
+        raise ValueError(
+            "Перенос в другую воронку не закрывает сделку: отказ оформляется "
+            "отдельно, с причиной"
+        )
 
     from_pipeline_id = lead.pipeline_id
     from_stage_id = lead.stage_id

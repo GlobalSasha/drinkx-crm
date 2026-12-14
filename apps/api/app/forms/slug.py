@@ -65,10 +65,11 @@ def generate_slug(name: str) -> str:
     suffix = _random_suffix()
     if not base:
         return suffix
-    # Cap base length so the full slug + suffix + dash fits comfortably
-    # under web_forms.slug VARCHAR(100). Headroom for future
-    # workspace-prefix variants.
-    base = base[:80]
+    # База не длиннее 48 символов: вместе с дефисом и суффиксом это 55, и
+    # `form:<slug>` целиком помещается в leads.source VARCHAR(60). При более
+    # длинном slug источник обрезался, и фильтр по форме переставал находить
+    # её лиды (BUG-21).
+    base = base[:48].rstrip("-")
     return f"{base}-{suffix}"
 
 

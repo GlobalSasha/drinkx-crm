@@ -184,6 +184,8 @@ async def get_lead_feed(
         )
     except LeadNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+    except repositories.CursorInvalid:
+        raise _bad_cursor()
     items = [_to_feed_item(act, name) for (act, name) in rows]
     return FeedListOut(
         items=items, next_cursor=next_cursor, has_more=next_cursor is not None
@@ -283,6 +285,8 @@ async def list_activities(
         )
     except LeadNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+    except repositories.CursorInvalid:
+        raise _bad_cursor()
     return ActivityListOut(items=items, next_cursor=next_cursor)  # type: ignore[arg-type]
 
 

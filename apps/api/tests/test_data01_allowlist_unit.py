@@ -38,9 +38,16 @@ def test_selection_rejects_unknown_value():
         LeadSelection(assignment_status="zzz").validate_assignment_status()
 
 
-@pytest.mark.parametrize("value", ASSIGNMENT_STATUSES)
-def test_lead_update_accepts_known_values(value):
-    assert LeadUpdate(assignment_status=value).assignment_status == value
+def test_lead_update_accepts_only_deleted():
+    """Через PATCH карточку можно только отклонить. В пул и обратно её
+    переводят /claim, /unclaim, /transfer и /assign (BUG-22)."""
+    assert LeadUpdate(assignment_status="deleted").assignment_status == "deleted"
+
+
+@pytest.mark.parametrize("value", ["pool", "assigned"])
+def test_lead_update_rejects_pool_and_assigned(value):
+    with pytest.raises(ValueError):
+        LeadUpdate(assignment_status=value)
 
 
 def test_lead_update_rejects_unknown_value():

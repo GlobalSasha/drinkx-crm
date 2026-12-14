@@ -14,6 +14,7 @@ from typing import Any
 
 MAX_ITEMS = 20
 MAX_EQUIPMENT_LEN = 50
+MAX_QUANTITY = 100_000  # та же граница, что у DealItem.quantity в схемах
 
 
 def normalize_items(raw: list[Any] | None) -> list[dict]:
@@ -27,6 +28,10 @@ def normalize_items(raw: list[Any] | None) -> list[dict]:
             equipment, quantity = getattr(it, "equipment", None), getattr(it, "quantity", None)
         equipment = (equipment or "").strip()[:MAX_EQUIPMENT_LEN] or None
         quantity = int(quantity) if quantity else None
+        # Число вне границ не пишем вовсе: `LeadOut` проверяет позиции на
+        # чтении, и одна такая запись ломала карточку навсегда (BUG-20).
+        if quantity is not None and not 0 < quantity <= MAX_QUANTITY:
+            quantity = None
         if equipment is None and quantity is None:
             continue
         items.append({"equipment": equipment, "quantity": quantity})

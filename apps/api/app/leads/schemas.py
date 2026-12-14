@@ -83,8 +83,10 @@ class LeadUpdate(BaseModel):
     blocker: str | None = None
     next_step: str | None = None
     next_action_at: datetime | None = None
-    pipeline_id: UUID | None = None
-    stage_id: UUID | None = None
+    # `pipeline_id` и `stage_id` здесь нет намеренно: этап меняет только
+    # POST /leads/{id}/move-stage, воронку — POST /leads/{id}/pipeline. Через
+    # PATCH они обходили гейты, причину отказа, историю и автоматизации
+    # (BUG-22). Присланные поля pydantic молча отбрасывает.
     # Manager-editable AI brief narrative. Not a column — merged into
     # ai_data["company_profile"] by the service so AI signals survive.
     company_profile: str | None = None
@@ -110,11 +112,21 @@ class LeadUpdate(BaseModel):
         """Статус — это инвариант, по которому вся система делит карточки на
         пул и закреплённые (`app/team`, `app/company`, `app/daily_plan`…).
         Раньше PATCH писал в колонку любую присланную строку, и такая
-        карточка молча выпадала из обоих представлений."""
+        карточка молча выпадала из обоих представлений.
+
+        Через PATCH карточку можно только отклонить (`deleted`). В пул и
+        обратно её переводят /claim, /unclaim, /transfer и /assign — там
+        права, блокировки и запись в ленту (BUG-22)."""
         if value is not None and value not in ASSIGNMENT_STATUSES:
             raise ValueError(
                 "Недопустимое значение assignment_status: "
                 f"{value!r}. Допустимы: {', '.join(ASSIGNMENT_STATUSES)}"
+            )
+        if value is not None and value != "deleted":
+            raise ValueError(
+                "Через PATCH карточку можно только отклонить "
+                "(assignment_status='deleted'). Взять, вернуть в пул или "
+                "передать — отдельными действиями."
             )
         return value
 
@@ -416,13 +428,18 @@ class DealPatchIn(BaseModel):
     omitted fields stay unchanged. Pass null to clear a single field."""
 
     commercial_model: CommercialModel | None = None
-    deal_amount: Decimal | None = None
+    # Границы те же, что у колонки Numeric(12, 2) и у DealItem.quantity.
+    # Без них значение сохранялось, а потом каждое чтение карточки падало
+    # на проверке ответа (BUG-20).
+    deal_amount: Decimal | None = Field(
+        default=None, ge=0, le=Decimal("9999999999.99"), allow_inf_nan=False
+    )
     expected_close_month: date | None = None
     # Список позиций целиком заменяет прежний. Старая пара
     # deal_quantity / deal_equipment ещё принимается для старых клиентов,
     # но только пока у лида не больше одной позиции.
     deal_items: list[DealItem] | None = Field(default=None, max_length=20)
-    deal_quantity: int | None = None
+    deal_quantity: int | None = Field(default=None, ge=0, le=100_000)
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
 
@@ -550,8 +567,8 @@ class ForecastOut(BaseModel):
 class LeadPipelineChangeIn(BaseModel):
     """Перенос лида в другую воронку.
 
-    `stage_id` необязателен: если он не указан, лид встаёт на первый этап
-    (position == 0) целевой воронки.
+    `stage_id` необязателен: если он не указан, лид встаёт на первый рабочий
+    этап целевой воронки.
     """
 
     pipeline_id: UUID

@@ -793,6 +793,14 @@ async def create_activity(
     payload_dict = {
         k: v for k, v in payload_dict.items() if k not in _SERVER_ONLY_FIELDS
     }
+    # По `payload_json.received_at` лента сортируется, и ставит его только
+    # приём писем. Присланная клиентом строка-не-дата роняла ленту лида
+    # навсегда (BUG-24).
+    client_payload = payload_dict.get("payload_json")
+    if isinstance(client_payload, dict) and "received_at" in client_payload:
+        payload_dict["payload_json"] = {
+            k: v for k, v in client_payload.items() if k != "received_at"
+        }
     if is_task:
         # Срок необязателен. Он требовался только здесь, и та же задача,
         # заведённая через POST /tasks, сохранялась без срока — один и тот

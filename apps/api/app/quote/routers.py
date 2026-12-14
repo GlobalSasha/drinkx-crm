@@ -171,9 +171,12 @@ async def create_lead_quote(
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> QuoteOut:
-    quote = await services.create_quote(
-        db, user.workspace_id, lead_id, user.id, payload.model_dump()
-    )
+    try:
+        quote = await services.create_quote(
+            db, user.workspace_id, lead_id, user.id, payload.model_dump()
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
     return quote  # type: ignore[return-value]
 
@@ -204,6 +207,8 @@ async def update_quote(
         )
     except services.QuoteNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quote not found")
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
     return quote  # type: ignore[return-value]
 
