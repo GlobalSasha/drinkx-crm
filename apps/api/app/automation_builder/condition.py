@@ -18,6 +18,7 @@ even if internal columns get renamed.
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import structlog
@@ -51,9 +52,22 @@ def _resolve(lead: Lead, field: str) -> Any:
 _UNKNOWN = object()
 
 
+def _as_comparable(v: Any) -> Any:
+    """UUID → str. У лида `stage_id`/`pipeline_id` — объекты UUID, а в
+    condition_json лежат строки из JSON; `UUID(...) == "..."` в Python
+    всегда False, и правила по этапу и воронке не работали (BUG-43)."""
+    if isinstance(v, uuid.UUID):
+        return str(v)
+    if isinstance(v, (list, tuple)):
+        return [str(x) if isinstance(x, uuid.UUID) else x for x in v]
+    return v
+
+
 def _check_op(op: str, lhs: Any, rhs: Any) -> bool:
     """Apply one comparison. Returns False on type errors so a
     misconfigured condition can't crash the hot path."""
+    lhs = _as_comparable(lhs)
+    rhs = _as_comparable(rhs)
     try:
         if op == "eq":
             return lhs == rhs

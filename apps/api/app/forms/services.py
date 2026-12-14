@@ -196,6 +196,21 @@ async def get_form_or_404(
     return form
 
 
+# Поля формы, которые можно очистить, прислав null в PATCH.
+_NULLABLE_FORM_FIELDS = frozenset(
+    {
+        "target_pipeline_id",
+        "target_stage_id",
+        "redirect_url",
+        "default_assignee_id",
+        "notify_email",
+        "source_label",
+        "autoreply_subject",
+        "autoreply_body",
+    }
+)
+
+
 async def update_form(
     session: AsyncSession,
     *,
@@ -208,11 +223,12 @@ async def update_form(
     )
     cleaned: dict[str, Any] = {}
     for k, v in patch.items():
-        if v is None and k != "is_active":
-            # Treat None as "leave alone" except for is_active where
-            # None still means "leave alone" — we can't disambiguate
-            # PATCH-omit from PATCH-with-null in HTTP, so we use the
-            # presence of the key in the input dict.
+        # Роутер собирает patch через `exclude_unset=True`, поэтому ключ
+        # с None — это явная просьба очистить поле. Раньше любой None
+        # пропускался, и ответственного, ссылку «спасибо», почту для
+        # уведомлений и т. п. нельзя было стереть (BUG-44). Для полей,
+        # которые не могут быть пустыми, None по-прежнему значит «не менять».
+        if v is None and k not in _NULLABLE_FORM_FIELDS:
             continue
         if k == "fields_json" and v is not None:
             cleaned[k] = [

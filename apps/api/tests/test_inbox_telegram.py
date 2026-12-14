@@ -62,7 +62,7 @@ async def test_parse_webhook_direct_message():
 
     assert payload.channel == "telegram"
     assert payload.direction == "inbound"
-    assert payload.external_id == "tg_42"
+    assert payload.external_id == "tg_555000_42"  # id чата + id сообщения (BUG-41)
     assert payload.sender_id == "555000"
     assert payload.body == "Здравствуйте, я по поводу пилота"
 
@@ -86,7 +86,7 @@ async def test_parse_webhook_business_message():
     adapter = TelegramAdapter(bot_token="fake")
     payload = await adapter.parse_webhook(raw)
 
-    assert payload.external_id == "tg_99"
+    assert payload.external_id == "tg_777111_99"
     assert payload.sender_id == "777111"
     assert payload.body == "Сколько стоит станция?"
 
@@ -108,7 +108,7 @@ async def test_parse_webhook_tolerates_missing_text():
     adapter = TelegramAdapter(bot_token="fake")
     payload = await adapter.parse_webhook(raw)
 
-    assert payload.external_id == "tg_7"
+    assert payload.external_id == "tg_1_7"
     assert payload.sender_id == "1"
     assert payload.body == ""
 
@@ -150,7 +150,7 @@ async def test_adapter_send_posts_to_bot_api_and_returns_external_id():
             )
         )
 
-    assert ext_id == "tg_555"
+    assert ext_id == "tg_123_555"  # тот же формат, что у входящих (BUG-41)
     assert captured["url"].endswith("/botTKN/sendMessage")
     assert captured["json"] == {"chat_id": "123", "text": "Привет"}
 
