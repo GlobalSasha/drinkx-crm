@@ -198,6 +198,11 @@ services:
     build:
       context: ../../apps/web
       dockerfile: Dockerfile
+      # Корень репозитория — только ради pnpm-lock.yaml, pnpm-workspace.yaml и
+      # корневого package.json: по ним образ ставит библиотеки строго тех
+      # версий, что в lockfile (см. apps/web/Dockerfile, стадия deps).
+      additional_contexts:
+        workspace: ../..
       # NEXT_PUBLIC_* must be passed as build args — Next.js inlines them at
       # build time. Runtime `environment:` below is kept as belt-and-suspenders
       # for any server-side code that reads from process.env at runtime.
