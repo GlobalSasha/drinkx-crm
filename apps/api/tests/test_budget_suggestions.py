@@ -274,3 +274,47 @@ async def test_other_workspace_suggestion_is_not_found(db, workspace, user):
     await db.refresh(lead)
     assert sug.status == "pending" and lead.deal_amount is None
     assert (await budget_svc.company_budget(db, workspace_id=other.id))["suggestions_total"] == 0
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_ingest_skips_quantity_the_card_already_has_and_keeps_quote_date(db, workspace, user):
+    # Как у «Мамуки»: в карточке уже 1 шт, а в старом комментарии «2 комплекса».
+    st = await _setup(db, workspace, user)
+    lead = await _lead(db, workspace, st, st["Думают"], "Mamuka", None, None, user, deal_quantity=1)
+    old = await _comment(db, lead, user, "предварительный запрос — 2 комплекса", days_ago=70)
+
+    res = await sug_svc.store_suggestions(db, workspace_id=workspace.id, items=[
+        _item(lead, "2 комплекса", quantity=2),
+    ])
+    assert res == {"stored": 0, "dropped": 1}
+
+    res = await sug_svc.store_suggestions(db, workspace_id=workspace.id, items=[
+        _item(lead, "2 комплекса", quantity=2, close_month=_next_month()),
+    ])
+    assert res["stored"] == 1
+    s = (await db.execute(BudgetSuggestion.__table__.select())).one()
+    assert s.quantity is None and s.close_month == _next_month()
+    assert s.quote_at == old.created_at
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_budget_hides_fields_filled_after_the_suggestion(db, workspace, user):
+    # Подсказка лежит с ночи, а днём менеджер сам заполнил карточку.
+    st = await _setup(db, workspace, user)
+    filled = await _lead(db, workspace, st, st["Думают"], "Filled", 500, None, user, deal_quantity=1)
+    part = await _lead(db, workspace, st, st["Думают"], "Part", None, None, user, deal_quantity=1)
+    db.add_all([
+        BudgetSuggestion(workspace_id=workspace.id, lead_id=filled.id, amount=900, quantity=2, quote="f"),
+        BudgetSuggestion(workspace_id=workspace.id, lead_id=part.id, quantity=2,
+                         close_month=_next_month(), quote="p"),
+    ])
+    await db.flush()
+
+    out = await budget_svc.company_budget(db, workspace_id=workspace.id)
+
+    assert out["suggestions_total"] == 1
+    (s,) = out["suggestions"]
+    assert s["company_name"] == "Part"
+    assert s["quantity"] is None and s["close_month"] == _next_month()

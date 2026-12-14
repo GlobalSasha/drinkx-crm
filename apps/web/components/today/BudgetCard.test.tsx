@@ -10,7 +10,7 @@ vi.mock("@/lib/hooks/use-company", () => ({
   useDecideBudgetSuggestion: () => ({ mutate: decideMock, isPending: false, isError: false, variables: undefined }),
 }));
 
-import { BudgetCard, formatMoney, monthLabel, monthPassed } from "./BudgetCard";
+import { BudgetCard, formatMoney, monthLabel, monthPassed, quoteAge } from "./BudgetCard";
 
 const data: CompanyBudget = {
   total_amount: 9_120_000,
@@ -129,5 +129,19 @@ describe("«Когда могут подписать»", () => {
     const now = new Date("2026-12-13T12:00:00");
     expect(monthPassed("2026-10-01", now)).toBe(true);
     expect(monthPassed("2026-12-01", now)).toBe(false);
+  });
+});
+
+describe("quoteAge", () => {
+  const now = new Date("2026-12-14T12:00:00");
+  it("свежий комментарий — просто дата", () => {
+    expect(quoteAge("2026-11-24T10:00:00Z", now)).toEqual({ text: "из комментария 24 ноября", stale: false });
+  });
+  it("старше 60 дней — помечен", () => {
+    expect(quoteAge("2026-07-08T10:00:00Z", now)).toEqual({ text: "из комментария 8 июля", stale: true });
+  });
+  it("прошлый год — с годом; без даты — ничего", () => {
+    expect(quoteAge("2025-12-01T10:00:00Z", now)?.text).toBe("из комментария 1 декабря 2025 г.");
+    expect(quoteAge(null, now)).toBeNull();
   });
 });

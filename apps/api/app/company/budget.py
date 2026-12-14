@@ -57,28 +57,29 @@ SUGGESTIONS_LIMIT = 10
 
 
 async def _pending_suggestions(db: AsyncSession, params: dict) -> tuple[list[dict], int]:
-    """Pending AI suggestions of leads that are still in a budget tier."""
-    where = "s.workspace_id = :ws AND s.status = 'pending' AND t.tier IS NOT NULL"
-    total = (
-        await db.execute(
-            text(
-                f"""SELECT count(*) FROM budget_suggestions s
-                    JOIN ({_BASE}) t ON t.id = s.lead_id WHERE {where}"""
-            ),
-            params,
-        )
-    ).scalar_one()
+    """Pending AI suggestions of leads that are still in a budget tier.
+
+    Поле, которое в карточке уже заполнено (или месяц, который прошёл), из
+    подсказки убирается: подсказка, где ничего не осталось, не показывается.
+    Так подсказка не спорит с карточкой, даже если её заполнили после ночи."""
+    fields = f"""
+        SELECT s.id, s.lead_id, s.created_at, s.quote, s.quote_at,
+               t.company_name, t.stage_name, t.tier,
+               CASE WHEN t.deal_amount > 0 THEN NULL ELSE s.amount END AS amount,
+               CASE WHEN COALESCE(l.deal_quantity, 0) > 0 THEN NULL ELSE s.quantity END AS quantity,
+               CASE WHEN t.expected_close_month IS NOT NULL
+                      OR s.close_month < date_trunc('month', now())::date
+                    THEN NULL ELSE s.close_month END AS close_month
+        FROM budget_suggestions s
+        JOIN ({_BASE}) t ON t.id = s.lead_id
+        JOIN leads l ON l.id = s.lead_id
+        WHERE s.workspace_id = :ws AND s.status = 'pending' AND t.tier IS NOT NULL"""
+    live = f"""({fields}) v
+        WHERE v.amount IS NOT NULL OR v.quantity IS NOT NULL OR v.close_month IS NOT NULL"""
+    total = (await db.execute(text(f"SELECT count(*) FROM {live}"), params)).scalar_one()
     rows = (
         await db.execute(
-            text(
-                f"""SELECT s.id, s.lead_id, t.company_name, t.stage_name,
-                           s.amount, s.quantity, s.close_month, s.quote
-                    FROM budget_suggestions s
-                    JOIN ({_BASE}) t ON t.id = s.lead_id
-                    WHERE {where}
-                    ORDER BY s.created_at DESC
-                    LIMIT {SUGGESTIONS_LIMIT}"""
-            ),
+            text(f"SELECT * FROM {live} ORDER BY v.created_at DESC LIMIT {SUGGESTIONS_LIMIT}"),
             params,
         )
     ).mappings().all()
@@ -93,6 +94,7 @@ async def _pending_suggestions(db: AsyncSession, params: dict) -> tuple[list[dic
                 "quantity": r["quantity"],
                 "close_month": r["close_month"],
                 "quote": r["quote"],
+                "quote_at": r["quote_at"],
             }
             for r in rows
         ],
