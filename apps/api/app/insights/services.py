@@ -26,11 +26,15 @@ MAX_ATTEMPTS = 3
 QUOTES_PER_ITEM = 5
 GROUP_ORDER = ["objection", "question", "interest", "competitor", "contact"]
 
-# A manager comment: typed by a person, not archived, on a live lead.
+# A manager comment: typed by a person, not archived, on a live lead, with
+# some text in it. Blank ones are cut in SQL, before any LIMIT: they never get
+# a scan row, so otherwise they would sit in the oldest slots of the queue
+# for good and nothing behind them would ever be tagged.
 _COMMENT_TEXT = "COALESCE(NULLIF(a.body, ''), a.payload_json->>'text', '')"
-_COMMENT_WHERE = """
+_COMMENT_WHERE = f"""
     a.type = 'comment' AND a.user_id IS NOT NULL AND a.archived_at IS NULL
     AND l.workspace_id = :wid AND l.deleted_at IS NULL
+    AND btrim({_COMMENT_TEXT}, E' \\t\\n\\r') <> ''
 """
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -202,12 +206,15 @@ async def voice(
 
     counts = (await db.execute(text(f"""
         SELECT count(*) AS total,
-               count(*) FILTER (WHERE s.activity_id IS NULL OR s.status <> 'done') AS pending
+               count(*) FILTER (
+                   WHERE s.activity_id IS NULL
+                      OR (s.status = 'failed' AND s.attempts < :max_attempts)
+               ) AS pending
         FROM activities a
         JOIN leads l ON l.id = a.lead_id
         LEFT JOIN comment_insight_scans s ON s.activity_id = a.id
         WHERE {_COMMENT_WHERE} AND a.created_at >= :cur_from
-    """), {"wid": workspace_id, "cur_from": cur_from})).one()
+    """), {"wid": workspace_id, "cur_from": cur_from, "max_attempts": MAX_ATTEMPTS})).one()
 
     last_scan = (await db.execute(
         select(CommentInsightScan.scanned_at)

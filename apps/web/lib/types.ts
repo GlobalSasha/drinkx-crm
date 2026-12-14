@@ -300,8 +300,18 @@ export interface DigestItem {
 export type BudgetTierKey = "contract" | "close" | "thinking";
 
 export interface CompanyBudget {
+  /** Только продажи (разовые суммы). Аренда — отдельно, в total_rental_mrr. */
   total_amount: number;
-  tiers: { key: BudgetTierKey; label: string; deals: number; with_amount: number; amount: number }[];
+  /** Аренда, ₽ в месяц. С продажами не складывается. */
+  total_rental_mrr?: number;
+  tiers: {
+    key: BudgetTierKey;
+    label: string;
+    deals: number;
+    with_amount: number;
+    amount: number;
+    rental_mrr?: number;
+  }[];
   /** month — первое число месяца (YYYY-MM-DD); null — месяц не указан. */
   months: { month: string | null; contract: number; close: number; thinking: number }[];
   gaps: {

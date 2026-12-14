@@ -10,13 +10,15 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
+from pydantic import ValidationError
+
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.leads.deal_items import items_from_legacy, set_deal_items
 from app.company.budget import tier_base
 from app.insights.models import BudgetSuggestion
-from app.insights.schemas import BudgetSuggestionIn
+from app.insights.schemas import BudgetSuggestionChecked, BudgetSuggestionIn
 from app.insights.services import scrub
 from app.leads.models import Lead
 
@@ -143,7 +145,14 @@ async def store_suggestions(
     this_month = date.today().replace(day=1)
     stored = dropped = 0
     seen: set[uuid.UUID] = set()
-    for item in items:
+    for raw in items:
+        # ИИ иногда отдаёт поле не того вида («2027-03» вместо даты). Такая
+        # строка отбрасывается одна, остальная пачка сохраняется.
+        try:
+            item = BudgetSuggestionChecked.model_validate(raw.model_dump())
+        except ValidationError:
+            dropped += 1
+            continue
         lead = leads.get(item.lead_id)
         quote = " ".join((item.quote or "").split())
         if lead is None or item.lead_id in seen or not quote or len(quote) > MAX_QUOTE:
@@ -224,7 +233,7 @@ async def decide(
 ) -> uuid.UUID | None:
     """Accept (fill only the lead's empty fields) or dismiss a pending
     suggestion. Returns the lead id, or None when there is nothing to decide
-    (not in this workspace, not pending, lead gone). Caller commits."""
+    (not in this workspace, not pending, lead gone, merged or rejected). Caller commits."""
     sug = (
         await db.execute(
             select(BudgetSuggestion)
@@ -241,18 +250,28 @@ async def decide(
     if accept:
         lead = (
             await db.execute(
-                select(Lead).where(
+                select(Lead)
+                .where(
                     Lead.id == sug.lead_id,
                     Lead.workspace_id == workspace_id,
                     Lead.deleted_at.is_(None),
+                    Lead.archived_at.is_(None),
+                    Lead.assignment_status != "deleted",
                 )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if lead is None:
             return None
         if sug.amount and (lead.deal_amount is None or lead.deal_amount <= 0):
             lead.deal_amount = sug.amount
-        if sug.close_month and lead.expected_close_month is None:
+        # Прошедший месяц карточка /today уже не показывает — и в лид он не
+        # пишется, даже если подсказку приняли вместе с суммой.
+        if (
+            sug.close_month
+            and lead.expected_close_month is None
+            and sug.close_month >= date.today().replace(day=1)
+        ):
             lead.expected_close_month = sug.close_month
         if sug.quantity and not lead.deal_quantity and len(lead.deal_items or []) <= 1:
             # Количество из подсказки ложится в единственную позицию

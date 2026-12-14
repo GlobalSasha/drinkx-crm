@@ -123,6 +123,7 @@ quote — ДОСЛОВНАЯ цитата из комментария (до 200 
 {"items": [{"ref": "L1", "amount": null, "quantity": 4, "close_month": "2027-03-01", "quote": "..."}]}"""
 
 BUDGET_BATCH = 15
+BUDGET_POST_BATCH = 100  # подсказок в одной отправке в CRM
 
 
 def log(msg: str) -> None:
@@ -255,8 +256,22 @@ def write_budget(key: str, dry_run: bool) -> None:
     if dry_run:
         print(json.dumps(items, ensure_ascii=False, indent=1))
         return
-    res = crm("POST", "/worker/v1/insights/budget-suggestions", key, {"items": items})
-    log(f"бюджет: сделок без суммы или месяца {len(leads)}, подсказок {len(items)}, {res}")
+    # Пачками: одна неудачная отправка не уносит подсказки всей ночи.
+    stored = dropped = failed = 0
+    for i in range(0, len(items), BUDGET_POST_BATCH):
+        try:
+            res = crm("POST", "/worker/v1/insights/budget-suggestions", key,
+                      {"items": items[i:i + BUDGET_POST_BATCH]})
+        except Exception as exc:  # noqa: BLE001 — остальные пачки всё равно отправим
+            log(f"бюджет: пачка подсказок не принята: {exc}")
+            failed += 1
+            continue
+        stored += res.get("stored", 0)
+        dropped += res.get("dropped", 0)
+    log(f"бюджет: сделок без суммы или месяца {len(leads)}, подсказок {len(items)}, "
+        f"сохранено {stored}, отброшено {dropped}")
+    if failed:
+        raise RuntimeError(f"бюджет: не принято пачек подсказок: {failed}")
 
 
 def run(dry_run: bool, limit: int, digest_only: bool, budget_only: bool = False) -> int:

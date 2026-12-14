@@ -68,6 +68,29 @@ describe("BudgetCard", () => {
     expect(screen.getByText("Показаны 1 из 40. Остальные — в воронке на тех же этапах.")).toBeInTheDocument();
   });
 
+  it("аренда — отдельной строкой, с продажами не складывается", () => {
+    budgetMock.mockReturnValue({
+      data: {
+        ...data,
+        total_rental_mrr: 75_000,
+        tiers: data.tiers.map((t) => (t.key === "contract" ? { ...t, rental_mrr: 30_000 } : t)),
+      },
+      isLoading: false,
+      isError: false,
+    });
+    render(<BudgetCard />);
+    expect(screen.getByText("9,1 млн")).toBeInTheDocument(); // итог — только продажи
+    expect(screen.getByText("+ 75 тыс/мес аренда")).toBeInTheDocument();
+    expect(screen.getByText("+ 30 тыс/мес аренда")).toBeInTheDocument();
+    expect(screen.getAllByText(/аренда/)).toHaveLength(2); // у групп без аренды строки нет
+  });
+
+  it("без аренды строки про аренду нет", () => {
+    budgetMock.mockReturnValue({ data, isLoading: false, isError: false });
+    render(<BudgetCard />);
+    expect(screen.queryByText(/аренда/)).not.toBeInTheDocument();
+  });
+
   it("подсказки ИИ: факты, цитата, принять/скрыть", () => {
     budgetMock.mockReturnValue({
       data: {

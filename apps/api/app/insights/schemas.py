@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -200,15 +201,28 @@ class BudgetSourceOut(BaseModel):
 
 
 class BudgetSuggestionIn(BaseModel):
+    """One suggestion as the worker sent it. Deliberately loose: the fields
+    come from an LLM, and one odd value must not 422 the whole nightly batch.
+    `store_suggestions` checks each item with BudgetSuggestionChecked and
+    drops the ones that do not fit."""
+
+    lead_id: Any = None
+    amount: Any = None
+    quantity: Any = None
+    close_month: Any = None
+    quote: Any = None
+
+
+class BudgetSuggestionChecked(BaseModel):
     lead_id: uuid.UUID
     amount: float | None = None
     quantity: int | None = None
     close_month: date | None = None
-    quote: str = ""
+    quote: str | None = None
 
 
 class BudgetSuggestionsIn(BaseModel):
-    items: list[BudgetSuggestionIn] = Field(default_factory=list, max_length=200)
+    items: list[BudgetSuggestionIn] = Field(default_factory=list, max_length=1000)
 
 
 class BudgetSuggestionsInOut(BaseModel):

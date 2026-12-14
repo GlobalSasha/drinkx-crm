@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_admin_or_head
@@ -99,7 +99,10 @@ async def digest_ingest(
     ctx: Annotated[ServiceContext, Depends(require_service_key(SCOPE))] = ...,
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
 ) -> DigestInOut:
-    result = await digest_svc.store_digest(db, workspace_id=ctx.workspace_id, payload=payload)
+    try:
+        result = await digest_svc.store_digest(db, workspace_id=ctx.workspace_id, payload=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     await db.commit()
     return DigestInOut(**result)
 
