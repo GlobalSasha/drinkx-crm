@@ -258,7 +258,7 @@ if POSTGRES_AVAILABLE and PYTEST_ASYNCIO_AVAILABLE:
 
         u = User(
             workspace_id=workspace.id,
-            email=f"mgr-{uuid.uuid4().hex[:8]}@test.com",
+            email=f"mgr-{uuid.uuid4().hex}@test.com",
             name="Manager",
             role="manager",
         )
@@ -273,7 +273,7 @@ if POSTGRES_AVAILABLE and PYTEST_ASYNCIO_AVAILABLE:
 
         u = User(
             workspace_id=workspace.id,
-            email=f"admin-{uuid.uuid4().hex[:8]}@test.com",
+            email=f"admin-{uuid.uuid4().hex}@test.com",
             name="Admin",
             role="admin",
         )

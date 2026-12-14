@@ -43,7 +43,7 @@ async def _user(db, workspace_id, role):
 
     user = User(
         workspace_id=workspace_id,
-        email=f"{role}-{uuid.uuid4().hex[:6]}@example.com",
+        email=f"{role}-{uuid.uuid4().hex}@example.com",
         name=role,
         role=role,
     )

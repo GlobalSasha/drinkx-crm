@@ -250,7 +250,7 @@ async def test_managers_includes_idle_manager_with_zeros(db, workspace, user):
 
     idle = User(
         workspace_id=workspace.id,
-        email=f"idle-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"idle-{uuid.uuid4().hex}@test.com",
         name="AAA Idle",  # sorts before "Manager" when minutes tie at 0
         role="manager",
     )
@@ -294,13 +294,13 @@ async def test_roster_keeps_head_and_skips_admin(db, workspace, user):
 
     head = User(
         workspace_id=workspace.id,
-        email=f"head-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"head-{uuid.uuid4().hex}@test.com",
         name="AAA Head",
         role="head",
     )
     admin = User(
         workspace_id=workspace.id,
-        email=f"admin-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"admin-{uuid.uuid4().hex}@test.com",
         name="AAB Admin",
         role="admin",
     )

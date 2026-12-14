@@ -83,7 +83,7 @@ async def mailboxes(monkeypatch):
         for _ in range(2):
             user = User(
                 workspace_id=ws.id,
-                email=f"mbox-{uuid.uuid4().hex[:8]}@test.com",
+                email=f"mbox-{uuid.uuid4().hex}@test.com",
                 name="Менеджер",
                 role="manager",
             )

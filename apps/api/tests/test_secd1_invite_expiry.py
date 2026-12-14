@@ -104,7 +104,7 @@ async def test_expired_invite_is_a_real_db_noop_new_user_rejected(db, workspace)
 
     await _pin_as_oldest_workspace(db, workspace.id)
 
-    email = f"expired-{uuid.uuid4().hex[:6]}@example.com"
+    email = f"expired-{uuid.uuid4().hex}@example.com"
     await _invite(
         db,
         workspace.id,
@@ -136,7 +136,7 @@ async def test_not_yet_expired_invite_is_a_real_db_admit_new_user_joins(db, work
 
     await _pin_as_oldest_workspace(db, workspace.id)
 
-    email = f"ontime-{uuid.uuid4().hex[:6]}@example.com"
+    email = f"ontime-{uuid.uuid4().hex}@example.com"
     await _invite(
         db,
         workspace.id,
