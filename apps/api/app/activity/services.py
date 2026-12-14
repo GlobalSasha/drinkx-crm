@@ -776,13 +776,23 @@ async def create_activity(
     from app.leads.access import is_participant, may_manage_lead
 
     # Участник лида (не ответственный) пишет в ленту только своё: комментарий,
-    # звонок, задачу, файл. Смену этапа и системные строки — нет.
+    # звонок, задачу. Смену этапа и системные строки — нет.
     if (
         payload_dict.get("type") not in _PARTICIPANT_TYPES
         and not may_manage_lead(actor, lead)
         and await is_participant(db, lead_id=lead.id, user_id=actor.id)
     ):
         raise ActivityForbidden(lead_id)
+    if payload_dict.get("type") not in _CLIENT_CREATABLE_TYPES:
+        # Файлы появляются только через загрузку (POST /leads/{id}/files),
+        # смены этапа и системные строки пишет сам сервер (BUG-01).
+        raise ValueError(
+            f"Activity type '{payload_dict.get('type')}' cannot be created directly"
+        )
+    # Ключ файла и идентификатор письма задаёт только сервер.
+    payload_dict = {
+        k: v for k, v in payload_dict.items() if k not in _SERVER_ONLY_FIELDS
+    }
     if is_task:
         # Срок необязателен. Он требовался только здесь, и та же задача,
         # заведённая через POST /tasks, сохранялась без срока — один и тот
@@ -834,9 +844,22 @@ _PARTICIPANT_TYPES = {
     ActivityType.comment.value,
     ActivityType.task.value,
     ActivityType.phone.value,
-    ActivityType.file.value,
     ActivityType.reminder.value,
 }
+
+# Что клиент вправе создать через POST /leads/{id}/activities. Остальные типы
+# (file, system, stage_change, score_update, form_submission, ai_suggestion,
+# lead_assigned, enrichment_done) пишет только сервер.
+_CLIENT_CREATABLE_TYPES = {
+    ActivityType.comment.value,
+    ActivityType.task.value,
+    ActivityType.phone.value,
+    ActivityType.reminder.value,
+    ActivityType.email.value,
+    ActivityType.tg.value,
+}
+
+_SERVER_ONLY_FIELDS = ("file_url", "file_kind", "gmail_message_id")
 
 
 def effective_assignee_id(activity: Activity, lead=None) -> uuid.UUID | None:

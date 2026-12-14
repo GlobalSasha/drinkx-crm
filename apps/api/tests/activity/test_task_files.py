@@ -84,12 +84,16 @@ async def test_delete_swallows_storage_failure(monkeypatch):
     db.delete = AsyncMock()
     fake_client = SimpleNamespace(delete=AsyncMock(side_effect=StorageError("500")))
     monkeypatch.setattr(svc, "get_storage_client", lambda: fake_client)
+    ws = uuid.UUID("44444444-4444-4444-4444-444444444444")
+    lead = uuid.UUID("55555555-5555-5555-5555-555555555555")
+    act = uuid.UUID("66666666-6666-6666-6666-666666666666")
     activity = SimpleNamespace(
         type=ActivityType.file.value,
-        file_url="ws/lead/act/file.pdf",
-        id=uuid.UUID("66666666-6666-6666-6666-666666666666"),
+        file_url=f"{ws}/{lead}/{act}/file.pdf",
+        id=act,
+        lead_id=lead,
     )
-    await svc.delete_file_activity(db, activity)  # must not raise
+    await svc.delete_file_activity(db, activity, workspace_id=ws)  # must not raise
     fake_client.delete.assert_awaited_once()
     db.delete.assert_awaited_once_with(activity)
 
@@ -98,4 +102,4 @@ async def test_delete_swallows_storage_failure(monkeypatch):
 async def test_signed_download_url_rejects_non_file_activity():
     activity = SimpleNamespace(type="comment", file_url="ws/lead/act/file.pdf")
     with pytest.raises(ValueError):
-        await svc.signed_download_url(activity)
+        await svc.signed_download_url(activity, workspace_id=uuid.uuid4())
