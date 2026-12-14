@@ -412,6 +412,9 @@ async def selection_conditions(
     conds = [
         Lead.workspace_id == workspace_id,
         Lead.deleted_at.is_(None),
+        # Влитые дубли (archived_at) — не часть базы: иначе их видно в пуле,
+        # в счётчиках и выгрузке, и их можно раздать повторно (BUG-32).
+        Lead.archived_at.is_(None),
     ]
 
     if selection.assignment_status:

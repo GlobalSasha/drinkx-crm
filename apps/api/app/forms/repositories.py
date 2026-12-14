@@ -147,12 +147,22 @@ async def channel_analytics(
             WebForm.id.label("form_id"),
             func.coalesce(WebForm.source_label, WebForm.name).label("channel"),
             func.count(func.distinct(FormSubmission.id)).label("submissions"),
-            func.count(func.distinct(FormSubmission.lead_id)).label("leads"),
+            func.count(func.distinct(Lead.id)).label("leads"),
             won.label("won"),
         )
         .select_from(WebForm)
         .outerjoin(FormSubmission, and_(*sub_on))
-        .outerjoin(Lead, Lead.id == FormSubmission.lead_id)
+        # Лиды из корзины и влитые дубли в «лидах канала» не считаем
+        # (BUG-32). Условие в JOIN, а не в WHERE: форма без живых лидов
+        # остаётся в отчёте со своими заявками.
+        .outerjoin(
+            Lead,
+            and_(
+                Lead.id == FormSubmission.lead_id,
+                Lead.deleted_at.is_(None),
+                Lead.archived_at.is_(None),
+            ),
+        )
         .where(WebForm.workspace_id == workspace_id)
         .group_by(WebForm.id, func.coalesce(WebForm.source_label, WebForm.name))
     )

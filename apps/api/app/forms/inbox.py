@@ -55,6 +55,7 @@ def _pending(q):
         .outerjoin(Stage, Lead.stage_id == Stage.id)
         .where(
             Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
             (Lead.stage_id.is_(None)) | (Stage.position == first_position),
         )
     )

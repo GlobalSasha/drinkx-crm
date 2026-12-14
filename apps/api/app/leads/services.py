@@ -499,15 +499,32 @@ async def transfer_lead(
     if target is None:
         raise TransferTargetInvalid(to_user_id)
 
-    old_assigned_to = lead.assigned_to
     transferred = await repo.transfer_lead(db, lead, to_user_id, comment=comment)
+    # Прежнего владельца берём из строки, прочитанной под блокировкой: при
+    # двух одновременных передачах значение до блокировки уже устарело
+    # (BUG-35).
+    old_assigned_to = transferred.transferred_from
 
-    if keep_as_participant and old_assigned_to and old_assigned_to != to_user_id:
-        from app.leads.participants import ensure_participant
+    if old_assigned_to and old_assigned_to != to_user_id:
+        if keep_as_participant:
+            from app.leads.participants import ensure_participant
 
-        await ensure_participant(
-            db, lead=transferred, user_id=old_assigned_to, added_by=current_user_id
-        )
+            await ensure_participant(
+                db, lead=transferred, user_id=old_assigned_to, added_by=current_user_id
+            )
+        else:
+            # «Не оставлять участником» — значит убрать и прежнюю строку
+            # участника, иначе доступ к карточке сохранялся незаметно.
+            from sqlalchemy import delete
+
+            from app.leads.models import LeadParticipant
+
+            await db.execute(
+                delete(LeadParticipant).where(
+                    LeadParticipant.lead_id == transferred.id,
+                    LeadParticipant.user_id == old_assigned_to,
+                )
+            )
 
     # Notify the new owner. Same transaction as the transfer — rolls back together.
     from app.notifications.services import safe_notify
