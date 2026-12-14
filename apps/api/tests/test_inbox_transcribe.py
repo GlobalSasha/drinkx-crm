@@ -277,19 +277,12 @@ async def test_transcribe_writes_transcript_summary_and_kicks_agent(monkeypatch)
     )
     monkeypatch.setattr(tasks_mod, "get_stt_provider", lambda: fake_stt)
 
-    # Fake httpx audio download
-    class _AudioResp:
-        status_code = 200
-        content = b"\x00\x01\x02fake-mp3"
+    # Fake audio download (the download itself — SSRF guard, redirects, size
+    # cap — is covered in test_sec_029_access_and_injection.py)
+    async def _fake_download(_url):
+        return b"\x00\x01\x02fake-mp3"
 
-    class _Client:
-        def __init__(self, *a, **kw): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): return False
-        async def get(self, url):
-            return _AudioResp()
-
-    monkeypatch.setattr(tasks_mod.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(tasks_mod, "_download_audio", _fake_download)
 
     # Fake LLM summary
     fake_completion = MagicMock()
@@ -359,18 +352,10 @@ async def test_transcribe_records_provider_on_stt_failure(monkeypatch):
     fake_stt.transcribe = AsyncMock(side_effect=SttError("salute_status_500"))
     monkeypatch.setattr(tasks_mod, "get_stt_provider", lambda: fake_stt)
 
-    class _AudioResp:
-        status_code = 200
-        content = b"audio"
+    async def _fake_download(_url):
+        return b"audio"
 
-    class _Client:
-        def __init__(self, *a, **kw): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): return False
-        async def get(self, _url):
-            return _AudioResp()
-
-    monkeypatch.setattr(tasks_mod.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(tasks_mod, "_download_audio", _fake_download)
 
     out = await tasks_mod.transcribe_call_async(msg.id)
 

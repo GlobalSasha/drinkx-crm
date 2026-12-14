@@ -97,7 +97,9 @@ async def update_company(
         company.name = data.name
         company.normalized_name = normalize_company_name(data.name)
 
-    if data.website is not None:
+    # Явный `"website": null` — это «очистить»: вместе с сайтом уходит и
+    # домен, иначе по старому домену и дальше сопоставлялась бы почта.
+    if "website" in data.model_fields_set:
         company.website = data.website
         company.domain = extract_domain(data.website)
 

@@ -505,6 +505,7 @@ async def process_message(
                 from app.automation_builder.dispatch import (
                     collect_pending_email_dispatches,
                     flush_pending_email_dispatches,
+                    session_factory_like,
                 )
                 from app.automation_builder.services import safe_evaluate_trigger
                 from app.leads.models import Lead
@@ -560,7 +561,9 @@ async def process_message(
                 # Drain queued email dispatches AFTER commit. Opens a new
                 # session internally; never raises (a dispatch failure
                 # only updates the matching Activity to status='failed').
-                await flush_pending_email_dispatches(pending)
+                await flush_pending_email_dispatches(
+                    pending, session_factory=session_factory_like(session)
+                )
 
                 # Sprint 3.1 Phase E — kick the Lead AI Agent to recompute
                 # its banner suggestion 15 min after a NEW inbound email

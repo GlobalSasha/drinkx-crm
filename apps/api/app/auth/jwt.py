@@ -14,6 +14,7 @@ authenticating as the stub user (plan 013 / B10).
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -94,19 +95,42 @@ async def _fetch_jwks(force: bool = False) -> dict[str, Any]:
     return data
 
 
-async def _key_for_kid(kid: str | None) -> dict[str, Any] | None:
-    """Look up a JWK by its `kid`. On a miss, re-fetch the JWKS once (bypass
-    cache) to handle the case where Supabase has rotated keys mid-TTL —
-    without this, a key rotation would 401 every request for up to 10 min."""
-    jwks = await _fetch_jwks()
-    for k in jwks.get("keys", []):
-        if k.get("kid") == kid:
-            return k  # type: ignore[no-any-return]
-    jwks = await _fetch_jwks(force=True)
-    for k in jwks.get("keys", []):
+# A forced JWKS refresh is an outbound HTTPS call that any unauthenticated
+# caller can trigger by sending a token with a made-up `kid`. One per minute
+# is plenty for a real key rotation and useless as an amplifier.
+_JWKS_FORCE_COOLDOWN_SEC = 60.0
+_JWKS_FORCE_LOCK = asyncio.Lock()
+
+
+def _find_key(jwks: dict[str, Any] | None, kid: str | None) -> dict[str, Any] | None:
+    for k in (jwks or {}).get("keys", []):
         if k.get("kid") == kid:
             return k  # type: ignore[no-any-return]
     return None
+
+
+async def _key_for_kid(kid: str | None) -> dict[str, Any] | None:
+    """Look up a JWK by its `kid`. On a miss, re-fetch the JWKS once (bypass
+    cache) to handle the case where Supabase has rotated keys mid-TTL —
+    without this, a key rotation would 401 every request for up to 10 min.
+
+    The forced re-fetch is serialized and rate-limited: see
+    `_JWKS_FORCE_COOLDOWN_SEC`."""
+    key = _find_key(await _fetch_jwks(), kid)
+    if key is not None:
+        return key
+    async with _JWKS_FORCE_LOCK:
+        # Whoever held the lock before us may have just refreshed the keys.
+        key = _find_key(_JWKS_CACHE.get("data"), kid)  # type: ignore[arg-type]
+        if key is not None:
+            return key
+        now = time.time()
+        if now - _JWKS_CACHE.get("last_force_at", 0.0) < _JWKS_FORCE_COOLDOWN_SEC:
+            return None
+        # Stamped before the call: a failed refresh counts against the
+        # cooldown too, or an outage would turn every bad token into a fetch.
+        _JWKS_CACHE["last_force_at"] = now
+        return _find_key(await _fetch_jwks(force=True), kid)
 
 
 async def verify_token(token: str | None) -> TokenClaims:

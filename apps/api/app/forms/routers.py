@@ -94,7 +94,7 @@ async def get_analytics(
     date_from: Annotated[datetime | None, Query()] = None,
     date_to: Annotated[datetime | None, Query()] = None,
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
-    user: Annotated[User, Depends(current_user)] = ...,
+    user: Annotated[User, Depends(require_admin_or_head)] = ...,
 ) -> FormAnalyticsOut:
     return await svc.get_channel_analytics(
         db, workspace_id=user.workspace_id, date_from=date_from, date_to=date_to
@@ -126,9 +126,10 @@ async def get_inbox(
         unseen_only=unseen_only,
         page=page,
         page_size=page_size,
+        user=user,
     )
     new_count = await inbox_mod.count_new(
-        db, workspace_id=user.workspace_id, seen_at=seen_at
+        db, workspace_id=user.workspace_id, seen_at=seen_at, user=user
     )
     return InboxPageOut(
         items=[InboxItemOut(**it) for it in items],
@@ -145,7 +146,10 @@ async def get_inbox_badge(
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> InboxBadgeOut:
     n = await inbox_mod.count_new(
-        db, workspace_id=user.workspace_id, seen_at=user.forms_inbox_seen_at
+        db,
+        workspace_id=user.workspace_id,
+        seen_at=user.forms_inbox_seen_at,
+        user=user,
     )
     return InboxBadgeOut(new=n)
 

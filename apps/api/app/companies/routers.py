@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import current_user
+from app.auth.dependencies import current_user, require_admin_or_head
 from app.auth.models import User
 from app.companies import merge as merge_module
 from app.companies import repositories as companies_repo
@@ -71,14 +71,28 @@ async def get_company_card(
             status_code=status.HTTP_404_NOT_FOUND, detail="Company not found"
         )
 
+    # Менеджер видит в карточке компании только свои лиды и те, где он
+    # участник, — вместе с их контактами и лентой. Руководитель и админ —
+    # всю компанию.
+    visible_to = None if user.role in ("admin", "head") else user.id
     lead_rows = await companies_repo.list_leads_for_company(
-        db, workspace_id=user.workspace_id, company_id=company_id
+        db,
+        workspace_id=user.workspace_id,
+        company_id=company_id,
+        visible_to_user_id=visible_to,
     )
     contacts = await companies_repo.list_contacts_for_company(
-        db, workspace_id=user.workspace_id, company_id=company_id
+        db,
+        workspace_id=user.workspace_id,
+        company_id=company_id,
+        visible_to_user_id=visible_to,
     )
     activities = await companies_repo.recent_activities_for_company(
-        db, workspace_id=user.workspace_id, company_id=company_id, limit=20
+        db,
+        workspace_id=user.workspace_id,
+        company_id=company_id,
+        limit=20,
+        visible_to_user_id=visible_to,
     )
 
     return CompanyCardOut(
@@ -173,7 +187,7 @@ async def update(
 async def archive(
     company_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(require_admin_or_head)],
 ) -> None:
     """Soft archive — flips `is_archived = true`. Leads keep their FK
     so the snapshot in `leads.company_name` stays correct."""
@@ -193,7 +207,7 @@ async def merge_into(
     source_id: UUID,
     target_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(require_admin_or_head)],
     force: bool = Query(
         False,
         description="Override INN conflict (when source.inn != target.inn).",

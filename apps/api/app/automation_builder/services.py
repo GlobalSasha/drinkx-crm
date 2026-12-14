@@ -1316,6 +1316,7 @@ async def execute_due_step_runs(
     from app.automation_builder.dispatch import (
         collect_pending_email_dispatches,
         flush_pending_email_dispatches,
+        session_factory_like,
     )
     from app.leads.models import Lead
 
@@ -1398,7 +1399,9 @@ async def execute_due_step_runs(
             step_run.error = None
             step_run.executed_at = datetime.now(tz=timezone.utc)
             await db.commit()
-            await flush_pending_email_dispatches(queue)
+            await flush_pending_email_dispatches(
+                queue, session_factory=session_factory_like(db)
+            )
             fired += 1
         except TemplateChannelNotImplemented as exc:
             # Not a failure (plan 016) — terminal, no retry. The rest
