@@ -31,3 +31,26 @@ describe("pickNewForDesktop", () => {
     expect(pickNewForDesktop(items, seen).map((x) => x.id)).toEqual(["2"]);
   });
 });
+
+// BUG-48: включили push в колокольчике — всплывашки во вкладке должны
+// замолчать сразу, без перезагрузки, иначе каждая заявка приходит дважды.
+describe("usePushFlag", () => {
+  it("следит за переключением push в этой и в соседней вкладке", async () => {
+    const { act, renderHook } = await import("@testing-library/react");
+    const { usePushFlag } = await import("./desktop-notifications");
+    const { PUSH_ON_KEY, setPushFlag } = await import("./push");
+    window.localStorage.clear();
+
+    const { result } = renderHook(() => usePushFlag());
+    expect(result.current).toBe(false);
+
+    act(() => setPushFlag(true));
+    expect(result.current).toBe(true);
+
+    act(() => {
+      window.localStorage.removeItem(PUSH_ON_KEY);
+      window.dispatchEvent(new StorageEvent("storage", { key: PUSH_ON_KEY }));
+    });
+    expect(result.current).toBe(false);
+  });
+});

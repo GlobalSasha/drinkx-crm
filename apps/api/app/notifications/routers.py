@@ -101,6 +101,9 @@ async def dismiss_notification(
 
 # --- Web Push ---------------------------------------------------------------
 
+# Devices one person keeps push on for (phone, laptop, home computer…).
+PUSH_DEVICES_PER_USER = 20
+
 
 @router.get("/push/config", response_model=PushConfigOut)
 async def push_config(
@@ -126,24 +129,45 @@ async def push_subscribe(
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> None:
     """Store this device. Same endpoint again (or from another account on
-    a shared phone) updates the row instead of duplicating it."""
-    from sqlalchemy import select
+    a shared phone) updates the row instead of duplicating it.
+
+    One atomic INSERT … ON CONFLICT: the old «look up, then insert» lost the
+    race when two tabs subscribed at once — the second hit the UNIQUE on
+    `endpoint` and answered 500 (BUG-48). Past `PUSH_DEVICES_PER_USER` the
+    devices not re-subscribed for longest are dropped: a browser that was
+    reinstalled or cleared leaves its old row behind for good."""
+    from sqlalchemy import delete, func, select
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     from app.notifications.models import PushSubscription
 
-    row = (
-        await db.execute(
-            select(PushSubscription).where(PushSubscription.endpoint == body.endpoint)
+    fields = {
+        "workspace_id": user.workspace_id,
+        "user_id": user.id,
+        "p256dh": body.keys.p256dh,
+        "auth": body.keys.auth,
+        "user_agent": (request.headers.get("user-agent") or "")[:300] or None,
+    }
+    await db.execute(
+        pg_insert(PushSubscription)
+        .values(endpoint=body.endpoint, **fields)
+        .on_conflict_do_update(
+            index_elements=[PushSubscription.endpoint],
+            set_={**fields, "updated_at": func.now()},
         )
-    ).scalar_one_or_none()
-    if row is None:
-        row = PushSubscription(endpoint=body.endpoint)
-        db.add(row)
-    row.workspace_id = user.workspace_id
-    row.user_id = user.id
-    row.p256dh = body.keys.p256dh
-    row.auth = body.keys.auth
-    row.user_agent = (request.headers.get("user-agent") or "")[:300] or None
+    )
+    newest = (
+        select(PushSubscription.id)
+        .where(PushSubscription.user_id == user.id)
+        .order_by(PushSubscription.updated_at.desc(), PushSubscription.id.desc())
+        .limit(PUSH_DEVICES_PER_USER)
+    )
+    await db.execute(
+        delete(PushSubscription).where(
+            PushSubscription.user_id == user.id,
+            PushSubscription.id.not_in(newest),
+        )
+    )
     await db.commit()
 
 
