@@ -27,8 +27,6 @@ import type {
   WebFormOut,
 } from "@/lib/types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 type Tab = "settings" | "embed";
 
 const FIELD_TYPES: { value: FieldType; label: string }[] = [
@@ -821,12 +819,15 @@ function EmbedTab({
   }, [form.embed_snippet]);
 
   const curlExample = useMemo(() => {
-    if (!form.ingest_token) return null;
-    return `curl -X POST ${API_BASE}/api/public/forms/${form.slug}/submit \\
+    if (!form.ingest_token || !directUrl) return null;
+    // Тот же адрес API, что и в <script> выше: base из NEXT_PUBLIC_API_URL
+    // уже оканчивается на /api, и с ним выходило /api/api/public/...
+    const submitUrl = directUrl.replace(/\/embed\.js$/, "/submit");
+    return `curl -X POST ${submitUrl} \\
   -H "Content-Type: application/json" \\
   -H "X-Form-Key: ${form.ingest_token}" \\
   -d '{"company":"ООО Ромашка","phone":"+7...","comment":"..."}'`;
-  }, [form.ingest_token, form.slug]);
+  }, [form.ingest_token, directUrl]);
 
   return (
     <div className="space-y-4">

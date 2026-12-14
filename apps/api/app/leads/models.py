@@ -301,6 +301,16 @@ class Lead(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
         sa.Index("ix_leads_workspace_assigned_to", "workspace_id", "assigned_to"),
         sa.Index("ix_leads_workspace_needs_review", "workspace_id", "needs_review"),
         sa.Index("ix_leads_workspace_deleted_at", "workspace_id", "deleted_at"),
+        # Same CHECKs the migrations create (0056, 0060), so a schema built
+        # from the models (test fixtures) rejects the same values as prod.
+        sa.CheckConstraint(
+            "commercial_model IS NULL OR commercial_model IN ('sale', 'rental')",
+            name="ck_leads_commercial_model",
+        ),
+        sa.CheckConstraint(
+            "deal_brand IS NULL OR deal_brand IN ('AeroMilk', 'DrinkX')",
+            name="ck_leads_deal_brand",
+        ),
     )
 
 

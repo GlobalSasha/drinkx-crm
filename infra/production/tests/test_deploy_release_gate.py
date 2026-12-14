@@ -251,6 +251,16 @@ def static_checks() -> list[str]:
             "from the image label, which a runtime -e flag cannot set"
         )
 
+    # Every compose call needs the env file: without it compose cannot
+    # interpolate POSTGRES_PASSWORD, and on failure the diagnostics vanish.
+    for line in deploy.splitlines():
+        code = line.split("#", 1)[0]
+        if "docker compose" in code and "--env-file" not in code:
+            problems.append(f"deploy.sh runs compose without --env-file: {line.strip()}")
+    logs = (REPO_ROOT / "infra" / "production" / "logs.sh").read_text()
+    if "--env-file .env" in logs:
+        problems.append("logs.sh hardcodes .env instead of resolving the env file like deploy.sh")
+
     return problems
 
 
