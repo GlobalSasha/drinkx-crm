@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, and_, cast, func, or_, select, text
+from sqlalchemy import DateTime, and_, case, cast, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity.models import Activity
@@ -20,10 +20,22 @@ from app.activity.models import Activity
 # Postgres as `json` (not `jsonb`). Use `json_extract_path_text` —
 # `jsonb_extract_path_text(json, ...)` doesn't exist and fails plan-time
 # on this endpoint (production 500 on /feed reported 2026-05-16).
+#
+# Приводим к дате только строку, похожую на ISO-дату. Раньше cast шёл на
+# любое значение, и одна запись с мусором в `received_at` давала 500 на всю
+# ленту лида (BUG-24). Всё остальное сортируется по created_at.
+_RECEIVED_AT_RAW = func.json_extract_path_text(Activity.payload_json, "received_at")
+_ISO_TS_RE = (
+    r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[T ]([01]\d|2[0-3]):[0-5]\d"
+    r"(:[0-5]\d(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)?$"
+)
 _SORT_KEY = func.coalesce(
-    cast(
-        func.json_extract_path_text(Activity.payload_json, "received_at"),
-        DateTime(timezone=True),
+    case(
+        (
+            _RECEIVED_AT_RAW.op("~")(_ISO_TS_RE),
+            cast(_RECEIVED_AT_RAW, DateTime(timezone=True)),
+        ),
+        else_=None,
     ),
     Activity.created_at,
 )
@@ -49,9 +61,20 @@ def _encode_cursor(sort_key: datetime, activity_id: uuid.UUID) -> str:
     return f"{sort_key.isoformat()}|{activity_id}"
 
 
+class CursorInvalid(ValueError):
+    """Курсор не из тех, что выдаёт этот список. Роутер отвечает 400."""
+
+
 def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    ts_str, id_str = cursor.split("|", 1)
-    return datetime.fromisoformat(ts_str), uuid.UUID(id_str)
+    try:
+        ts_str, id_str = cursor.split("|", 1)
+        ts, ident = datetime.fromisoformat(ts_str), uuid.UUID(id_str)
+    except ValueError as exc:
+        raise CursorInvalid(cursor) from exc
+    if ts.tzinfo is None:
+        # Колонка сравнения — timestamptz; время без пояса драйвер не примет.
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts, ident
 
 
 async def list_for_lead(

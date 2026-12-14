@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { ApiError } from "@/lib/api-client";
 import { useMe } from "@/lib/hooks/use-me";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { useQueryClient } from "@tanstack/react-query";
+import { signOutEverywhere } from "@/lib/sign-out";
 
 function isInviteRequired(error: unknown): boolean {
   if (!(error instanceof ApiError) || error.status !== 403) return false;
@@ -29,21 +30,29 @@ function isUnauthorized(error: unknown): boolean {
 
 export function AppAccessGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const me = useMe();
   const denied = isInviteRequired(me.error);
   const unauthorized = isUnauthorized(me.error);
 
+  // Очистка кэша заново запускает запрос `me`, и без этой отметки выход
+  // успевал бы начаться второй раз, пока идёт переход на страницу входа.
+  const signingOut = useRef(false);
+
   useEffect(() => {
     if (!denied && !unauthorized) return;
+    if (signingOut.current) return;
+    signingOut.current = true;
 
-    const supabase = getSupabaseBrowserClient();
     const dest = denied
       ? "/sign-in?error=invite_required"
       : "/sign-in";
-    void supabase.auth.signOut().finally(() => {
-      router.replace(dest);
-    });
-  }, [denied, unauthorized, router]);
+    void signOutEverywhere(queryClient)
+      .catch(() => {})
+      .finally(() => {
+        router.replace(dest);
+      });
+  }, [denied, unauthorized, router, queryClient]);
 
   if (me.isPending || denied || unauthorized) {
     return (

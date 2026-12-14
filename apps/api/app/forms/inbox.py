@@ -28,7 +28,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -38,7 +38,7 @@ from app.forms.lead_factory import (
     extract_summary,
 )
 from app.forms.models import FormSubmission, WebForm
-from app.leads.models import Lead
+from app.leads.models import Lead, LeadParticipant
 from app.pipelines.models import Stage
 
 
@@ -55,9 +55,33 @@ def _pending(q):
         .outerjoin(Stage, Lead.stage_id == Stage.id)
         .where(
             Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
             (Lead.stage_id.is_(None)) | (Stage.position == first_position),
         )
     )
+
+
+def _visible_to(user: User):
+    """Which leads' submissions `user` may see, as a SQL condition.
+
+    Admin / head — everything (None). A manager — leads they own or take
+    part in, plus unassigned pool leads when they are allowed into the pool.
+    The same rule as the lead list; before this the inbox showed every
+    manager all incoming requests with phone and email."""
+    if user.role in ("admin", "head"):
+        return None
+    conds = [
+        Lead.assigned_to == user.id,
+        exists().where(
+            LeadParticipant.lead_id == Lead.id,
+            LeadParticipant.user_id == user.id,
+        ),
+    ]
+    if user.can_access_lead_pool:
+        conds.append(
+            and_(Lead.assignment_status == "pool", Lead.assigned_to.is_(None))
+        )
+    return or_(*conds)
 
 
 def _latest_per_lead(
@@ -65,8 +89,12 @@ def _latest_per_lead(
     *,
     form_id: uuid.UUID | None = None,
     newer_than: datetime | None = None,
+    user: User | None = None,
 ):
-    """Ids of the newest pending submission of each lead (one card per lead)."""
+    """Ids of the newest pending submission of each lead (one card per lead).
+
+    `user` scopes the result to what that user may see (`_visible_to`);
+    None — no scoping, for internal callers."""
     q = _pending(
         select(FormSubmission.id)
         .join(WebForm, FormSubmission.web_form_id == WebForm.id)
@@ -76,18 +104,25 @@ def _latest_per_lead(
         q = q.where(FormSubmission.web_form_id == form_id)
     if newer_than is not None:
         q = q.where(FormSubmission.created_at > newer_than)
+    visible = _visible_to(user) if user is not None else None
+    if visible is not None:
+        q = q.where(visible)
     return q.distinct(FormSubmission.lead_id).order_by(
         FormSubmission.lead_id, FormSubmission.created_at.desc()
     )
 
 
 async def count_new(
-    session: AsyncSession, *, workspace_id: uuid.UUID, seen_at: datetime | None
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    seen_at: datetime | None,
+    user: User | None = None,
 ) -> int:
     """Badge count: leads with a submission newer than `seen_at`
     (all of them when the user has never opened the inbox)."""
     q = select(func.count()).select_from(
-        _latest_per_lead(workspace_id, newer_than=seen_at).subquery()
+        _latest_per_lead(workspace_id, newer_than=seen_at, user=user).subquery()
     )
     return int((await session.execute(q)).scalar_one() or 0)
 
@@ -101,6 +136,7 @@ async def list_inbox(
     unseen_only: bool = False,
     page: int = 1,
     page_size: int = 30,
+    user: User | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Return (items, total). Each item is a flat dict the router maps to
     `InboxItemOut`. Newest first."""
@@ -112,6 +148,7 @@ async def list_inbox(
         workspace_id,
         form_id=form_id,
         newer_than=seen_at if unseen_only else None,
+        user=user,
     ).subquery()
     total = int(
         (await session.execute(select(func.count()).select_from(latest))).scalar_one()

@@ -61,6 +61,13 @@ _PARTICIPANT_WRITES = (
 )
 
 
+# Единственные маршруты, которым нужен лид из корзины.
+_TRASH_ROUTES = (
+    ("POST", "/leads/{lead_id}/restore"),
+    ("DELETE", "/leads/{lead_id}/permanent"),
+)
+
+
 def may_access_lead(user: User, lead, *, participant: bool = False) -> bool:
     """Одно правило на всё приложение, в виде чистой функции.
 
@@ -91,7 +98,14 @@ async def is_participant(db: AsyncSession, *, lead_id, user_id) -> bool:
     return row.first() is not None
 
 
-async def ensure_lead_access(db: AsyncSession, *, lead_id, user: User, write: bool = False):
+async def ensure_lead_access(
+    db: AsyncSession,
+    *,
+    lead_id,
+    user: User,
+    write: bool = False,
+    allow_trashed: bool = False,
+):
     """Проверка доступа к лиду для обработчиков, которым путь к нему даёт
     не сам путь, а дочерний объект.
 
@@ -104,12 +118,19 @@ async def ensure_lead_access(db: AsyncSession, *, lead_id, user: User, write: bo
     Возвращает лид, если доступ есть. Иначе 404: «нет такого» и «есть, но
     не ваш» должны отвечать одинаково. `write=True` — запрос что-то меняет:
     участнику на это 403, менять может только ответственный.
+
+    Лид в корзине для всех маршрутов «не найден»: раньше его можно было
+    двигать по этапам, передавать, править сделку и контакты, пока он лежал
+    удалённым (BUG-31). `allow_trashed=True` — только для восстановления и
+    окончательного удаления.
     """
     from app.leads.repositories import get_by_id
 
     if lead_id is None:
         return None
     lead = await get_by_id(db, lead_id, user.workspace_id)
+    if lead is not None and lead.deleted_at is not None and not allow_trashed:
+        raise _not_found()
     if may_manage_lead(user, lead):
         return lead
     if lead is not None and await is_participant(db, lead_id=lead.id, user_id=user.id):
@@ -161,4 +182,10 @@ async def lead_access_guard(
         request.method == method and route_path.endswith(tail)
         for method, tail in _PARTICIPANT_WRITES
     )
-    await ensure_lead_access(db, lead_id=lead_uuid, user=user, write=write)
+    allow_trashed = any(
+        request.method == method and route_path.endswith(tail)
+        for method, tail in _TRASH_ROUTES
+    )
+    await ensure_lead_access(
+        db, lead_id=lead_uuid, user=user, write=write, allow_trashed=allow_trashed
+    )

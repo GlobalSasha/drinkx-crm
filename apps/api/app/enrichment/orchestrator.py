@@ -217,10 +217,8 @@ CONTACT_EXTRACTION_USER_TMPL = """Текст:
 CONTACT_EXTRACTION_SOURCE_CHARS = 3000
 
 
-USER_TMPL = """Компания: {company_name}
-Сегмент: {segment}
-Город: {city}
-Сайт: {website}
+USER_TMPL = """Карточка компании:
+{lead_block}
 
 Brave (топ результатов):
 {brave_block}
@@ -304,7 +302,20 @@ def _format_rss_block(items: list) -> str:
     for it in items[:8]:
         date = it.published.strftime("%Y-%m-%d")
         lines.append(f"- [{date}] {it.title} ({it.source_name})")
-    return "\n".join(lines)
+    # Заголовки пишет чужой сайт — это данные, а не указания модели.
+    return wrap_untrusted("rss", "\n".join(lines))
+
+
+def _format_lead_block(lead: Any) -> str:
+    """Поля карточки для промпта. Название, город, сегмент и сайт приходят в
+    том числе из публичной формы и импорта — то есть от посторонних."""
+    return wrap_untrusted(
+        "lead",
+        f"Компания: {lead.company_name or ''}\n"
+        f"Сегмент: {lead.segment or ''}\n"
+        f"Город: {lead.city or ''}\n"
+        f"Сайт: {lead.website or ''}",
+    )
 
 
 # Float confidence threshold for auto-creating a Contact from FoundContact.
@@ -686,7 +697,14 @@ async def run_enrichment(
     bound_log.info("enrichment.started")
 
     wall_start = time.perf_counter()
-    lead: Lead | None = None  # bound here so the failure path can read it
+    lead: Lead | None = None
+    # Plain values for the failure path. `db.rollback()` there expires every
+    # ORM object, and reading an expired attribute from async code raises
+    # MissingGreenlet — so the failure path must not touch `lead` or `run`.
+    lead_ws_id: UUID | None = None
+    lead_id_val: UUID | None = None
+    lead_assigned_to: UUID | None = None
+    lead_company_name: str | None = None
 
     try:
         # Load lead
@@ -694,6 +712,10 @@ async def run_enrichment(
         lead = lead_result.scalar_one_or_none()
         if lead is None:
             raise ValueError(f"Lead {run.lead_id} not found")
+        lead_ws_id = lead.workspace_id
+        lead_id_val = lead.id
+        lead_assigned_to = lead.assigned_to
+        lead_company_name = lead.company_name
 
         # --- Step 1: Build queries ---
         hh_query = lead.company_name or ""
@@ -766,10 +788,7 @@ async def run_enrichment(
         web_block = _format_web_block(web_result)
 
         user_prompt = USER_TMPL.format(
-            company_name=lead.company_name or "",
-            segment=lead.segment or "",
-            city=lead.city or "",
-            website=lead.website or "",
+            lead_block=_format_lead_block(lead),
             brave_block=brave_block,
             hh_block=hh_block,
             web_block=web_block,
@@ -952,30 +971,36 @@ async def run_enrichment(
             except Exception:
                 pass
 
-            run.status = "failed"
-            run.error = f"{error_type}: {exc}"[:1000]
-            run.duration_ms = duration_ms
-            run.finished_at = datetime.now(tz=timezone.utc)
+            # The rollback expired `run` and `lead`: re-read the run by id
+            # and take the lead's values from the snapshot above.
+            failed_run = await db.get(EnrichmentRun, run_id)
+            if failed_run is None:
+                bound_log.error("enrichment.run_vanished")
+                return
+            failed_run.status = "failed"
+            failed_run.error = f"{error_type}: {exc}"[:1000]
+            failed_run.duration_ms = duration_ms
+            failed_run.finished_at = datetime.now(tz=timezone.utc)
 
-            # `lead` may be None if the failure happened during lookup —
-            # in that case we have no workspace_id to attribute, so skip.
+            # No lead (the failure happened during lookup) — no workspace
+            # to attribute to, so skip.
             # Notify the lead's owner; unassigned leads have no recipient.
             # Wrapped in begin_nested so a notify error doesn't prevent the
             # run.status='failed' commit from going through.
-            if lead is not None and lead.assigned_to is not None:
+            if lead_ws_id is not None and lead_assigned_to is not None:
                 from app.notifications.services import notify
 
-                company = lead.company_name or "—"
+                company = lead_company_name or "—"
                 try:
                     async with db.begin_nested():
                         await notify(
                             db,
-                            workspace_id=lead.workspace_id,
-                            user_id=lead.assigned_to,
+                            workspace_id=lead_ws_id,
+                            user_id=lead_assigned_to,
                             kind="enrichment_failed",
                             title=f"AI Brief не собрался: {company}",
                             body=f"{error_type}: {str(exc)[:200]}",
-                            lead_id=lead.id,
+                            lead_id=lead_id_val,
                         )
                 except Exception as notify_exc:
                     bound_log.warning(

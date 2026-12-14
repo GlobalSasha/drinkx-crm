@@ -206,10 +206,15 @@ async def assign_unmatched_message(
             workspace_id=user.workspace_id,
             message_id=message_id,
             lead_id=payload.lead_id,
+            user=user,
         )
     except message_services.InboxMessageNotFound:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="not_found"
+        )
+    except message_services.InboxMessageForbidden:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="forbidden"
         )
     except message_services.InboxMessageBadRequest as exc:
         raise HTTPException(

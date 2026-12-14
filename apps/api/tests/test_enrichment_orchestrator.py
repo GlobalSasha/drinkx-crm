@@ -210,6 +210,8 @@ def _make_db(run, lead):
 
     db.execute = _execute
     db.commit = AsyncMock()
+    # Путь сбоя после rollback перечитывает запуск по id (BUG-25).
+    db.get = AsyncMock(return_value=run)
     return db
 
 

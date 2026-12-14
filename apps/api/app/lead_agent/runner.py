@@ -24,6 +24,7 @@ import structlog
 from app.enrichment.providers.base import LLMError, TaskType
 from app.enrichment.providers.factory import complete_with_fallback
 
+from app.enrichment.sanitize import wrap_untrusted
 from app.lead_agent.context import build_lead_context, load_product_foundation
 from app.lead_agent.prompts import (
     CHAT_SYSTEM,
@@ -77,7 +78,7 @@ async def get_suggestion(
     system = SUGGESTION_SYSTEM.format(product_foundation=foundation)
     user = (
         "Карточка лида:\n"
-        f"{build_lead_context(lead, stage_name=stage_name)}\n\n"
+        f"{wrap_untrusted('lead', build_lead_context(lead, stage_name=stage_name))}\n\n"
         "Дай одну рекомендацию по этой карточке. Только JSON по схеме."
     )
 
@@ -159,7 +160,9 @@ async def chat(
     foundation = load_product_foundation()[:FOUNDATION_INJECT_CHARS]
     system = CHAT_SYSTEM.format(
         product_foundation=foundation,
-        lead_context=build_lead_context(lead, stage_name=stage_name),
+        lead_context=wrap_untrusted(
+            "lead", build_lead_context(lead, stage_name=stage_name)
+        ),
     )
 
     recent = history[-HISTORY_TURNS_FOR_PROMPT:]

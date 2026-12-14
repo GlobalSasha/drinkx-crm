@@ -337,6 +337,7 @@ async def test_processor_creates_activity_on_high_confidence_match():
     dispatch_module = ModuleType("app.automation_builder.dispatch")
     dispatch_module.collect_pending_email_dispatches = _fake_collect
     dispatch_module.flush_pending_email_dispatches = AsyncMock()
+    dispatch_module.session_factory_like = lambda session: None
 
     services_module = ModuleType("app.automation_builder.services")
     services_module.safe_evaluate_trigger = AsyncMock()
@@ -456,6 +457,7 @@ async def _run_attach_with_lead(*, lead, sent: bool = False):
     dispatch_module = ModuleType("app.automation_builder.dispatch")
     dispatch_module.collect_pending_email_dispatches = _fake_collect
     dispatch_module.flush_pending_email_dispatches = AsyncMock()
+    dispatch_module.session_factory_like = lambda session: None
     services_module = ModuleType("app.automation_builder.services")
     services_module.safe_evaluate_trigger = AsyncMock()
     jobs_module = ModuleType("app.scheduled.jobs")

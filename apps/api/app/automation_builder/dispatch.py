@@ -38,6 +38,7 @@ from typing import AsyncIterator
 
 import structlog
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.activity.models import Activity
 from app.db import get_session_factory
@@ -123,8 +124,26 @@ async def collect_pending_email_dispatches() -> AsyncIterator[list[PendingDispat
         _pending.reset(token)
 
 
+def session_factory_like(
+    session: AsyncSession,
+) -> async_sessionmaker[AsyncSession] | None:
+    """A factory on the same engine as `session`, or None if it has no engine.
+
+    Celery tasks run on a per-task NullPool engine (`asyncio.run` gives each
+    task a new event loop). They hand this to `flush_pending_email_dispatches`
+    so the flush does not fall back to the process-wide pooled engine, whose
+    connections belong to an event loop that is already closed.
+    """
+    bind = session.bind
+    if isinstance(bind, AsyncEngine):
+        return async_sessionmaker(bind, expire_on_commit=False)
+    return None
+
+
 async def flush_pending_email_dispatches(
     pending: list[PendingDispatch],
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> None:
     """Drain the collected dispatches in a NEW session. For each
     entry: call `send_email`, catch `EmailSendError` and never
@@ -135,11 +154,15 @@ async def flush_pending_email_dispatches(
     transaction boundary — the parent's success / failure no longer
     matters at this point, and a dispatch failure on this side must
     not bubble back to the caller.
+
+    `session_factory` — pass the task's own factory from Celery call sites
+    (see `session_factory_like`). Omitted in FastAPI requests, where the
+    process-wide pooled factory is the right one.
     """
     if not pending:
         return
 
-    factory = get_session_factory()
+    factory = session_factory or get_session_factory()
     # One session for the batch — keeps it short. Per-row tx via
     # `session.commit()` after each Activity update so a single
     # SMTP failure / DB hiccup doesn't lose other rows.

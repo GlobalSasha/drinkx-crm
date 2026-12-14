@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -60,19 +61,23 @@ def _log(db: AsyncSession, *, lead_id: uuid.UUID, actor: User, text: str) -> Non
 async def ensure_participant(
     db: AsyncSession, *, lead: Lead, user_id: uuid.UUID, added_by: uuid.UUID | None
 ) -> bool:
-    """Добавить строку, если её нет. True — если добавили."""
-    exists = (
+    """Добавить строку, если её нет. True — если добавили.
+
+    Одним INSERT … ON CONFLICT DO NOTHING: при «проверил — вставил» два
+    одновременных добавления упирались в уникальный индекс и отвечали 500
+    (BUG-35).
+    """
+    inserted = (
         await db.execute(
-            select(LeadParticipant.id).where(
-                LeadParticipant.lead_id == lead.id, LeadParticipant.user_id == user_id
+            pg_insert(LeadParticipant)
+            .values(
+                id=uuid.uuid4(), lead_id=lead.id, user_id=user_id, added_by=added_by
             )
+            .on_conflict_do_nothing(index_elements=["lead_id", "user_id"])
+            .returning(LeadParticipant.id)
         )
-    ).first()
-    if exists:
-        return False
-    db.add(LeadParticipant(lead_id=lead.id, user_id=user_id, added_by=added_by))
-    await db.flush()
-    return True
+    ).scalar_one_or_none()
+    return inserted is not None
 
 
 async def add_participant(

@@ -223,7 +223,8 @@ class BudgetTierOut(BaseModel):
     label: str = ""
     deals: int = 0
     with_amount: int = 0
-    amount: float = 0.0
+    amount: float = 0.0  # только продажи (разовая сумма)
+    rental_mrr: float = 0.0  # аренда, ₽ в месяц — с продажами не складывается
 
 
 class BudgetMonthOut(BaseModel):
@@ -263,6 +264,7 @@ class BudgetSuggestionDecisionOut(BaseModel):
 
 class CompanyBudgetOut(BaseModel):
     total_amount: float = 0.0
+    total_rental_mrr: float = 0.0
     tiers: list[BudgetTierOut] = []
     months: list[BudgetMonthOut] = []
     gaps: list[BudgetGapOut] = []

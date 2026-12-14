@@ -243,15 +243,22 @@ async def _send_lead_email_notification(
         web_base = settings.frontend_base_url.rstrip("/")
         channel = form.source_label or form.name
         link = f"{web_base}/leads/{lead.id}"
+        # Название компании приходит из публичной формы без входа — это
+        # чужой текст. В тело письма он идёт экранированным, в тему — без
+        # переводов строк (иначе им дописывают свои заголовки письма).
+        safe_channel = _html.escape(channel or "")
+        safe_company = _html.escape(lead.company_name or "")
+        safe_link = _html.escape(link, quote=True)
         html = (
-            f"<p>Новая заявка с сайта: <b>{channel}</b></p>"
-            f"<p>Компания: {lead.company_name}</p>"
-            f'<p><a href="{link}">Открыть карточку лида</a></p>'
+            f"<p>Новая заявка с сайта: <b>{safe_channel}</b></p>"
+            f"<p>Компания: {safe_company}</p>"
+            f'<p><a href="{safe_link}">Открыть карточку лида</a></p>'
         )
+        subject_company = " ".join((lead.company_name or "").split())
         for to in recipients:
             await send_email(
                 to=to,
-                subject=f"Новая заявка с сайта: {lead.company_name}",
+                subject=f"Новая заявка с сайта: {subject_company}",
                 html=html,
             )
     except Exception as exc:  # noqa: BLE001 — public flow must not 5xx

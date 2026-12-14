@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api-client";
+import { POOL_FACETS_KEY } from "@/lib/hooks/use-leads";
 import type { LeadListItem } from "@/lib/types";
 
 interface Props {
@@ -26,20 +27,23 @@ export function NeedsReviewRow({ lead }: Props) {
   const percent =
     lead.ai_confidence == null ? null : Math.round(lead.ai_confidence * 100);
 
+  // Счётчики фильтров пула считаются отдельным запросом: без их сброса
+  // «Требуют проверки: 3» висело и после того, как лид подтвердили.
+  const refreshPool = () => {
+    qc.invalidateQueries({ queryKey: ["leads-pool"] });
+    qc.invalidateQueries({ queryKey: POOL_FACETS_KEY });
+  };
+
   const confirm = useMutation({
     mutationFn: () =>
       api.patch(`/leads/${lead.id}`, { needs_review: false }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["leads-pool"] });
-    },
+    onSuccess: refreshPool,
   });
 
   const dismiss = useMutation({
     mutationFn: () =>
       api.patch(`/leads/${lead.id}`, { assignment_status: "deleted" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["leads-pool"] });
-    },
+    onSuccess: refreshPool,
   });
 
   // Cross-guard: either mutation in flight disables both action buttons,
@@ -109,6 +113,11 @@ export function NeedsReviewRow({ lead }: Props) {
         >
           Не лид
         </Button>
+      )}
+      {(confirm.isError || dismiss.isError) && (
+        <span role="alert" className="text-xs text-rose">
+          Не удалось сохранить. Попробуйте ещё раз.
+        </span>
       )}
     </div>
   );

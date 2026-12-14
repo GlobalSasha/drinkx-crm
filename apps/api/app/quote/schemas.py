@@ -37,9 +37,11 @@ class QuoteLineIn(BaseModel):
     product_id_ref: UUID | None = None
     product_name: str = Field(min_length=1, max_length=200)
     description: str | None = None
-    quantity: float = 1
-    unit_price: float = 0
-    line_discount_pct: float = 0
+    # Границы и запрет NaN/Infinity: без них в КП уезжали отрицательные цены
+    # и скидка 150%, а NaN ломал расчёт итогов (BUG-23).
+    quantity: float = Field(default=1, ge=0, le=100_000, allow_inf_nan=False)
+    unit_price: float = Field(default=0, ge=0, le=1_000_000_000, allow_inf_nan=False)
+    line_discount_pct: float = Field(default=0, ge=0, le=100, allow_inf_nan=False)
 
 
 class QuoteLineOut(BaseModel):
@@ -58,16 +60,18 @@ class QuoteLineOut(BaseModel):
 class QuoteCreate(BaseModel):
     recipient_contact_id: UUID | None = None
     valid_until: date | None = None
-    vat_rate: float = 20
-    discount: float = 0
+    vat_rate: float = Field(default=20, ge=0, le=100, allow_inf_nan=False)
+    discount: float = Field(default=0, ge=0, le=1_000_000_000, allow_inf_nan=False)
     lines: list[QuoteLineIn] = Field(default_factory=list)
 
 
 class QuoteUpdate(BaseModel):
     recipient_contact_id: UUID | None = None
     valid_until: date | None = None
-    vat_rate: float | None = None
-    discount: float | None = None
+    vat_rate: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    discount: float | None = Field(
+        default=None, ge=0, le=1_000_000_000, allow_inf_nan=False
+    )
     lines: list[QuoteLineIn] | None = None
 
 

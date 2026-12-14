@@ -349,7 +349,10 @@ async def test_apply_diff_update_merges_growth_signals():
     )
 
     db = AsyncMock()
-    db.get = AsyncMock(return_value=lead)
+    # apply_diff_item читает карточку запросом (с контактами), а не db.get
+    db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=lead))
+    )
 
     ok = await diff_mod.apply_diff_item(
         db, item=item, workspace_id=WS, user_id=uuid.uuid4()
@@ -384,7 +387,10 @@ async def test_apply_diff_update_replaces_fit_score():
     )
 
     db = AsyncMock()
-    db.get = AsyncMock(return_value=lead)
+    # apply_diff_item читает карточку запросом (с контактами), а не db.get
+    db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=lead))
+    )
 
     ok = await diff_mod.apply_diff_item(
         db, item=item, workspace_id=WS, user_id=uuid.uuid4()

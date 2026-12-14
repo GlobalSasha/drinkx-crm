@@ -335,6 +335,8 @@ async def get_form_stats(
             FormSubmission.web_form_id == form_id,
             FormSubmission.lead_id.isnot(None),
             Lead.assignment_status == "assigned",
+            Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
         )
     )
 
@@ -343,13 +345,23 @@ async def get_form_stats(
     r_stage = await db.execute(
         select(
             func.coalesce(Stage.name, "Без этапа").label("stage_name"),
-            func.count(Lead.id),
+            # distinct: повторная заявка того же клиента — тот же лид, а не
+            # второй. Корзину и влитые дубли не считаем (BUG-32).
+            func.count(Lead.id.distinct()),
         )
         .select_from(FormSubmission)
         .join(Lead, Lead.id == FormSubmission.lead_id)
         .outerjoin(Stage, Stage.id == Lead.stage_id)
-        .where(FormSubmission.web_form_id == form_id)
-        .group_by(func.coalesce(Stage.name, "Без этапа"))
+        .where(
+            FormSubmission.web_form_id == form_id,
+            Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
+        )
+        # Группируем по самой колонке, а не по coalesce(...): у двух
+        # одинаковых выражений разные параметры запроса, Postgres считал их
+        # разными и отвечал ошибкой — карточка статистики формы не
+        # открывалась вовсе.
+        .group_by(Stage.name)
     )
 
     return FormStatsOut(

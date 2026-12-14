@@ -156,7 +156,10 @@ async def create_lead(
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> LeadOut:
-    lead = await services.create_lead(db, user.workspace_id, user.id, payload)
+    try:
+        lead = await services.create_lead(db, user.workspace_id, user.id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     await db.commit()
     return lead  # type: ignore[return-value]
 
@@ -442,7 +445,14 @@ async def lead_duplicates(
     lead = await get_by_id(db, lead_id, user.workspace_id)
     if lead is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
-    return await find_duplicates(db, lead)  # type: ignore[return-value]
+    candidates = await find_duplicates(db, lead)
+    if user.role not in ("admin", "head"):
+        # Менеджеру — только свои: карточки коллег и общей базы ему не видны
+        # нигде, и подсказка о дублях не должна их раскрывать (BUG-03).
+        from app.leads.access import may_manage_lead
+
+        candidates = [c for c in candidates if may_manage_lead(user, c)]
+    return candidates  # type: ignore[return-value]
 
 
 @router.post("/{lead_id}/merge", response_model=LeadOut)
@@ -458,7 +468,7 @@ async def merge_lead_duplicates(
     master's empty fields, archives the duplicates with merged_into_id set —
     soft and reversible. Never auto-runs.
     """
-    from app.leads.dedup import MergeError, merge_leads
+    from app.leads.dedup import MergeError, MergeForbidden, merge_leads
 
     try:
         master = await merge_leads(
@@ -467,6 +477,12 @@ async def merge_lead_duplicates(
             master_id=lead_id,
             duplicate_ids=payload.duplicate_ids,
             user_id=user.id,
+            actor=user,
+        )
+    except MergeForbidden:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Объединять можно только свои лиды",
         )
     except MergeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
@@ -1021,26 +1037,39 @@ async def change_lead_pipeline(
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> LeadOut:
     """Перенос лида в другую воронку; лид встаёт на первый этап, если этап не указан."""
-    try:
-        lead = await services.change_pipeline(
-            db,
-            workspace_id=user.workspace_id,
-            user_id=user.id,
-            lead_id=lead_id,
-            pipeline_id=payload.pipeline_id,
-            stage_id=payload.stage_id,
-        )
-    except LeadNotFound:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
-    except PipelineNotFound:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Воронка не найдена в этом рабочем пространстве",
-        )
-    except StageNotFound:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="В выбранной воронке нет этапов",
-        )
-    await db.commit()
+    # Как в move_stage: смена этапа запускает автоматизации, а их письма
+    # копятся в этом сборщике и уходят после commit. Без него письма
+    # молча пропадали (BUG-22).
+    from app.automation_builder.dispatch import (
+        collect_pending_email_dispatches,
+        flush_pending_email_dispatches,
+    )
+
+    async with collect_pending_email_dispatches() as pending_emails:
+        try:
+            lead = await services.change_pipeline(
+                db,
+                workspace_id=user.workspace_id,
+                user_id=user.id,
+                lead_id=lead_id,
+                pipeline_id=payload.pipeline_id,
+                stage_id=payload.stage_id,
+            )
+        except LeadNotFound:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+        except PipelineNotFound:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Воронка не найдена в этом рабочем пространстве",
+            )
+        except StageNotFound:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="В выбранной воронке нет этапов",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        await db.commit()
+
+    await flush_pending_email_dispatches(pending_emails)
     return lead  # type: ignore[return-value]

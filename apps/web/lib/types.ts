@@ -300,8 +300,18 @@ export interface DigestItem {
 export type BudgetTierKey = "contract" | "close" | "thinking";
 
 export interface CompanyBudget {
+  /** Только продажи (разовые суммы). Аренда — отдельно, в total_rental_mrr. */
   total_amount: number;
-  tiers: { key: BudgetTierKey; label: string; deals: number; with_amount: number; amount: number }[];
+  /** Аренда, ₽ в месяц. С продажами не складывается. */
+  total_rental_mrr?: number;
+  tiers: {
+    key: BudgetTierKey;
+    label: string;
+    deals: number;
+    with_amount: number;
+    amount: number;
+    rental_mrr?: number;
+  }[];
   /** month — первое число месяца (YYYY-MM-DD); null — месяц не указан. */
   months: { month: string | null; contract: number; close: number; thinking: number }[];
   gaps: {
@@ -656,6 +666,21 @@ export interface GateViolationOut {
 export interface MoveStageBlockedDetail {
   message: string;
   violations: GateViolationOut[];
+}
+
+/**
+ * Тело ответа 409 на смену этапа. FastAPI заворачивает его в `detail`:
+ * `{ detail: { message, violations } }`. Экраны читали `message` и
+ * `violations` с верхнего уровня и не находили — список невыполненных
+ * условий не показывался никогда (BUG-16).
+ */
+export function gateBlockDetail(body: unknown): Partial<MoveStageBlockedDetail> | null {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Partial<MoveStageBlockedDetail> & { detail?: unknown };
+  if (raw.detail && typeof raw.detail === "object") {
+    return raw.detail as Partial<MoveStageBlockedDetail>;
+  }
+  return raw;
 }
 
 // LeadUpdate extended with pilot and next_action_at

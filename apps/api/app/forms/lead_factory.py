@@ -202,6 +202,10 @@ def _project_payload(payload: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+# Длины колонок `leads` (app/leads/models.py).
+_LEAD_COL_MAX = {"email": 254, "phone": 30, "website": 512, "city": 120, "inn": 20}
+
+
 async def _find_existing_lead(
     session: AsyncSession,
     *,
@@ -315,11 +319,14 @@ async def create_lead_from_submission(
             # which form delivered the lead at a glance.
             "source": f"form:{form.slug}"[:60],
         }
-        # Copy optional projected fields straight onto the model.
-        for col in ("email", "phone", "website", "city", "inn"):
+        # Copy optional projected fields straight onto the model. Режем по
+        # длине своей колонки: общий срез в 300 символов был длиннее телефона
+        # (30) и ИНН (20), база отвечала ошибкой, и заявка с сайта терялась
+        # (BUG-21).
+        for col, max_len in _LEAD_COL_MAX.items():
             v = projected.get(col)
             if v:
-                lead_kwargs[col] = v[:300]
+                lead_kwargs[col] = v[:max_len]
         if projected.get("country"):
             lead_kwargs["country"] = projected["country"][:80]
         if projected.get("address"):

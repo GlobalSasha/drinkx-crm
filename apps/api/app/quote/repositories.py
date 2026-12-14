@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.quote.models import Product, Quote
@@ -89,15 +89,28 @@ async def get_quote(
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
-async def count_quotes_for_workspace(
-    db: AsyncSession, workspace_id: uuid.UUID
-) -> int:
-    stmt = (
-        select(func.count())
-        .select_from(Quote)
-        .where(Quote.workspace_id == workspace_id)
+async def next_quote_number(db: AsyncSession, workspace_id: uuid.UUID) -> str:
+    """Следующий номер КП: наибольший существующий + 1.
+
+    Раньше номер был `COUNT(*) + 1`. Стоило удалить не последний черновик —
+    счётчик начинал выдавать уже занятый номер, и создание КП падало на
+    уникальном индексе навсегда (BUG-18). Блокировка на транзакцию не даёт
+    двум одновременным созданиям взять один номер.
+    """
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"quote_seq:{workspace_id}"},
     )
-    return int((await db.execute(stmt)).scalar_one() or 0)
+    max_n = (
+        await db.execute(
+            text(
+                "SELECT COALESCE(MAX((regexp_match(number, '(\\d+)$'))[1]::bigint), 0) "
+                "FROM quotes WHERE workspace_id = :wid"
+            ),
+            {"wid": workspace_id},
+        )
+    ).scalar_one()
+    return f"КП-{int(max_n) + 1:04d}"
 
 
 async def delete_quote(db: AsyncSession, quote: Quote) -> None:

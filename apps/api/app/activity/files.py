@@ -219,21 +219,58 @@ async def list_task_files(
     )
 
 
-async def signed_download_url(activity: Activity) -> str:
+_KEY_FORBIDDEN_CHARS = ("\\", "?", "#", "\x00", "\r", "\n")
+
+
+def _assert_valid_storage_key(activity: Activity, *, workspace_id: uuid.UUID) -> str:
+    """Ключ хранилища обязан быть тем, что выдал `build_object_key` для этой
+    самой строки: `{workspace_id}/{lead_id}/{activity_id}/{имя файла}`.
+
+    В хранилище ходим с сервисным ключом, поэтому ключ из базы — не просто
+    строка: подставленный `file_url` открывал и удалял любой файл бакета
+    (BUG-01). Сверяем рабочее пространство и id самой строки — его выдаёт
+    сервер, подобрать чужой нельзя. Сегмент лида проверяем только на форму:
+    при слиянии дублей строка переезжает на основной лид, а ключ остаётся
+    под прежним.
+    """
+    key = activity.file_url
+    if not isinstance(key, str) or not key:
+        raise ValueError("invalid storage key")
+    if any(ch in key for ch in _KEY_FORBIDDEN_CHARS):
+        raise ValueError("invalid storage key")
+    parts = key.split("/")
+    if len(parts) < 4 or any(p in ("", ".", "..") for p in parts):
+        raise ValueError("invalid storage key")
+    if parts[0] != str(workspace_id) or parts[2] != str(activity.id):
+        raise ValueError("invalid storage key")
+    try:
+        uuid.UUID(parts[1])
+    except ValueError:
+        raise ValueError("invalid storage key") from None
+    return key
+
+
+async def signed_download_url(activity: Activity, *, workspace_id: uuid.UUID) -> str:
     """5-minute signed URL for an Activity(type=file)."""
     if activity.type != ActivityType.file.value or not activity.file_url:
         raise ValueError("activity is not a file")
+    key = _assert_valid_storage_key(activity, workspace_id=workspace_id)
     client = get_storage_client()
-    return await client.create_signed_url(key=activity.file_url, expires_in=300)
+    return await client.create_signed_url(key=key, expires_in=300)
 
 
-async def delete_file_activity(db: AsyncSession, activity: Activity) -> None:
+async def delete_file_activity(
+    db: AsyncSession, activity: Activity, *, workspace_id: uuid.UUID
+) -> None:
     """Best-effort: delete the storage object first, then the Activity row.
-    Storage failure is logged, never raised — the row is still removed."""
+    Storage failure is logged, never raised — the row is still removed.
+    A key that is not this row's own raises ValueError before storage is
+    touched."""
     if activity.type == ActivityType.file.value and activity.file_url:
+        key = _assert_valid_storage_key(activity, workspace_id=workspace_id)
         try:
             client = get_storage_client()
-            await client.delete(key=activity.file_url)
+            await client.delete(key=key)
         except StorageError as exc:
             log.warning(
                 "task_file.delete_storage_failed",

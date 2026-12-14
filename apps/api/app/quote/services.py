@@ -130,8 +130,55 @@ def compute_totals(lines, *, discount, vat_rate) -> dict:
 # ---------------------------------------------------------------------------
 
 async def _generate_number(db: AsyncSession, workspace_id: uuid.UUID) -> str:
-    n = await repo.count_quotes_for_workspace(db, workspace_id) + 1
-    return f"КП-{n:04d}"
+    return await repo.next_quote_number(db, workspace_id)
+
+
+async def _check_quote_refs(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    lead_id: uuid.UUID,
+    *,
+    recipient_contact_id: uuid.UUID | None,
+    lines: list[dict] | None,
+) -> None:
+    """Получатель — контакт этого же лида, товары — из каталога этой компании.
+
+    Без проверки в КП можно было подставить чужой контакт и чужой товар по
+    одному UUID (BUG-23).
+    """
+    from sqlalchemy import select
+
+    from app.contacts.models import Contact
+
+    if recipient_contact_id is not None:
+        found = (
+            await db.execute(
+                select(Contact.id).where(
+                    Contact.id == recipient_contact_id,
+                    Contact.lead_id == lead_id,
+                    Contact.workspace_id == workspace_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise ValueError("recipient contact not found on this lead")
+
+    product_ids = {
+        line["product_id_ref"] for line in (lines or []) if line.get("product_id_ref")
+    }
+    if product_ids:
+        known = set(
+            (
+                await db.execute(
+                    select(Product.id).where(
+                        Product.id.in_(product_ids),
+                        Product.workspace_id == workspace_id,
+                    )
+                )
+            ).scalars()
+        )
+        if known != product_ids:
+            raise ValueError("product not found in this workspace")
 
 
 def _build_lines(lines_in: list[dict]) -> list[QuoteLine]:
@@ -180,6 +227,13 @@ async def create_quote(
     created_by: uuid.UUID | None,
     payload: dict,
 ) -> Quote:
+    await _check_quote_refs(
+        db,
+        workspace_id,
+        lead_id,
+        recipient_contact_id=payload.get("recipient_contact_id"),
+        lines=payload.get("lines"),
+    )
     quote = Quote(
         workspace_id=workspace_id,
         lead_id=lead_id,
@@ -204,6 +258,13 @@ async def update_quote(
     quote = await repo.get_quote(db, quote_id, workspace_id)
     if quote is None:
         raise QuoteNotFound(quote_id)
+    await _check_quote_refs(
+        db,
+        workspace_id,
+        quote.lead_id,
+        recipient_contact_id=patch.get("recipient_contact_id"),
+        lines=patch.get("lines"),
+    )
     if "recipient_contact_id" in patch:
         quote.recipient_contact_id = patch["recipient_contact_id"]
     if "valid_until" in patch:

@@ -51,6 +51,11 @@ async def merge_into(
     target = await get_by_id(db, workspace_id=workspace_id, company_id=target_id)
     if source is None or target is None:
         raise MergeNotPossible("source or target not found")
+    # Архивная компания — уже чей-то результат слияния или удаления:
+    # вливать в неё лиды значит прятать их, а вливать её саму — повторять
+    # сделанное.
+    if source.is_archived or target.is_archived:
+        raise MergeNotPossible("source or target is archived")
 
     # 1. INN conflict guard
     if (

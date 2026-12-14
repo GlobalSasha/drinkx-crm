@@ -6,14 +6,14 @@ from __future__ import annotations
 from typing import Sequence
 from uuid import UUID
 
-from sqlalchemy import Row, desc, func, select
+from sqlalchemy import Row, desc, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity.models import Activity
 from app.auth.models import User
 from app.companies.models import Company
 from app.contacts.models import Contact
-from app.leads.models import Lead
+from app.leads.models import Lead, LeadParticipant
 from app.pipelines.models import Stage
 
 
@@ -76,8 +76,40 @@ async def find_duplicates_by_normalized(
     return [(row.Company, int(row.leads_count)) for row in res.all()]
 
 
+def _card_lead_conditions(
+    workspace_id: UUID, company_id: UUID, visible_to_user_id: UUID | None
+) -> list:
+    """Which leads of a company the card may show.
+
+    Never the trashed ones or the ones absorbed by a merge. With
+    `visible_to_user_id` (a manager) — only leads they own or take part in:
+    the same rule as `leads.access.may_access_lead`, expressed in SQL.
+    `None` means admin / head — the whole company."""
+    conds = [
+        Lead.workspace_id == workspace_id,
+        Lead.company_id == company_id,
+        Lead.deleted_at.is_(None),
+        Lead.archived_at.is_(None),
+    ]
+    if visible_to_user_id is not None:
+        conds.append(
+            or_(
+                Lead.assigned_to == visible_to_user_id,
+                exists().where(
+                    LeadParticipant.lead_id == Lead.id,
+                    LeadParticipant.user_id == visible_to_user_id,
+                ),
+            )
+        )
+    return conds
+
+
 async def list_leads_for_company(
-    db: AsyncSession, *, workspace_id: UUID, company_id: UUID
+    db: AsyncSession,
+    *,
+    workspace_id: UUID,
+    company_id: UUID,
+    visible_to_user_id: UUID | None = None,
 ) -> Sequence[Row]:
     """Leads (deals) for this company, enriched with stage name/color and
     the assigned manager's name. Returns Result rows (`.Lead`, `.stage_name`,
@@ -94,18 +126,28 @@ async def list_leads_for_company(
         )
         .outerjoin(Stage, Stage.id == Lead.stage_id)
         .outerjoin(User, User.id == Lead.assigned_to)
-        .where(Lead.workspace_id == workspace_id, Lead.company_id == company_id)
+        .where(*_card_lead_conditions(workspace_id, company_id, visible_to_user_id))
         .order_by(desc(Lead.created_at))
     )
     return res.all()
 
 
 async def list_contacts_for_company(
-    db: AsyncSession, *, workspace_id: UUID, company_id: UUID
+    db: AsyncSession,
+    *,
+    workspace_id: UUID,
+    company_id: UUID,
+    visible_to_user_id: UUID | None = None,
 ) -> Sequence[Contact]:
+    """Contacts of the company — only those whose lead the card may show."""
     res = await db.execute(
         select(Contact)
-        .where(Contact.workspace_id == workspace_id, Contact.company_id == company_id)
+        .join(Lead, Lead.id == Contact.lead_id)
+        .where(
+            Contact.workspace_id == workspace_id,
+            Contact.company_id == company_id,
+            *_card_lead_conditions(workspace_id, company_id, visible_to_user_id),
+        )
         .order_by(desc(Contact.created_at))
     )
     return res.scalars().all()
@@ -117,6 +159,7 @@ async def recent_activities_for_company(
     workspace_id: UUID,
     company_id: UUID,
     limit: int = 20,
+    visible_to_user_id: UUID | None = None,
 ) -> Sequence[Activity]:
     """Aggregate last `limit` activities across all leads that belong to
     this company. Returns ORM rows; routers project to schema."""
@@ -124,8 +167,8 @@ async def recent_activities_for_company(
         select(Activity)
         .join(Lead, Lead.id == Activity.lead_id)
         .where(
-            Lead.workspace_id == workspace_id,
-            Lead.company_id == company_id,
+            *_card_lead_conditions(workspace_id, company_id, visible_to_user_id),
+            Activity.archived_at.is_(None),
         )
         .order_by(desc(Activity.created_at))
         .limit(limit)

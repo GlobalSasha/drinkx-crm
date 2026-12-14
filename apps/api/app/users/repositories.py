@@ -68,19 +68,36 @@ async def update_role(
 async def return_leads_to_pool(
     db: AsyncSession, *, user_id: uuid.UUID, workspace_id: uuid.UUID
 ) -> int:
-    """Reassign all active (non-archived) leads owned by user_id back
-    to the pool. Returns rows-affected so the caller can show
-    «N лидов возвращены в пул». Caller commits.
+    """Reassign the open leads owned by user_id back to the pool.
+    Returns rows-affected so the caller can show «N лидов возвращены в
+    пул». Caller commits.
+
+    В пул уходит только то, что в работе. Закрытые (победа и отказ),
+    лежащие в корзине и отклонённые карточки раньше тоже возвращались в
+    базу как свободные, и их раздавали заново (BUG-34).
     """
-    from sqlalchemy import update
+    from sqlalchemy import exists, or_, select, update
     from app.leads.models import Lead
+    from app.pipelines.models import Stage
+
+    on_closed_stage = exists(
+        select(1).where(
+            Stage.id == Lead.stage_id,
+            or_(Stage.is_won.is_(True), Stage.is_lost.is_(True)),
+        )
+    )
 
     result = await db.execute(
         update(Lead)
         .where(
             Lead.workspace_id == workspace_id,
             Lead.assigned_to == user_id,
+            Lead.assignment_status == "assigned",
             Lead.archived_at.is_(None),
+            Lead.deleted_at.is_(None),
+            Lead.won_at.is_(None),
+            Lead.lost_at.is_(None),
+            ~on_closed_stage,
         )
         .values(assignment_status="pool", assigned_to=None)
         .execution_options(synchronize_session=False)
