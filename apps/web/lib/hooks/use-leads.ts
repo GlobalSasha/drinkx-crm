@@ -22,7 +22,6 @@ import type {
   LeadAssignIn,
   LeadAssignOut,
 } from "@/lib/types";
-import { Priority } from "@/lib/types";
 
 export interface LeadFilters {
   stage_id?: string;
@@ -257,40 +256,6 @@ export function useCreateSprint() {
       qc.invalidateQueries({ queryKey: POOL_FACETS_KEY });
     },
   });
-}
-
-// ---- Today screen ----
-
-const PRIORITY_ORDER: Record<Priority, number> = { A: 0, B: 1, C: 2, D: 3 };
-
-/**
- * Fetches all leads (no assigned_to filter — auth integration is Phase 2).
- * Sorts client-side: next_action_at ASC NULLS LAST, then priority A>B>C>D,
- * then created_at DESC.
- *
- * NOTE: We intentionally omit the assigned_to filter here. Once /auth/me lands
- * in a future sprint, pass `assigned_to=currentUser.id`. For now we show all
- * leads so the screen is usable in dev/demo mode.
- */
-export function useTodayLeads() {
-  const query = useQuery<LeadListOut>({
-    queryKey: ["leads", { page_size: 200 }],
-    queryFn: () => api.get<LeadListOut>("/leads?page_size=200"),
-  });
-
-  const sorted = [...(query.data?.items ?? [])].sort((a, b) => {
-    const aDate = a.next_action_at ? new Date(a.next_action_at).getTime() : Infinity;
-    const bDate = b.next_action_at ? new Date(b.next_action_at).getTime() : Infinity;
-    if (aDate !== bDate) return aDate - bDate;
-
-    const aPri = a.priority ? PRIORITY_ORDER[a.priority] : 99;
-    const bPri = b.priority ? PRIORITY_ORDER[b.priority] : 99;
-    if (aPri !== bPri) return aPri - bPri;
-
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
-
-  return { ...query, sorted };
 }
 
 // ---- Claim lead ----
