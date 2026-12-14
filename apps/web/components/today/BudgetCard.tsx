@@ -4,6 +4,8 @@
 // Three groups, no probability weighting: «Договор и оплата» is almost a fact,
 // «Близко к решению» and «Думают» are what may come. Deals missing an amount or
 // a month are listed so the head knows whom to ask. Data: GET /company/budget.
+// Rental deals carry a monthly fee, not a one-off sum, so they are never added
+// to the totals: they show next to them as «+ N/мес аренда».
 import Link from "next/link";
 import { AlertTriangle, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -30,6 +32,11 @@ export function formatMoney(v: number): string {
   }
   if (v >= 10_000) return `${Math.round(v / 1000).toLocaleString("ru-RU")} тыс`;
   return `${Math.round(v).toLocaleString("ru-RU")} ₽`;
+}
+
+/** «+ 30 тыс/мес аренда» — monthly rental fees, kept apart from sale sums. */
+export function rentalLabel(mrr: number): string {
+  return `+ ${formatMoney(mrr)}/мес аренда`;
 }
 
 /** «дек», or «янв 2027» when the month is not in the current year. */
@@ -64,6 +71,7 @@ export function BudgetCard() {
 function Body({ data }: { data: CompanyBudget }) {
   const contract = data.tiers.find((t) => t.key === "contract");
   const total = data.total_amount;
+  const rental = data.total_rental_mrr ?? 0;
   return (
     <div className="space-y-6">
       <div>
@@ -71,6 +79,9 @@ function Body({ data }: { data: CompanyBudget }) {
           <span className="type-kpi-number text-brand-primary tabular-nums">{formatMoney(total)}</span>
           {contract && contract.amount > 0 && (
             <span className="type-body text-brand-muted">из них по договору {formatMoney(contract.amount)}</span>
+          )}
+          {rental > 0 && (
+            <span className="type-body text-brand-muted-strong tabular-nums">{rentalLabel(rental)}</span>
           )}
         </p>
         {total > 0 && (
@@ -92,6 +103,9 @@ function Body({ data }: { data: CompanyBudget }) {
               {t.label}
             </p>
             <p className="type-card-title text-brand-primary tabular-nums mt-1">{formatMoney(t.amount)}</p>
+            {(t.rental_mrr ?? 0) > 0 && (
+              <p className="type-caption text-brand-muted-strong tabular-nums">{rentalLabel(t.rental_mrr ?? 0)}</p>
+            )}
             <p
               className={`type-caption tabular-nums ${t.with_amount < t.deals ? "text-brand-muted-strong font-semibold" : "text-brand-muted"}`}
             >

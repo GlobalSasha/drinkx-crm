@@ -72,6 +72,7 @@ async def pulse_counts(
           count(*) FILTER (WHERE created_at >= :prior_week_start AND created_at < :week_start) AS week_prior
         FROM leads
         WHERE workspace_id = :wid AND deleted_at IS NULL AND archived_at IS NULL
+          AND assignment_status <> 'deleted'
     """)
     r = (await db.execute(sql, {
         "wid": workspace_id, "today_start": today_start,
@@ -180,6 +181,7 @@ async def source_breakdown(
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         LEFT JOIN stages s ON s.id = l.stage_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
           {upper}
         GROUP BY ls.id, ls.name, ls.is_paid
         ORDER BY leads DESC
@@ -208,6 +210,7 @@ async def daily_by_source(
                count(*) AS cnt
         FROM leads l
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
         GROUP BY day, l.source_id
         ORDER BY day
     """)
@@ -523,6 +526,7 @@ async def inflow_points(
         FROM leads l
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
         GROUP BY 1, 2
         ORDER BY 1
     """)
@@ -557,6 +561,7 @@ async def inbound_reaction(
         FROM leads l
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
           AND (l.source LIKE 'form:%' OR COALESCE(ls.is_paid, false))
     """)
     rows = (await db.execute(sql, {
@@ -602,6 +607,7 @@ async def manager_speed_rows(
         FROM leads l
         JOIN users u ON u.id = l.assigned_to
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL
+          AND l.assignment_status <> 'deleted'
           AND l.created_at >= :from_
           AND (
             COALESCE(l.source, '') LIKE 'form:%'

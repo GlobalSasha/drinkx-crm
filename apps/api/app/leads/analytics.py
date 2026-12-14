@@ -102,7 +102,7 @@ _STAGE_DWELL_SQL = text(
           AND lsh.exited_at IS NULL
           AND l.deleted_at IS NULL AND l.archived_at IS NULL
           AND EXTRACT(EPOCH FROM (now() - lsh.entered_at))
-              > GREATEST(COALESCE(s.rot_days, 0), 14) * 86400
+              > COALESCE(NULLIF(s.rot_days, 0), 14) * 86400
         GROUP BY lsh.stage_id
     )
     SELECT s.id::text AS stage_id, s.name AS stage_name, s.position,
