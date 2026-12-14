@@ -27,7 +27,7 @@ async def _make_user(db, workspace_id, role: str, name: str):
 
     u = User(
         workspace_id=workspace_id,
-        email=f"{name}-{uuid.uuid4().hex[:6]}@example.com",
+        email=f"{name}-{uuid.uuid4().hex}@example.com",
         name=name,
         role=role,
     )

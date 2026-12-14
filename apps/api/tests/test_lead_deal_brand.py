@@ -22,7 +22,7 @@ async def _admin(db, workspace_id):
 
     user = User(
         workspace_id=workspace_id,
-        email=f"admin-{uuid.uuid4().hex[:6]}@example.com",
+        email=f"admin-{uuid.uuid4().hex}@example.com",
         name="Админ",
         role="admin",
     )

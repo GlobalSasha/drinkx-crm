@@ -24,7 +24,7 @@ async def _manager(db, workspace_id, name):
 
     u = User(
         workspace_id=workspace_id,
-        email=f"{uuid.uuid4().hex[:8]}@example.com",
+        email=f"{uuid.uuid4().hex}@example.com",
         name=name,
         role="manager",
     )

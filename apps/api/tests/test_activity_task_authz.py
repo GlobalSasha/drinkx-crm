@@ -58,7 +58,7 @@ async def _other_manager(db, workspace_id):
 
     u = User(
         workspace_id=workspace_id,
-        email=f"peer-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"peer-{uuid.uuid4().hex}@test.com",
         name="Peer Manager",
         role="manager",
     )
@@ -72,7 +72,7 @@ async def _head_user(db, workspace_id):
 
     u = User(
         workspace_id=workspace_id,
-        email=f"head-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"head-{uuid.uuid4().hex}@test.com",
         name="Head",
         role="head",
     )
