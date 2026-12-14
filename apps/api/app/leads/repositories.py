@@ -352,6 +352,8 @@ async def list_leads(
         Lead.workspace_id == workspace_id,
         Lead.assignment_status == "assigned",
         Lead.deleted_at.is_(None),
+        # Влитый дубль остаётся в базе с archived_at — в работе его нет.
+        Lead.archived_at.is_(None),
     )
     if form_id is not None:
         slug = await _slug_for_form_id(db, form_id, workspace_id)
@@ -689,6 +691,7 @@ async def claim_lead(
             Lead.assignment_status == "pool",
             Lead.assigned_to.is_(None),
             Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
         )
         .values(
             assigned_to=user_id,
@@ -742,9 +745,14 @@ async def claim_sprint(
 ) -> list[Lead]:
     """Race-safe N-claim using FOR UPDATE SKIP LOCKED."""
     # Step 1: select candidate IDs (SKIP LOCKED avoids blocking concurrent sprints)
+    # Только живые свободные карточки: без этих условий спринт выдавал
+    # менеджеру лиды из корзины и влитые дубли (BUG-31, BUG-32).
     where_parts = [
         "workspace_id = :workspace_id",
         "assignment_status = 'pool'",
+        "assigned_to IS NULL",
+        "deleted_at IS NULL",
+        "archived_at IS NULL",
     ]
     params: dict[str, Any] = {"workspace_id": workspace_id, "limit": limit}
 
@@ -820,6 +828,7 @@ async def assign_leads_by_ids(
             Lead.id.in_(lead_ids),
             Lead.workspace_id == workspace_id,
             Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
         )
         .order_by(Lead.id)
         .with_for_update()

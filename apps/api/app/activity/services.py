@@ -613,13 +613,16 @@ async def load_task_for_actor(
     activity = (
         await db.execute(select(Activity).where(Activity.id == task_id))
     ).scalar_one_or_none()
-    if activity is None:
+    # Удалённая задача и задача лида из корзины или влитого дубля — «нет
+    # такой», и до записи. Раньше правка сохранялась, а ответом было 404:
+    # перечитать задачу после записи список уже не давал (BUG-31).
+    if activity is None or activity.archived_at is not None:
         raise ActivityNotFound(task_id)
 
     lead = None
     if activity.lead_id is not None:
         lead = await leads_repo.get_by_id(db, activity.lead_id, workspace_id)
-        if lead is None:
+        if lead is None or lead.deleted_at is not None or lead.archived_at is not None:
             # Задача из чужого пространства — отвечаем «нет такой».
             raise ActivityNotFound(task_id)
     elif activity.workspace_id != workspace_id:
@@ -743,7 +746,9 @@ async def _get_lead_or_raise(
     """Возвращает лид — вызывающим он нужен, чтобы понять, кто им владеет
     (владелец лида = исполнитель задачи, у которой не задан явный)."""
     lead = await leads_repo.get_by_id(db, lead_id, workspace_id)
-    if lead is None:
+    # Лид в корзине и влитый дубль для ленты, задач и файлов — «нет такого»
+    # (BUG-31).
+    if lead is None or lead.deleted_at is not None or lead.archived_at is not None:
         raise LeadNotFound(lead_id)
     return lead
 
@@ -793,6 +798,14 @@ async def create_activity(
     payload_dict = {
         k: v for k, v in payload_dict.items() if k not in _SERVER_ONLY_FIELDS
     }
+    # По `payload_json.received_at` лента сортируется, и ставит его только
+    # приём писем. Присланная клиентом строка-не-дата роняла ленту лида
+    # навсегда (BUG-24).
+    client_payload = payload_dict.get("payload_json")
+    if isinstance(client_payload, dict) and "received_at" in client_payload:
+        payload_dict["payload_json"] = {
+            k: v for k, v in client_payload.items() if k != "received_at"
+        }
     if is_task:
         # Срок необязателен. Он требовался только здесь, и та же задача,
         # заведённая через POST /tasks, сохранялась без срока — один и тот

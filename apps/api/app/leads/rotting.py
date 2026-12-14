@@ -45,6 +45,7 @@ _RECOMPUTE_SQL = text(
                    (
                        l2.assignment_status = 'assigned'
                        AND l2.deleted_at IS NULL
+                       AND l2.archived_at IS NULL
                        AND s.id IS NOT NULL
                        AND NOT s.is_won
                        AND NOT s.is_lost
