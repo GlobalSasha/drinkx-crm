@@ -111,6 +111,12 @@ body {
     text-transform: uppercase;
   }
 
+  /* Класс часто стоит на <tr>: браузер по умолчанию делает <th> жирным (700),
+     поэтому ячейки берут насыщенность от строки. */
+  .type-table-header > th {
+    font-weight: inherit;
+  }
+
   .type-label {
     font-family: var(--font-ui), sans-serif;
     font-size: var(--text-sm);

@@ -119,7 +119,7 @@ _MIGRATION_OWNED_SERVER_DEFAULTS = frozenset(
     }
 )
 
-# These six columns are JSONB in PostgreSQL by migration design, while their
+# These seven columns are JSONB in PostgreSQL by migration design, while their
 # ORM declarations intentionally stay generic JSON for lightweight test-stub
 # compatibility. Keep this exception column-scoped.
 _JSONB_AS_JSON_COLUMNS = frozenset(
@@ -127,6 +127,7 @@ _JSONB_AS_JSON_COLUMNS = frozenset(
         ("automation_step_runs", "step_json"),
         ("automations", "steps_json"),
         ("leads", "agent_state"),
+        ("leads", "deal_items"),
         ("leads", "score_details_json"),
         ("service_api_keys", "scopes"),
         ("users", "ui_prefs_json"),

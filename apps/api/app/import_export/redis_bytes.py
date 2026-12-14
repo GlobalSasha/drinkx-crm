@@ -7,7 +7,8 @@ we maintain a separate client without `decode_responses` — otherwise
 """
 from __future__ import annotations
 
-from functools import lru_cache
+import asyncio
+import weakref
 
 import redis.asyncio as redis_asyncio
 
@@ -21,13 +22,30 @@ def _key(job_id: str) -> str:
     return f"export:{job_id}"
 
 
-@lru_cache(maxsize=1)
+# One client per event loop — see `app.enrichment.sources.cache.get_redis`:
+# a process-wide client breaks on the second Celery task of a worker child.
+_CLIENTS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, redis_asyncio.Redis]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
 def get_bytes_redis() -> redis_asyncio.Redis:
-    """Module-level binary-mode client. `decode_responses=False` so blobs
-    survive a round-trip without any unicode coercion."""
-    return redis_asyncio.from_url(
-        get_settings().redis_url, decode_responses=False
-    )
+    """Binary-mode client of the running event loop. `decode_responses=False`
+    so blobs survive a round-trip without any unicode coercion."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return redis_asyncio.from_url(get_settings().redis_url, decode_responses=False)
+    for dead in [lp for lp in _CLIENTS if lp.is_closed()]:
+        _CLIENTS.pop(dead, None)
+    client = _CLIENTS.get(loop)
+    if client is None:
+        client = redis_asyncio.from_url(get_settings().redis_url, decode_responses=False)
+        _CLIENTS[loop] = client
+    return client
+
+
+get_bytes_redis.cache_clear = _CLIENTS.clear  # type: ignore[attr-defined]
 
 
 async def store_export_bytes(job_id: str, data: bytes) -> str:

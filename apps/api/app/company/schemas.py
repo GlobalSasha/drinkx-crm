@@ -84,12 +84,14 @@ class ManagerRow(BaseModel):
     new_leads: int
     actions: int
     kp_sent: int
+    comments: int = 0
     stage_moves: int
     tasks_done: int
     tasks_overdue: int
     in_work: int
     stuck: int
     oldest_stuck_days: int
+    no_next_step: int = 0  # open deals with no open task
     last_active_at: datetime | None
 
 
@@ -202,12 +204,70 @@ class ManagerSpeedRow(BaseModel):
     name: str
     today: SpeedPeriod
     week: SpeedPeriod
-    days: list[SpeedDay]  # Monday … today
-    hanging: list[HangingLead]  # this week, oldest first, up to 5
+    days: list[SpeedDay]  # the last 7 local days, today last
+    # Unanswered leads of the last 30 days: the count per kind and the oldest
+    # five of each kind.
+    hanging_total: dict[str, int] = {"form": 0, "own": 0}
+    hanging: list[HangingLead]
 
 
 class CompanyManagerSpeedOut(BaseModel):
     timezone: str
     today: date
-    week_from: date  # local Monday the week starts on
+    week_from: date  # first of the last 7 local days
     managers: list[ManagerSpeedRow]  # only managers with leads this week
+
+
+class BudgetTierOut(BaseModel):
+    key: str = ""  # contract | close | thinking
+    label: str = ""
+    deals: int = 0
+    with_amount: int = 0
+    amount: float = 0.0  # только продажи (разовая сумма)
+    rental_mrr: float = 0.0  # аренда, ₽ в месяц — с продажами не складывается
+
+
+class BudgetMonthOut(BaseModel):
+    month: date | None = None  # None = месяц не указан
+    contract: float = 0.0
+    close: float = 0.0
+    thinking: float = 0.0
+
+
+class BudgetGapOut(BaseModel):
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    tier: str = ""
+    manager_name: str | None = None
+    has_amount: bool = False
+    has_month: bool = False
+
+
+class BudgetSuggestionOut(BaseModel):
+    id: uuid.UUID
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    amount: float | None = None
+    quantity: int | None = None
+    close_month: date | None = None
+    quote: str = ""
+    # Когда написан комментарий с цитатой; у старых подсказок пусто.
+    quote_at: datetime | None = None
+
+
+class BudgetSuggestionDecisionOut(BaseModel):
+    status: str = ""  # accepted | dismissed
+    lead_id: uuid.UUID
+
+
+class CompanyBudgetOut(BaseModel):
+    total_amount: float = 0.0
+    total_rental_mrr: float = 0.0
+    tiers: list[BudgetTierOut] = []
+    months: list[BudgetMonthOut] = []
+    gaps: list[BudgetGapOut] = []
+    gaps_total: int = 0
+    suggestions: list[BudgetSuggestionOut] = []
+    suggestions_total: int = 0

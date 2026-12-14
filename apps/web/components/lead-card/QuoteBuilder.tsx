@@ -24,6 +24,8 @@ import type { ProductOut, QuoteOut, QuoteUpdate } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { computeQuoteTotals, formatRub, lineTotal } from "@/lib/quote-totals";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { QUOTE_STATUS_META } from "./QuoteTab";
 import { QuoteDocument, type QuoteDocumentData } from "./QuoteDocument";
 
@@ -102,6 +104,11 @@ export function QuoteBuilder({ leadId, quoteId, onClose, readOnly = false }: Pro
   const [dirty, setDirty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dealApplied, setDealApplied] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    message: string;
+    run: () => void;
+    confirmLabel: string;
+  } | null>(null);
   // Черновик можно смотреть документом; отправленное КП — только документ.
   const [view, setView] = useState<"edit" | "doc">("edit");
 
@@ -271,40 +278,55 @@ export function QuoteBuilder({ leadId, quoteId, onClose, readOnly = false }: Pro
     update.mutate(body, { onSuccess: () => setDirty(false) });
   }
 
+  // Подтверждение «да / нет» перед действием: действие запускается только
+  // после «Продолжить» в окне.
+  function askConfirm(message: string, run: () => void, confirmLabel = "Продолжить") {
+    setPendingConfirm({ message, run, confirmLabel });
+  }
+
   function handleBack() {
-    if (dirty && !window.confirm("Есть несохранённые изменения. Выйти без сохранения?")) {
+    if (dirty) {
+      askConfirm(
+        "Есть несохранённые изменения. Выйти без сохранения?",
+        onClose,
+        "Выйти без сохранения",
+      );
       return;
     }
     onClose();
   }
 
   function openPrint() {
-    if (
-      dirty &&
-      !window.confirm(
+    const run = () => {
+      window.open(`/quote/${quoteId}/print`, "_blank", "noopener");
+    };
+    if (dirty) {
+      askConfirm(
         "Есть несохранённые изменения — печать покажет последнюю сохранённую версию. Продолжить?",
-      )
-    ) {
+        run,
+      );
       return;
     }
-    window.open(`/quote/${quoteId}/print`, "_blank", "noopener");
+    run();
   }
 
   function applyDeal() {
-    if (
-      dirty &&
-      !window.confirm(
+    const run = () => {
+      applyToDeal.mutate(undefined, {
+        onSuccess: () => {
+          setDealApplied(true);
+          setTimeout(() => setDealApplied(false), 2500);
+        },
+      });
+    };
+    if (dirty) {
+      askConfirm(
         "Сначала сохраните КП — в сделку запишется последний сохранённый итог. Продолжить?",
-      )
-    ) {
+        run,
+      );
       return;
     }
-    applyToDeal.mutate(undefined, {
-      onSuccess: () => {
-        setDealApplied(true);
-        setTimeout(() => setDealApplied(false), 2500);
-      },
-    });
+    run();
   }
 
   return (
@@ -521,7 +543,11 @@ export function QuoteBuilder({ leadId, quoteId, onClose, readOnly = false }: Pro
               type="button"
               onClick={() => {
                 if (dirty) {
-                  if (!window.confirm("Сначала сохраните изменения. Отметить отправленным без сохранения?")) return;
+                  askConfirm(
+                    "Сначала сохраните изменения. Отметить отправленным без сохранения?",
+                    () => setStatus.mutate("sent"),
+                  );
+                  return;
                 }
                 setStatus.mutate("sent");
               }}
@@ -615,6 +641,29 @@ export function QuoteBuilder({ leadId, quoteId, onClose, readOnly = false }: Pro
           </div>
         </div>
       )}
+
+      <Modal
+        open={pendingConfirm !== null}
+        onClose={() => setPendingConfirm(null)}
+        title="Подтверждение"
+        size="max-w-sm"
+      >
+        <p className="type-body text-brand-primary">{pendingConfirm?.message}</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setPendingConfirm(null)}>
+            Отмена
+          </Button>
+          <Button
+            onClick={() => {
+              const run = pendingConfirm?.run;
+              setPendingConfirm(null);
+              run?.();
+            }}
+          >
+            {pendingConfirm?.confirmLabel}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

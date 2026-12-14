@@ -83,7 +83,7 @@ async def mailboxes(monkeypatch):
         for _ in range(2):
             user = User(
                 workspace_id=ws.id,
-                email=f"mbox-{uuid.uuid4().hex[:8]}@test.com",
+                email=f"mbox-{uuid.uuid4().hex}@test.com",
                 name="Менеджер",
                 role="manager",
             )
@@ -181,9 +181,10 @@ async def test_history_sync_survives_a_bad_message(mailboxes, monkeypatch):
 
     calls: list[str] = []
 
-    async def fake_process(session, *, raw_message, user_id, workspace_id):
+    async def fake_process(session, *, raw_message, user_id, workspace_id, backfill=False):
         calls.append(raw_message["id"])
         assert workspace_id == mailboxes["workspace_id"]
+        assert backfill is True  # историческая загрузка (BUG-42)
         if raw_message["id"] == "m1":
             await session.rollback()
             return False

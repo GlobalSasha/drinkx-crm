@@ -71,7 +71,7 @@ describe("PipelineList — «Мои лиды» на телефоне", () => {
     expect(screen.queryByRole("link", { name: /^A/ })).toBeNull();
     expect(screen.getByRole("link", { name: /^B/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "По этапам" }));
+    fireEvent.click(screen.getByRole("button", { name: "По этапам" }));
     expect(window.localStorage.getItem("drinkx:my-leads-view")).toBe("stages");
     expect(within(screen.getByRole("heading", { name: "КП" }).parentElement!).getByText("1")).toBeTruthy();
   });

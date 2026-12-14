@@ -24,9 +24,12 @@ _s = get_settings()
 
 # Same JSON-to-file logging as the API, so worker/beat logs land in the
 # shared /app/logs/app.log that GET /admin/logs reads.
-from app.observability import configure_logging  # noqa: E402
+from app.observability import configure_logging, init_sentry_if_dsn  # noqa: E402
 
 configure_logging(_s)
+# Without this, exceptions in worker/beat tasks never reached Sentry even with
+# SENTRY_DSN set: only the API process initialised it (app/main.py).
+init_sentry_if_dsn(_s)
 
 celery_app = Celery(
     "drinkx",
@@ -46,13 +49,15 @@ celery_app.conf.update(
     task_soft_time_limit=540,
     worker_max_tasks_per_child=200,    # cycle workers to release memory
     broker_connection_retry_on_startup=True,
+    # Task results live in the same Redis as the broker queues: drop them
+    # after an hour so they cannot pile up (Celery's default is a day).
+    result_expires=3600,
 )
 
 celery_app.conf.beat_schedule = {
-    "daily-plan-generator": {
-        "task": "app.scheduled.jobs.daily_plan_generator",
-        "schedule": crontab(minute=0),    # every hour at :00 UTC
-    },
+    # «План дня» (daily_plan_generator) снят с расписания 09.12.2026: его
+    # нигде не показывали, а утреннее письмо теперь строится из задач.
+    # Задача осталась зарегистрированной — вернуть можно одной записью здесь.
     "followup-reminder-dispatcher": {
         "task": "app.scheduled.jobs.followup_reminder_dispatcher",
         "schedule": crontab(minute="*/15"),
@@ -91,9 +96,8 @@ celery_app.conf.beat_schedule = {
     },
     "recompute-lead-rotting": {
         # Флаги застоя лидов (is_rotting_*) — виджет «Устаревает» на /today,
-        # метка на карточке, +20 к приоритету плана. Правила: app.leads.rotting.
+        # метка на карточке. Правила: app.leads.rotting.
         "task": "app.scheduled.jobs.recompute_lead_rotting",
-        # :50 — за 10 минут до daily-plan-generator, который берёт +20 за застой.
         "schedule": crontab(minute=50),
     },
     "purge-orphan-storage-files": {

@@ -9,6 +9,7 @@ import {
   disablePush,
   enablePush,
   readPushEnv,
+  setPushFlag,
   type PushConfig,
   type PushSupport,
 } from "@/lib/push";
@@ -47,7 +48,13 @@ export function PushSettings({ children }: { children?: ReactNode }) {
       return;
     }
     currentSubscription()
-      .then((sub) => setStatus(sub ? "on" : "off"))
+      .then((sub) => {
+        // The flag only tells the in-tab pop-ups to stand down. Bring it in
+        // line with the browser: a subscription lost by clearing site data
+        // must not silence the pop-ups too. Nothing is (un)subscribed here.
+        setPushFlag(Boolean(sub));
+        setStatus(sub ? "on" : "off");
+      })
       .catch(() => setStatus("off"));
   }, []);
 
@@ -92,9 +99,20 @@ export function PushSettings({ children }: { children?: ReactNode }) {
     setBusy(true);
     setNote(null);
     try {
-      const r = await api.post<{ sent: number }>("/notifications/push/test");
-      setNote(r.sent > 0 ? "Отправили — уведомление придёт через несколько секунд." : "Это устройство не найдено, включите заново.");
-      if (r.sent === 0) setStatus("off");
+      const r = await api.post<{ sent: number; failed?: number }>("/notifications/push/test");
+      if (r.sent > 0) {
+        setNote("Отправили — уведомление придёт через несколько секунд.");
+      } else if ((r.failed ?? 0) > 0) {
+        // The push service did not answer — a hiccup, not a dead device.
+        // Keep the subscription; dropping it would turn push off for nothing.
+        setNote("Не получилось отправить проверку. Попробуйте позже.");
+      } else {
+        // The server holds no live subscription of mine: the browser one is
+        // dead. Drop it so «Включить» makes a fresh one.
+        await disablePush().catch(() => {});
+        setStatus("off");
+        setNote("Это устройство не найдено, включите заново.");
+      }
     } catch {
       setNote("Не получилось отправить проверку.");
     }

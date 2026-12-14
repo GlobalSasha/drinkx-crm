@@ -75,8 +75,19 @@ class TelegramAdapter:
 
         body = msg.get("text") or msg.get("caption") or ""
 
+        # message_id в Telegram считается в каждом чате заново (1, 2, 3…),
+        # а дубли в inbox_messages ищутся по (channel, external_id) на всю
+        # базу. Без id чата сообщение №1 второго клиента совпадало с №1
+        # первого и молча выбрасывалось (BUG-41). Старые строки в базе
+        # остаются в формате `tg_<message_id>`; Telegram историю заново не
+        # присылает, поэтому повторной загрузки старых сообщений нет.
         message_id = msg.get("message_id")
-        external_id = f"tg_{message_id}" if message_id is not None else None
+        if message_id is None:
+            external_id = None
+        elif chat_id is not None:
+            external_id = f"tg_{chat_id}_{message_id}"
+        else:
+            external_id = f"tg_{message_id}"
 
         # Contact share — Telegram includes a `contact` object with
         # phone_number. We forward that as `sender_id` ONLY if no chat
@@ -144,7 +155,8 @@ class TelegramAdapter:
         tg_message_id = result.get("message_id")
         if tg_message_id is None:
             raise TelegramSendError("telegram_missing_message_id")
-        return f"tg_{tg_message_id}"
+        # Тот же формат, что у входящих: id чата + id сообщения (BUG-41).
+        return f"tg_{msg.recipient_id}_{tg_message_id}"
 
 
 class TelegramSendError(Exception):

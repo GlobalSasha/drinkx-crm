@@ -5,6 +5,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.forms.models import FormSubmission, WebForm
@@ -84,11 +85,16 @@ async def soft_delete(session: AsyncSession, *, form: WebForm) -> WebForm:
 async def increment_submissions_count(
     session: AsyncSession, *, form: WebForm
 ) -> None:
-    """Called from the public submit handler (Group 2). Atomic increment
-    avoids the read-modify-write race when two submissions land in the
-    same millisecond."""
-    form.submissions_count = (form.submissions_count or 0) + 1
-    await session.flush()
+    """Called from the public submit handler (Group 2). Счёт ведёт сама база
+    (`SET submissions_count = submissions_count + 1`): раньше Python читал
+    число, прибавлял единицу и записывал, и две одновременные заявки давали
+    +1 вместо +2 (BUG-44). Вызывающий потом делает `refresh(form)`."""
+    await session.execute(
+        sa_update(WebForm)
+        .where(WebForm.id == form.id)
+        .values(submissions_count=func.coalesce(WebForm.submissions_count, 0) + 1)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def list_submissions(
@@ -147,12 +153,22 @@ async def channel_analytics(
             WebForm.id.label("form_id"),
             func.coalesce(WebForm.source_label, WebForm.name).label("channel"),
             func.count(func.distinct(FormSubmission.id)).label("submissions"),
-            func.count(func.distinct(FormSubmission.lead_id)).label("leads"),
+            func.count(func.distinct(Lead.id)).label("leads"),
             won.label("won"),
         )
         .select_from(WebForm)
         .outerjoin(FormSubmission, and_(*sub_on))
-        .outerjoin(Lead, Lead.id == FormSubmission.lead_id)
+        # Лиды из корзины и влитые дубли в «лидах канала» не считаем
+        # (BUG-32). Условие в JOIN, а не в WHERE: форма без живых лидов
+        # остаётся в отчёте со своими заявками.
+        .outerjoin(
+            Lead,
+            and_(
+                Lead.id == FormSubmission.lead_id,
+                Lead.deleted_at.is_(None),
+                Lead.archived_at.is_(None),
+            ),
+        )
         .where(WebForm.workspace_id == workspace_id)
         .group_by(WebForm.id, func.coalesce(WebForm.source_label, WebForm.name))
     )

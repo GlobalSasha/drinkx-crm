@@ -54,7 +54,7 @@ drinkx-api-1       FastAPI + Alembic, port 8000 (127.0.0.1)
 drinkx-web-1       Next.js 15 + standalone, port 3000 (127.0.0.1)
 drinkx-worker-1    Celery worker — concurrency=2
 drinkx-beat-1      Celery beat — 4 cron entries (unchanged in Sprint 2.1):
-                     :00 hourly  → daily_plan_generator
+                     (daily_plan_generator снят с расписания 09.12.2026)
                      :*/15       → followup_reminder_dispatcher
                      :30 hourly  → daily_email_digest (Sprint 1.5)
                      :*/5        → gmail_incremental_sync (Sprint 2.0)
@@ -102,7 +102,7 @@ Backend:
 - `DailyPlanService.generate_for_user()` — score → pack into work_hours → MiMo Flash 1-line hints (deterministic fallback) → time-block spread → upsert; budget guard reused from Sprint 1.3
 - Celery `"drinkx"` app on Redis broker+backend, UTC clock, `task_time_limit=600s`
 - Cron beat:
-  - `daily-plan-generator` hourly at :00, picks workspaces where `user.timezone`-local hour == 08:00
+  - `daily-plan-generator` — off the schedule since 09.12.2026 (unused; the morning letter is built from tasks)
   - `followup-reminder-dispatcher` every 15 min, creates `Activity(type='reminder')` for followups due in +24h, idempotent via `dispatched_at`
 - Audit: `ScheduledJob` row per cron tick (status / affected_count / error)
 - REST: `GET /api/me/today`, `GET /api/daily-plans/{date}`, `POST /api/daily-plans/{date}/regenerate` (202 + Celery), `POST /api/daily-plans/items/{id}/complete`

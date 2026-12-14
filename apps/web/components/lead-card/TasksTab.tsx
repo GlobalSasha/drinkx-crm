@@ -325,7 +325,7 @@ export function TasksTab({ leadId }: Props) {
                     disabled={completeTask.isPending || reopenTask.isPending}
                     aria-label={a.task_done ? "Вернуть в активные" : "Отметить выполненной"}
                     title={a.task_done ? "Вернуть в активные" : "Отметить выполненной"}
-                    className="shrink-0 mt-0.5 text-brand-muted hover:text-brand-accent transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 rounded"
+                    className="shrink-0 mt-0.5 text-brand-muted hover:text-brand-accent transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 rounded-full"
                   >
                     {a.task_done ? (
                       <CheckSquare size={16} className="text-success" />

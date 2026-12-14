@@ -10,6 +10,7 @@
 
 import { Loader2 } from "lucide-react";
 
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUpdateUiPrefs } from "@/lib/hooks/use-ui-prefs";
 import type {
@@ -111,27 +112,16 @@ export function AppearanceSection() {
           Компактный режим уменьшает внутренние отступы — больше
           информации помещается на экране.
         </p>
-        <div className="inline-flex rounded-full bg-black/5 p-1">
-          {(["comfortable", "compact"] as Density[]).map((key) => {
-            const active = prefs.density === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                disabled={update.isPending}
-                onClick={() => update.mutate({ density: key })}
-                className={`px-4 py-1.5 rounded-full text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 ${
-                  active
-                    ? "bg-white text-brand-primary"
-                    : "text-brand-muted hover:text-brand-primary"
-                }`}
-                aria-pressed={active}
-              >
-                {DENSITY_LABELS[key]}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          ariaLabel="Плотность"
+          disabled={update.isPending}
+          options={(["comfortable", "compact"] as Density[]).map((key) => ({
+            value: key,
+            label: DENSITY_LABELS[key],
+          }))}
+          value={prefs.density}
+          onChange={(v) => update.mutate({ density: v as Density })}
+        />
       </section>
 
       {/* Font size */}
@@ -140,28 +130,16 @@ export function AppearanceSection() {
         <p className="text-xs text-brand-muted mb-2">
           Применяется ко всем экранам приложения.
         </p>
-        <div className="inline-flex rounded-full bg-black/5 p-1">
-          {(["sm", "md", "lg"] as FontSize[]).map((key) => {
-            const active = prefs.font_size === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                disabled={update.isPending}
-                onClick={() => update.mutate({ font_size: key })}
-                className={`px-4 py-1.5 rounded-full font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 ${
-                  active
-                    ? "bg-white text-brand-primary"
-                    : "text-brand-muted hover:text-brand-primary"
-                }`}
-                style={{ fontSize: FONT_SIZE_PX[key] }}
-                aria-pressed={active}
-              >
-                {FONT_SIZE_LABELS[key]}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          ariaLabel="Размер шрифта"
+          disabled={update.isPending}
+          options={(["sm", "md", "lg"] as FontSize[]).map((key) => ({
+            value: key,
+            label: <span style={{ fontSize: FONT_SIZE_PX[key] }}>{FONT_SIZE_LABELS[key]}</span>,
+          }))}
+          value={prefs.font_size}
+          onChange={(v) => update.mutate({ font_size: v as FontSize })}
+        />
       </section>
 
       {/* Save indicator */}

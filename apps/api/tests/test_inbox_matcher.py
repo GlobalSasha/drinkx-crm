@@ -337,6 +337,7 @@ async def test_processor_creates_activity_on_high_confidence_match():
     dispatch_module = ModuleType("app.automation_builder.dispatch")
     dispatch_module.collect_pending_email_dispatches = _fake_collect
     dispatch_module.flush_pending_email_dispatches = AsyncMock()
+    dispatch_module.session_factory_like = lambda session: None
 
     services_module = ModuleType("app.automation_builder.services")
     services_module.safe_evaluate_trigger = AsyncMock()
@@ -405,7 +406,8 @@ async def test_processor_dispatches_auto_create_on_unmatched():
     payload = call_kwargs["args"]
     assert len(payload) == 7
     assert payload[0] == str(workspace_id)
-    assert payload[1] == str(user_id)
+    # Общий ящик без владельца: None, а не строка "None" (BUG-42).
+    assert payload[1] == (str(user_id) if user_id is not None else None)
     assert payload[2] == "ceo@unknown-corp.example"
     assert payload[3] == "Hi"
     assert payload[4] == "hello"
@@ -456,6 +458,7 @@ async def _run_attach_with_lead(*, lead, sent: bool = False):
     dispatch_module = ModuleType("app.automation_builder.dispatch")
     dispatch_module.collect_pending_email_dispatches = _fake_collect
     dispatch_module.flush_pending_email_dispatches = AsyncMock()
+    dispatch_module.session_factory_like = lambda session: None
     services_module = ModuleType("app.automation_builder.services")
     services_module.safe_evaluate_trigger = AsyncMock()
     jobs_module = ModuleType("app.scheduled.jobs")

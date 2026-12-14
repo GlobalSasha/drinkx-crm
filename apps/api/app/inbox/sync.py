@@ -110,6 +110,9 @@ async def history_sync_for_user(
                 raw_message=full,
                 user_id=user_id,
                 workspace_id=workspace_id,
+                # Историческая загрузка: без уведомлений, автоматизаций и
+                # новых лидов (BUG-42).
+                backfill=True,
             )
             processed += 1
         except Exception as exc:

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { X, Loader2 } from "lucide-react";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 import { usePoolFacets, usePoolLeads, useCreateSprint } from "@/lib/hooks/use-leads";
@@ -8,6 +8,9 @@ import {
   type PoolFilterState,
 } from "@/lib/leads-pool-filters";
 import { Toast } from "@/components/ui/Toast";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
 
 const SPRINT_CAPACITY = 20; // fallback if workspace value unavailable
 
@@ -50,16 +53,6 @@ export function SprintModal({ isOpen: isOpenProp, onClose: onCloseProp }: Props 
     },
     []
   );
-
-  // Close on Esc
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeModal();
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [isOpen, closeModal]);
 
   // Выборка описывается тем же объектом, что и на «Базе лидов» (аудит G6).
   // Города и предварительный счёт берутся с сервера: раньше и то и другое
@@ -117,114 +110,97 @@ export function SprintModal({ isOpen: isOpenProp, onClose: onCloseProp }: Props 
 
   return (
     <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/30 z-40 backdrop-blur-sm"
-        onClick={closeModal}
-      />
+      <Modal open onClose={closeModal} title="Новый спринт">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-5">
+          <h3 className="text-lg font-semibold tracking-tight">
+            Новый спринт
+          </h3>
+          <button
+            onClick={closeModal}
+            className="text-brand-muted hover:text-brand-primary transition-colors p-1 rounded-lg hover:bg-black/5"
+          >
+            <X size={18} />
+          </button>
+        </div>
 
-      {/* Dialog */}
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-md p-6 relative max-h-[90dvh] overflow-y-auto">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-lg font-semibold tracking-tight">
-              Новый спринт
-            </h2>
-            <button
-              onClick={closeModal}
-              className="text-brand-muted hover:text-brand-primary transition-colors p-1 rounded-lg hover:bg-black/5"
+        {/* Segment selector */}
+        <div className="mb-5">
+          <label className="font-mono text-xs uppercase tracking-[0.12em] text-brand-muted block mb-2">
+            Сегмент
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            <FilterChip
+              active={selectedSegment === null}
+              onClick={() => setSelectedSegment(null)}
             >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Segment selector */}
-          <div className="mb-5">
-            <label className="font-mono text-xs uppercase tracking-[0.12em] text-brand-muted block mb-2">
-              Сегмент
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <SegmentChip
-                active={selectedSegment === null}
-                onClick={() => setSelectedSegment(null)}
+              Все
+            </FilterChip>
+            {SEGMENTS.map((s) => (
+              <FilterChip
+                key={s}
+                active={selectedSegment === s}
+                onClick={() =>
+                  setSelectedSegment(selectedSegment === s ? null : s)
+                }
               >
-                Все
-              </SegmentChip>
-              {SEGMENTS.map((s) => (
-                <SegmentChip
-                  key={s}
-                  active={selectedSegment === s}
-                  onClick={() =>
-                    setSelectedSegment(selectedSegment === s ? null : s)
-                  }
-                >
-                  {s}
-                </SegmentChip>
-              ))}
-            </div>
-          </div>
-
-          {/* City multi-select */}
-          <div className="mb-5">
-            <label className="font-mono text-xs uppercase tracking-[0.12em] text-brand-muted block mb-2">
-              Города
-              {(poolQuery.isLoading || facetsQuery.isLoading) && (
-                <Loader2 size={10} className="inline-block ml-1 animate-spin" />
-              )}
-            </label>
-            {poolCities.length === 0 && !facetsQuery.isLoading ? (
-              <p className="text-xs text-brand-muted">Нет доступных городов в пуле</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5 max-h-60 overflow-y-auto">
-                {poolCities.map((city) => (
-                  <button
-                    key={city}
-                    onClick={() => toggleCity(city)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition duration-200 ${
-                      selectedCities.includes(city)
-                        ? "bg-brand-accent text-white border-brand-accent"
-                        : "bg-brand-bg border-brand-border text-brand-muted hover:border-brand-accent/40"
-                    }`}
-                  >
-                    {city}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Preview */}
-          <div className="bg-brand-bg rounded-xl px-4 py-3 mb-5">
-            <p className="text-sm text-brand-muted">
-              Найдено{" "}
-              <span className="font-semibold text-brand-primary">{previewFound}</span>{" "}
-              карточек → добавится{" "}
-              <span className="font-semibold text-brand-accent">{previewAdded}</span>
-            </p>
-          </div>
-
-          {/* Actions */}
-          <div className="flex gap-2 justify-end">
-            <button
-              onClick={closeModal}
-              className="px-4 py-2 rounded-full text-sm font-semibold text-brand-muted bg-brand-bg hover:bg-brand-panel transition duration-200"
-            >
-              Отмена
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={createSprint.isPending || previewAdded === 0}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold bg-brand-accent text-white transition duration-200 hover:bg-brand-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {createSprint.isPending && (
-                <Loader2 size={14} className="animate-spin" />
-              )}
-              Сформировать
-            </button>
+                {s}
+              </FilterChip>
+            ))}
           </div>
         </div>
-      </div>
+
+        {/* City multi-select */}
+        <div className="mb-5">
+          <label className="font-mono text-xs uppercase tracking-[0.12em] text-brand-muted block mb-2">
+            Города
+            {(poolQuery.isLoading || facetsQuery.isLoading) && (
+              <Loader2 size={10} className="inline-block ml-1 animate-spin" />
+            )}
+          </label>
+          {poolCities.length === 0 && !facetsQuery.isLoading ? (
+            <p className="text-xs text-brand-muted">Нет доступных городов в пуле</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-60 overflow-y-auto">
+              {poolCities.map((city) => (
+                <FilterChip
+                  key={city}
+                  active={selectedCities.includes(city)}
+                  onClick={() => toggleCity(city)}
+                >
+                  {city}
+                </FilterChip>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Preview */}
+        <div className="bg-brand-bg rounded-xl px-4 py-3 mb-5">
+          <p className="text-sm text-brand-muted">
+            Найдено{" "}
+            <span className="font-semibold text-brand-primary">{previewFound}</span>{" "}
+            карточек → добавится{" "}
+            <span className="font-semibold text-brand-accent">{previewAdded}</span>
+          </p>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-2 justify-end">
+          <Button variant="ghost" onClick={closeModal}>
+            Отмена
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={createSprint.isPending || previewAdded === 0}
+          >
+            {createSprint.isPending && (
+              <Loader2 size={14} className="animate-spin" />
+            )}
+            Сформировать
+          </Button>
+        </div>
+      </Modal>
 
       {/* Toasts */}
       <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-[60] pointer-events-none">
@@ -233,28 +209,5 @@ export function SprintModal({ isOpen: isOpenProp, onClose: onCloseProp }: Props 
         ))}
       </div>
     </>
-  );
-}
-
-function SegmentChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition duration-200 ${
-        active
-          ? "bg-brand-accent text-white"
-          : "bg-brand-bg text-brand-muted hover:bg-brand-panel"
-      }`}
-    >
-      {children}
-    </button>
   );
 }

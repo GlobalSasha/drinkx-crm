@@ -119,16 +119,21 @@ async def run_extract_and_match(*, db: AsyncSession, job_id: uuid.UUID) -> None:
                 source_files=list(grp.source_files),
             )
             db.add(record)
+            company_name = record.company_name
             try:
                 await db.flush()  # need record.id for child conflicts
-                action = await svc.apply_record(
-                    db,
-                    workspace_id=workspace_id,
-                    record=record,
-                    card=grp.primary,
-                    source_files=list(grp.source_files),
-                    dedup_conflict_field=grp.conflict_field if grp.conflict else None,
-                )
+                # Savepoint per record: a DB error in one card rolls back
+                # only that card's writes instead of leaving the session
+                # unusable for every card after it.
+                async with db.begin_nested():
+                    action = await svc.apply_record(
+                        db,
+                        workspace_id=workspace_id,
+                        record=record,
+                        card=grp.primary,
+                        source_files=list(grp.source_files),
+                        dedup_conflict_field=grp.conflict_field if grp.conflict else None,
+                    )
                 if action == c.ACTION_CREATED:
                     stats["records_created"] += 1
                 elif action == c.ACTION_UPDATED:
@@ -138,8 +143,11 @@ async def run_extract_and_match(*, db: AsyncSession, job_id: uuid.UUID) -> None:
             except Exception as exc:  # noqa: BLE001
                 log.warning(
                     "base_update.apply_record_failed",
-                    extra={"job_id": str(job_id), "company": record.company_name, "error": str(exc)[:200]},
+                    extra={"job_id": str(job_id), "company": company_name, "error": str(exc)[:200]},
                 )
+                # The savepoint rollback expired `record`; reload it before
+                # writing, or the next attribute read raises MissingGreenlet.
+                await db.refresh(record)
                 record.error = str(exc)[:300]
                 record.action = c.ACTION_CONFLICT
                 stats["records_conflict"] += 1

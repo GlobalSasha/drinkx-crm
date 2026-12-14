@@ -14,14 +14,12 @@ def test_celery_app_has_two_tasks_registered():
     assert "app.scheduled.jobs.followup_reminder_dispatcher" in registered
 
 
-def test_beat_schedule_has_two_entries():
-    """beat_schedule must contain exactly the two expected keys."""
+def test_beat_schedule_entries():
+    """The reminder dispatcher runs on beat; the daily plan does not
+    (taken off the schedule 09.12.2026 — nobody saw it, it only cost LLM calls)."""
     from app.scheduled.celery_app import celery_app
 
     schedule = celery_app.conf.beat_schedule
-    assert "daily-plan-generator" in schedule
-    assert "followup-reminder-dispatcher" in schedule
-
-    # Verify the task names in the schedule entries
-    assert schedule["daily-plan-generator"]["task"] == "app.scheduled.jobs.daily_plan_generator"
     assert schedule["followup-reminder-dispatcher"]["task"] == "app.scheduled.jobs.followup_reminder_dispatcher"
+    tasks = {entry["task"] for entry in schedule.values()}
+    assert "app.scheduled.jobs.daily_plan_generator" not in tasks

@@ -28,6 +28,9 @@ class LeadOut(_Base):
     stage_id: uuid.UUID | None = None
     stage_entered_at: datetime | None = None
     deal_amount: Decimal | None = None
+    # Позиции поставки [{equipment, quantity}]; deal_quantity и
+    # deal_equipment — сводка по ним (сумма штук, оборудование через запятую).
+    deal_items: list[dict] = Field(default_factory=list)
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_type: str | None = None

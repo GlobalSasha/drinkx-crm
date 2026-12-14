@@ -10,6 +10,9 @@
 // each row in one transaction.
 import { useEffect, useState } from "react";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
 import {
   DndContext,
   DragEndEvent,
@@ -36,7 +39,7 @@ import {
   X,
 } from "lucide-react";
 
-import { T } from "@/lib/design-system";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/Empty";
 import { ApiError } from "@/lib/api-client";
 import {
   useCreateCustomAttribute,
@@ -101,29 +104,27 @@ export function CustomFieldsSection() {
           </p>
         </div>
         {isAdminOrHead && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-3.5 py-1.5 text-xs font-semibold hover:bg-brand-accent/90 active:scale-[0.98] transition duration-300"
-          >
+          <Button type="button" onClick={openCreate}>
             <Plus size={13} />
             Новое поле
-          </button>
+          </Button>
         )}
       </div>
 
       {listQuery.isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 size={20} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       ) : items.length === 0 ? (
-        <div className="bg-brand-bg/60 border border-brand-border rounded-card px-6 py-12 text-center">
-          <Sparkles size={20} className="text-brand-muted mx-auto mb-2" />
-          <p className="text-sm text-brand-muted">Пока нет кастомных полей.</p>
-          <p className="text-xs text-brand-muted mt-1">
-            Например: «Регион», «Тип заведения», «Источник лида».
-          </p>
-        </div>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Sparkles />
+            </EmptyMedia>
+            <EmptyTitle>Пока нет кастомных полей.</EmptyTitle>
+            <EmptyDescription>
+              Например: «Регион», «Тип заведения», «Источник лида».
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <DraggableList
           items={items}
@@ -246,8 +247,12 @@ function CustomFieldEditor({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
-      <div className="bg-white rounded-card shadow-overlay w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <Modal
+      open
+      onClose={onClose}
+      title={isEdit ? "Редактировать поле" : "Новое поле"}
+    >
+      <div className="-m-6">
         <div className="flex items-center justify-between px-5 py-4 border-b border-brand-border">
           <h3 className="type-card-title">
             {isEdit ? "Редактировать поле" : "Новое поле"}
@@ -263,7 +268,7 @@ function CustomFieldEditor({
 
         <form onSubmit={onSubmit} className="px-5 py-4 space-y-3">
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Метка
             </span>
             <input
@@ -276,7 +281,7 @@ function CustomFieldEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Ключ {isEdit && <span className="text-brand-muted">(нельзя менять)</span>}
             </span>
             <input
@@ -295,7 +300,7 @@ function CustomFieldEditor({
           </label>
 
           <label className="block">
-            <span className={`${T.mono} uppercase text-brand-muted`}>
+            <span className="type-label text-brand-muted">
               Тип {isEdit && <span className="text-brand-muted">(нельзя менять)</span>}
             </span>
             <select
@@ -315,7 +320,7 @@ function CustomFieldEditor({
           {kind === "select" && (
             <div>
               <div className="flex items-center justify-between">
-                <label className={`${T.mono} uppercase text-brand-muted`}>
+                <label className="type-label text-brand-muted">
                   Варианты
                 </label>
                 <button
@@ -370,7 +375,7 @@ function CustomFieldEditor({
               type="checkbox"
               checked={isRequired}
               onChange={(e) => setIsRequired(e.target.checked)}
-              className="rounded"
+              className="rounded-md"
             />
             <span>Обязательное поле</span>
           </label>
@@ -378,25 +383,17 @@ function CustomFieldEditor({
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
-              type="submit"
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-            >
+            <Button type="submit" disabled={pending}>
               {pending && <Loader2 size={13} className="animate-spin" />}
               {isEdit ? "Сохранить" : "Создать"}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-sm text-brand-muted hover:text-brand-primary"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Отмена
-            </button>
+            </Button>
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -470,7 +467,7 @@ function DraggableList({
 
   return (
     <div className="bg-white border border-brand-border rounded-card overflow-hidden">
-      <div className={`bg-brand-bg grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,140px)_minmax(0,90px)_64px] gap-3 px-4 py-2 ${T.mono} uppercase text-brand-muted font-semibold`}>
+      <div className={`bg-brand-bg grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,140px)_minmax(0,90px)_64px] gap-3 px-4 py-2 type-table-header text-brand-muted`}>
         <span aria-hidden />
         <span>Метка</span>
         <span>Ключ</span>

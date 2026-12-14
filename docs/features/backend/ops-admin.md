@@ -166,7 +166,7 @@ preview → apply через Celery.
 **Расписание (crontab, UTC).**
 | Задача | Расписание |
 |---|---|
-| `daily_plan_generator` | каждый час `:00` |
+| `daily_plan_generator` | снят с расписания 09.12.2026 (задача зарегистрирована, не запускается) |
 | `followup_reminder_dispatcher` | каждые 15 мин |
 | `daily_email_digest` | каждый час `:30` (runner шлёт только при local hour=8) |
 | `gmail_incremental_sync` | каждые `GMAIL_SYNC_INTERVAL_MINUTES` (по умолч. 5 мин) |

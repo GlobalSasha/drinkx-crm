@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, CheckCheck, Check, Copy, Inbox, Loader2, Mail, Phone } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCheck, Check, Copy, Inbox, Mail, Phone } from "lucide-react";
 import { clsx } from "clsx";
 
-import { T, C } from "@/lib/design-system";
+import { T } from "@/lib/design-system";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/Empty";
 import { useForms } from "@/lib/hooks/use-forms";
 import { useIncoming, useMarkIncomingSeen } from "@/lib/hooks/use-incoming";
 import type { InboxItemOut } from "@/lib/types";
@@ -100,40 +105,39 @@ export default function IncomingPage() {
             <span className="text-brand-muted text-xs font-mono tabular-nums">
               всего {total}
             </span>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => markSeen.mutate()}
               disabled={markSeen.isPending}
-              className={`${C.button.ghost} inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold disabled:opacity-40`}
             >
               <CheckCheck size={14} />
               Отметить все прочитанными
-            </button>
+            </Button>
           </>
         }
       />
 
       {/* Filter row */}
       <div className="bg-white border border-brand-border rounded-card p-4 sm:p-5 mb-4 flex flex-wrap items-center gap-2">
-        <Chip active={channel === null} onClick={() => setChannel(null)}>
+        <FilterChip active={channel === null} onClick={() => setChannel(null)}>
           Все
-        </Chip>
+        </FilterChip>
         {forms.map((f) => (
-          <Chip key={f.id} active={channel === f.id} onClick={() => setChannel(f.id)}>
+          <FilterChip key={f.id} active={channel === f.id} onClick={() => setChannel(f.id)}>
             {f.source_label || f.name}
-          </Chip>
+          </FilterChip>
         ))}
         <span className="flex-1" />
-        <Chip active={unseenOnly} onClick={() => setUnseenOnly((v) => !v)}>
+        <FilterChip active={unseenOnly} onClick={() => setUnseenOnly((v) => !v)}>
           Только новые
-        </Chip>
+        </FilterChip>
       </div>
 
       {/* List */}
       <div>
         {inboxQuery.isLoading && (
-          <div className="flex justify-center py-12">
-            <Loader2 size={20} className="animate-spin text-brand-muted" />
-          </div>
+          <LoadingState />
         )}
 
         {inboxQuery.isError && (
@@ -158,30 +162,6 @@ export default function IncomingPage() {
 }
 
 // ---------------------------------------------------------------------------
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={clsx(
-        "px-3 py-1.5 rounded-full type-button transition-colors",
-        active
-          ? "bg-brand-accent text-white"
-          : "bg-brand-panel text-brand-muted-strong hover:bg-brand-border",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
 
 function ContactChip({
   href,
@@ -316,30 +296,22 @@ function Row({ item, onOpenLead }: { item: InboxItemOut; onOpenLead: () => void 
 }
 
 function StatusPill({ st }: { st: ReturnType<typeof statusLabel> }) {
-  const cls =
-    st.tone === "new"
-      ? "bg-brand-accent/10 text-brand-accent"
-      : st.tone === "assigned"
-        ? "bg-brand-panel text-brand-muted-strong"
-        : "bg-brand-bg text-brand-muted";
-  return (
-    <span className={clsx("text-xs font-semibold uppercase tracking-wider px-2 py-1 rounded-md", cls)}>
-      {st.text}
-    </span>
-  );
+  return <Badge variant={st.tone === "new" ? "accent" : "neutral"}>{st.text}</Badge>;
 }
 
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="flex items-center justify-center mb-3">
-        <Inbox size={28} className="text-brand-muted" />
-      </div>
-      <div className="text-sm font-semibold text-brand-primary">Новых заявок нет</div>
-      <p className="text-sm text-brand-muted mt-1 max-w-[24rem]">
-        Здесь заявки с сайтов ждут первого контакта. Когда лида переводят
-        дальше по воронке, закрывают или удаляют, он уходит из этого списка.
-      </p>
-    </div>
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Inbox />
+        </EmptyMedia>
+        <EmptyTitle>Новых заявок нет</EmptyTitle>
+        <EmptyDescription>
+          Здесь заявки с сайтов ждут первого контакта. Когда лида переводят
+          дальше по воронке, закрывают или удаляют, он уходит из этого списка.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }

@@ -1,7 +1,7 @@
 """Pydantic DTOs for leads endpoints."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -16,6 +16,14 @@ from app.leads.models import (  # noqa: F401 — imported for OpenAPI clarity
     DealType,
     Priority,
 )
+
+
+class DealItem(BaseModel):
+    """Позиция поставки: оборудование и количество штук. Оба поля
+    необязательны — пустые строки сервер выкидывает."""
+
+    equipment: str | None = Field(default=None, max_length=50)
+    quantity: int | None = Field(default=None, ge=0, le=100_000)
 
 
 class LeadBase(BaseModel):
@@ -75,13 +83,28 @@ class LeadUpdate(BaseModel):
     blocker: str | None = None
     next_step: str | None = None
     next_action_at: datetime | None = None
-    pipeline_id: UUID | None = None
-    stage_id: UUID | None = None
+    # `pipeline_id` и `stage_id` здесь нет намеренно: этап меняет только
+    # POST /leads/{id}/move-stage, воронку — POST /leads/{id}/pipeline. Через
+    # PATCH они обходили гейты, причину отказа, историю и автоматизации
+    # (BUG-22). Присланные поля pydantic молча отбрасывает.
     # Manager-editable AI brief narrative. Not a column — merged into
     # ai_data["company_profile"] by the service so AI signals survive.
     company_profile: str | None = None
     # Sprint 3.7 G4 — auto-created lead dismissal
     assignment_status: str | None = None
+    # «Подтвердить» на лиде, которого AI создал из письма. Поля здесь не
+    # было, pydantic молча его отбрасывал, и кнопка отвечала 200, ничего не
+    # меняя (BUG-14).
+    needs_review: bool | None = None
+
+    @field_validator("needs_review")
+    @classmethod
+    def _needs_review_not_null(cls, value: bool | None) -> bool | None:
+        """Колонка NOT NULL: явный null — ошибка запроса, а не падение базы.
+        Пропущенное поле сюда не попадает — валидатор не зовут для умолчаний."""
+        if value is None:
+            raise ValueError("needs_review не может быть пустым")
+        return value
 
     @field_validator("assignment_status")
     @classmethod
@@ -89,11 +112,21 @@ class LeadUpdate(BaseModel):
         """Статус — это инвариант, по которому вся система делит карточки на
         пул и закреплённые (`app/team`, `app/company`, `app/daily_plan`…).
         Раньше PATCH писал в колонку любую присланную строку, и такая
-        карточка молча выпадала из обоих представлений."""
+        карточка молча выпадала из обоих представлений.
+
+        Через PATCH карточку можно только отклонить (`deleted`). В пул и
+        обратно её переводят /claim, /unclaim, /transfer и /assign — там
+        права, блокировки и запись в ленту (BUG-22)."""
         if value is not None and value not in ASSIGNMENT_STATUSES:
             raise ValueError(
                 "Недопустимое значение assignment_status: "
                 f"{value!r}. Допустимы: {', '.join(ASSIGNMENT_STATUSES)}"
+            )
+        if value is not None and value != "deleted":
+            raise ValueError(
+                "Через PATCH карточку можно только отклонить "
+                "(assignment_status='deleted'). Взять, вернуть в пул или "
+                "передать — отдельными действиями."
             )
         return value
 
@@ -138,6 +171,10 @@ class LeadOut(LeadBase):
     # Deal-value strip (Lead Card v2, migration 0030)
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
+    expected_close_month: date | None = None
+    # Позиции поставки — источник правды; deal_quantity / deal_equipment —
+    # сводка по ним (сумма штук, оборудование через запятую).
+    deal_items: list[DealItem] = Field(default_factory=list)
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
@@ -202,6 +239,7 @@ class LeadListItemOut(LeadBase):
     primary_contact_phone: str | None = None
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
+    expected_close_month: date | None = None
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
@@ -390,8 +428,18 @@ class DealPatchIn(BaseModel):
     omitted fields stay unchanged. Pass null to clear a single field."""
 
     commercial_model: CommercialModel | None = None
-    deal_amount: Decimal | None = None
-    deal_quantity: int | None = None
+    # Границы те же, что у колонки Numeric(12, 2) и у DealItem.quantity.
+    # Без них значение сохранялось, а потом каждое чтение карточки падало
+    # на проверке ответа (BUG-20).
+    deal_amount: Decimal | None = Field(
+        default=None, ge=0, le=Decimal("9999999999.99"), allow_inf_nan=False
+    )
+    expected_close_month: date | None = None
+    # Список позиций целиком заменяет прежний. Старая пара
+    # deal_quantity / deal_equipment ещё принимается для старых клиентов,
+    # но только пока у лида не больше одной позиции.
+    deal_items: list[DealItem] | None = Field(default=None, max_length=20)
+    deal_quantity: int | None = Field(default=None, ge=0, le=100_000)
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
 
@@ -519,8 +567,8 @@ class ForecastOut(BaseModel):
 class LeadPipelineChangeIn(BaseModel):
     """Перенос лида в другую воронку.
 
-    `stage_id` необязателен: если он не указан, лид встаёт на первый этап
-    (position == 0) целевой воронки.
+    `stage_id` необязателен: если он не указан, лид встаёт на первый рабочий
+    этап целевой воронки.
     """
 
     pipeline_id: UUID

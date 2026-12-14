@@ -32,7 +32,7 @@ vi.mock("@/lib/hooks/use-company", () => ({
   useCompanyInflow: () => ({ data, isLoading: false, isError: false }),
 }));
 
-import { InflowCard } from "./InflowCard";
+import { InflowCard, MonthTick } from "./InflowCard";
 
 function todayStat() {
   const label = screen.getByText("Сегодня");
@@ -55,8 +55,31 @@ describe("InflowCard", () => {
 
   it("switches the table to months", async () => {
     render(<InflowCard />);
-    await userEvent.click(screen.getByRole("tab", { name: "По месяцам" }));
+    await userEvent.click(screen.getByRole("button", { name: "По месяцам" }));
     expect(screen.getByRole("columnheader", { name: "Этот месяц" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Прошлый" })).toBeInTheDocument();
+  });
+
+  it("adds a «Всего» row over the switched-on sources", async () => {
+    render(<InflowCard />);
+    const totalRow = () => screen.getByRole("rowheader", { name: "Всего" }).closest("tr") as HTMLElement;
+    // 30 дней: только «Сайт» (3), загрузка базы выключена.
+    expect(within(totalRow()).getAllByText("3").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: /Вручную и загрузка базы/ }));
+    expect(within(totalRow()).getAllByText("83").length).toBeGreaterThan(0);
+  });
+});
+
+
+describe("MonthTick", () => {
+  it("пишет итог под каждым месяцем, даже если верхний источник нулевой", () => {
+    const { container } = render(
+      <svg>
+        <MonthTick x={10} y={10} payload={{ value: "нояб", index: 1 }} totals={[0, 135]} />
+        <MonthTick x={30} y={10} payload={{ value: "окт", index: 0 }} totals={[0, 135]} />
+      </svg>,
+    );
+    const texts = [...container.querySelectorAll("text")].map((t) => t.textContent);
+    expect(texts).toEqual(["нояб", "135", "окт", "—"]);
   });
 });

@@ -142,9 +142,14 @@ export interface LeadOut {
   // Deal-value strip (Sprint Lead Card v2).
   commercial_model: CommercialModel | null;
   deal_amount: number | string | null;
+  /** Позиции поставки — источник правды. deal_quantity / deal_equipment —
+   *  сводка по ним (сумма штук, оборудование через запятую). */
+  deal_items?: DealItem[];
   deal_quantity: number | null;
   deal_equipment: string | null;
   deal_brand: DealBrand | null;
+  /** Ожидаемый месяц подписания, YYYY-MM-01. */
+  expected_close_month: string | null;
   // Russian label derived from `priority` letter server-side via
   // `app.leads.scoring.priority_label`. The LeadCard reads this
   // instead of the raw letter so the UI never has to translate.
@@ -292,6 +297,51 @@ export interface DigestItem {
   leads: { id: string; company_name: string }[];
 }
 
+export type BudgetTierKey = "contract" | "close" | "thinking";
+
+export interface CompanyBudget {
+  /** Только продажи (разовые суммы). Аренда — отдельно, в total_rental_mrr. */
+  total_amount: number;
+  /** Аренда, ₽ в месяц. С продажами не складывается. */
+  total_rental_mrr?: number;
+  tiers: {
+    key: BudgetTierKey;
+    label: string;
+    deals: number;
+    with_amount: number;
+    amount: number;
+    rental_mrr?: number;
+  }[];
+  /** month — первое число месяца (YYYY-MM-DD); null — месяц не указан. */
+  months: { month: string | null; contract: number; close: number; thinking: number }[];
+  gaps: {
+    lead_id: string;
+    company_name: string;
+    stage_name: string;
+    tier: BudgetTierKey;
+    manager_name: string | null;
+    has_amount: boolean;
+    has_month: boolean;
+  }[];
+  gaps_total: number;
+  /** Подсказки ИИ из комментариев — ждут, пока руководитель примет или скроет. */
+  suggestions?: BudgetSuggestion[];
+  suggestions_total?: number;
+}
+
+export interface BudgetSuggestion {
+  id: string;
+  lead_id: string;
+  company_name: string;
+  stage_name: string;
+  amount: number | null;
+  quantity: number | null;
+  close_month: string | null;
+  quote: string;
+  /** Когда написан комментарий с цитатой; у старых подсказок нет. */
+  quote_at?: string | null;
+}
+
 export interface CompanyDigest {
   digest: {
     created_at: string;
@@ -355,15 +405,17 @@ export interface ManagerSpeedRow {
   name: string;
   today: SpeedPeriod;
   week: SpeedPeriod;
-  days: SpeedDay[];
-  hanging: HangingLead[]; // this week, oldest first, up to 5
+  days: SpeedDay[]; // the last 7 local days, today last
+  /** Unanswered leads of the last 30 days, per kind. */
+  hanging_total: { form: number; own: number };
+  hanging: HangingLead[]; // oldest five of each kind
 }
 
 /** `/company/manager-speed` — handling speed per manager, today and this week. */
 export interface CompanyManagerSpeed {
   timezone: string;
   today: string; // YYYY-MM-DD
-  week_from: string; // local Monday, YYYY-MM-DD
+  week_from: string; // first of the last 7 local days, YYYY-MM-DD
   managers: ManagerSpeedRow[];
 }
 
@@ -427,12 +479,15 @@ export interface ManagerRow {
   new_leads: number;
   actions: number;
   kp_sent: number;
+  comments: number;
   stage_moves: number;
   tasks_done: number;
   tasks_overdue: number;
   in_work: number;
   stuck: number;
   oldest_stuck_days: number;
+  /** Сделки без открытой задачи — следующий шаг не запланирован. */
+  no_next_step: number;
   last_active_at: string | null;
 }
 
@@ -611,6 +666,21 @@ export interface GateViolationOut {
 export interface MoveStageBlockedDetail {
   message: string;
   violations: GateViolationOut[];
+}
+
+/**
+ * Тело ответа 409 на смену этапа. FastAPI заворачивает его в `detail`:
+ * `{ detail: { message, violations } }`. Экраны читали `message` и
+ * `violations` с верхнего уровня и не находили — список невыполненных
+ * условий не показывался никогда (BUG-16).
+ */
+export function gateBlockDetail(body: unknown): Partial<MoveStageBlockedDetail> | null {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Partial<MoveStageBlockedDetail> & { detail?: unknown };
+  if (raw.detail && typeof raw.detail === "object") {
+    return raw.detail as Partial<MoveStageBlockedDetail>;
+  }
+  return raw;
 }
 
 // LeadUpdate extended with pilot and next_action_at
@@ -1309,12 +1379,21 @@ export interface ScoreBreakdownOut {
   criteria: ScoreCriterionOut[];
 }
 
+/** Позиция поставки: оборудование и количество штук. */
+export interface DealItem {
+  equipment: string | null;
+  quantity: number | null;
+}
+
 export interface DealPatchIn {
   commercial_model?: CommercialModel | null;
   deal_amount?: number | null;
+  /** Заменяет весь список позиций. */
+  deal_items?: DealItem[];
   deal_quantity?: number | null;
   deal_equipment?: string | null;
   deal_brand?: DealBrand | null;
+  expected_close_month?: string | null;
 }
 
 // ---- Audit (Sprint 1.5 group 4) ----

@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import type { MyTaskOut } from "@/lib/types";
 
 interface Props {
@@ -31,7 +32,7 @@ export function ReminderToast({ task, onOpen, onSnooze, onClose }: Props) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="type-caption font-mono uppercase tracking-wide text-brand-muted">
+            <span className="type-label text-brand-muted">
               Напоминание
             </span>
             <button
@@ -51,20 +52,12 @@ export function ReminderToast({ task, onOpen, onSnooze, onClose }: Props) {
             срок наступил{time ? ` · ${time}` : ""}
           </p>
           <div className="flex items-center gap-2 mt-3">
-            <button
-              type="button"
-              onClick={onOpen}
-              className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full type-button bg-brand-accent text-white hover:bg-brand-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
-            >
+            <Button type="button" size="sm" onClick={onOpen}>
               Открыть
-            </button>
-            <button
-              type="button"
-              onClick={onSnooze}
-              className="inline-flex items-center justify-center px-3 py-1.5 rounded-full type-button text-brand-muted hover:text-brand-primary hover:bg-black/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
-            >
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onSnooze}>
               Отложить 10 мин
-            </button>
+            </Button>
           </div>
         </div>
       </div>

@@ -434,13 +434,13 @@ async def test_sprint_concurrent_no_double_claim():
 
         u = User(
             workspace_id=ws_id,
-            email=f"cmgr-{uuid.uuid4().hex[:8]}@test.com",
+            email=f"cmgr-{uuid.uuid4().hex}@test.com",
             name="ConcurrentManager",
             role="manager",
         )
         a = User(
             workspace_id=ws_id,
-            email=f"cadm-{uuid.uuid4().hex[:8]}@test.com",
+            email=f"cadm-{uuid.uuid4().hex}@test.com",
             name="ConcurrentAdmin",
             role="admin",
         )
@@ -530,7 +530,7 @@ async def test_transfer_other_workspace_user_400(db, workspace, user):
 
     other_user = User(
         workspace_id=ws_other.id,
-        email=f"other-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"other-{uuid.uuid4().hex}@test.com",
         name="Other",
         role="manager",
     )
@@ -563,7 +563,7 @@ async def test_transfer_lead_not_owned_403(db, workspace, user, admin_user):
     # A third manager in the same workspace
     third = User(
         workspace_id=workspace.id,
-        email=f"third-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"third-{uuid.uuid4().hex}@test.com",
         name="Third",
         role="manager",
     )
@@ -596,7 +596,7 @@ async def test_transfer_admin_can_bypass_ownership(db, workspace, user, admin_us
     # A third manager owns the lead; admin transfers it without owning
     third = User(
         workspace_id=workspace.id,
-        email=f"third-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"third-{uuid.uuid4().hex}@test.com",
         name="ThirdOwner",
         role="manager",
     )

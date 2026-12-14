@@ -11,10 +11,12 @@ import { CustomFieldsPanel } from "./CustomFieldsPanel";
 // column's active tab. Order is act-now → details: summary, deal params,
 // primary contact, source, custom fields. «Что дальше» lives in the header.
 
+const NO_AMOUNT = "Не указана";
+
 function formatRub(value: number | string | null | undefined): string {
-  if (value == null || value === "") return "Не указана";
+  if (value == null || value === "") return NO_AMOUNT;
   const n = typeof value === "string" ? Number(value) : value;
-  if (!Number.isFinite(n)) return "Не указана";
+  if (!Number.isFinite(n)) return NO_AMOUNT;
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(n) + " ₽";
 }
 
@@ -34,6 +36,9 @@ export function LeadLeftColumn({
   onOpenTab?: (tab: string) => void;
   readOnly?: boolean;
 }) {
+  // У аренды deal_amount — плата в месяц, а не сумма сделки (как в LeadInfoBlock).
+  const rental = lead.commercial_model === "rental";
+  const amount = formatRub(lead.deal_amount);
   return (
     <div className="space-y-4">
       {/* Summary — money + priority at a glance */}
@@ -44,9 +49,11 @@ export function LeadLeftColumn({
           </Badge>
         )}
         <p className={`type-hint text-brand-muted ${lead.priority ? "mt-2.5" : ""}`}>
-          Сумма сделки
+          {rental ? "Аренда в месяц" : "Сумма сделки"}
         </p>
-        <p className={`type-card-title ${C.color.text} tabular-nums`}>{formatRub(lead.deal_amount)}</p>
+        <p className={`type-card-title ${C.color.text} tabular-nums`}>
+          {rental && amount !== NO_AMOUNT ? `${amount}/мес` : amount}
+        </p>
       </div>
 
       {/* Deal params (inline-editable) */}
@@ -56,13 +63,14 @@ export function LeadLeftColumn({
       <PrimaryContactCard
         lead={lead}
         onOpenContacts={onOpenTab ? () => onOpenTab("contacts") : undefined}
+        readOnly={readOnly}
       />
 
       {/* Source (renders only for form-sourced leads) */}
       <SourceSection lead={lead} />
 
       {/* Custom fields (renders only when the workspace has any) */}
-      <CustomFieldsPanel leadId={lead.id} />
+      <CustomFieldsPanel leadId={lead.id} readOnly={readOnly} />
     </div>
   );
 }

@@ -20,6 +20,8 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.models import User
+from app.leads.deal_items import set_deal_items
 from app.leads.models import Lead
 
 # Odoo SEARCH_RESULT_LIMIT.
@@ -61,15 +63,35 @@ async def find_duplicates(db: AsyncSession, lead: Lead, *, limit: int = DUP_LIMI
 # Scalar lead fields filled onto the master from duplicates when the master's
 # own value is empty (first non-empty wins). Setting email/phone re-derives the
 # normalized dedup keys via the model @validates hooks.
+# `deal_amount` здесь нет намеренно: сумма без `commercial_model` меняет
+# смысл (аренда в месяц становилась разовой продажей), поэтому пара
+# копируется вместе, ниже (BUG-33).
 _MERGE_FILL_FIELDS = (
-    "email", "phone", "website", "inn", "city", "segment",
-    "deal_type", "deal_amount", "deal_quantity", "deal_equipment", "deal_brand",
+    "email", "phone", "website", "inn", "city", "country", "address", "segment",
+    "deal_type", "deal_brand", "expected_close_month",
     "next_step", "blocker",
 )
+
+# Таблицы со ссылкой на leads.id, которые слияние сознательно НЕ переносит:
+# это журнал самого дубля, а не данные клиента. Новая таблица со ссылкой на
+# лид должна попасть либо сюда, либо в перенос — за этим следит тест
+# test_bug_033_lifecycle_integrity.py.
+MERGE_KEEPS_ON_DUPLICATE = frozenset({
+    "leads",                 # merged_into_id — сама ссылка «влит в»
+    "lead_stage_history",    # путь дубля по этапам, не основного лида
+    "daily_plan_items",      # снимки прошлых планов дня
+    "automation_runs",       # журнал срабатываний автоматизаций
+    "automation_step_runs",
+    "notifications",         # уже показанные уведомления
+})
 
 
 class MergeError(Exception):
     """Raised when a merge request is invalid (no master / no valid duplicates)."""
+
+
+class MergeForbidden(Exception):
+    """Среди дублей есть лид, которым вызывающий не вправе распоряжаться."""
 
 
 async def merge_leads(
@@ -79,6 +101,7 @@ async def merge_leads(
     master_id: uuid.UUID,
     duplicate_ids: list[uuid.UUID],
     user_id: uuid.UUID | None = None,
+    actor: User | None = None,
 ) -> Lead:
     """Merge duplicate leads into `master_id` — Odoo `_merge_opportunity` pattern.
 
@@ -89,37 +112,67 @@ async def merge_leads(
     """
     from datetime import datetime, timezone
 
-    from sqlalchemy import update
+    from sqlalchemy import delete, update
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     from app.activity.models import Activity
     from app.contacts.models import Contact
+    from app.custom_attributes.models import LeadCustomValue
+    from app.enrichment.models import EnrichmentRun
     from app.followups.models import Followup
+    from app.forms.models import FormSubmission
+    from app.inbox.models import InboxMessage
+    from app.insights.models import BudgetSuggestion, CommentInsight
+    from app.leads.models import LeadParticipant
+    from app.notes.models import LeadNote
+    from app.quote.models import Quote
 
-    master = (
-        await db.execute(
-            select(Lead).where(Lead.id == master_id, Lead.workspace_id == workspace_id)
-        )
-    ).scalar_one_or_none()
+    wanted = [d for d in duplicate_ids if d != master_id]
+    # Все участвующие строки блокируем разом и в порядке id. Без этого два
+    # встречных слияния (A→B и B→A) проходили оба и архивировали друг друга,
+    # а данные терялись (BUG-33). populate_existing — чтобы под блокировкой
+    # читались свежие значения, а не уже лежащие в сессии.
+    locked = {
+        lead.id: lead
+        for lead in (
+            await db.execute(
+                select(Lead)
+                .where(
+                    Lead.id.in_({master_id, *wanted}),
+                    Lead.workspace_id == workspace_id,
+                )
+                .order_by(Lead.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+    }
+    master = locked.get(master_id)
     if master is None:
         raise MergeError("master lead not found in workspace")
     if master.deleted_at is not None:
         raise MergeError("master lead is in trash — restore it before merging")
+    if master.archived_at is not None or master.merged_into_id is not None:
+        raise MergeError("master lead is itself merged into another lead")
 
-    wanted = [d for d in duplicate_ids if d != master_id]
-    dups = list(
-        (
-            await db.execute(
-                select(Lead).where(
-                    Lead.id.in_(wanted),
-                    Lead.workspace_id == workspace_id,
-                    Lead.merged_into_id.is_(None),
-                    Lead.deleted_at.is_(None),
-                )
-            )
-        ).scalars().all()
-    )
+    dups = [
+        locked[d]
+        for d in dict.fromkeys(wanted)
+        if d in locked
+        and locked[d].merged_into_id is None
+        and locked[d].deleted_at is None
+    ]
+    dups.sort(key=lambda d: d.created_at)
     if not dups:
         raise MergeError("no valid duplicates to merge")
+    # Страж роутера проверил только основной лид из пути. Дубли приходят в
+    # теле запроса, и без этой проверки менеджер вливал в свою карточку
+    # чужие лиды и лиды из общей базы — с контактами и перепиской (BUG-03).
+    if actor is not None and actor.role not in ("admin", "head"):
+        from app.leads.access import may_manage_lead
+
+        if not all(may_manage_lead(actor, d) for d in dups):
+            raise MergeForbidden("duplicate lead is not yours to merge")
 
     real_dup_ids = [d.id for d in dups]
 
@@ -133,6 +186,22 @@ async def merge_leads(
                 setattr(master, field, val)
                 break
 
+    # Сумма и модель (продажа / аренда) — только парой и от одного дубля.
+    if not master.deal_amount:
+        for d in dups:
+            if d.deal_amount:
+                master.deal_amount = d.deal_amount
+                master.commercial_model = d.commercial_model
+                break
+
+    # Позиции поставки берём целиком у первого, у кого они есть, —
+    # смешивать оборудование одного дубля с количеством другого нельзя.
+    if not master.deal_items:
+        for d in dups:
+            if d.deal_items:
+                set_deal_items(master, d.deal_items)
+                break
+
     # 2. Union tags.
     merged_tags = list(master.tags_json or [])
     for d in dups:
@@ -141,14 +210,101 @@ async def merge_leads(
                 merged_tags.append(tag)
     master.tags_json = merged_tags
 
-    # 3. Re-point user-visible history to the master.
-    for model in (Activity, Contact, Followup):
+    now = datetime.now(timezone.utc)
+
+    # 3. Re-point everything that belongs to the client to the master.
+    # Раньше переезжали только лента, контакты и напоминания, а КП, заметки,
+    # переписка, заявки с сайта и остальное оставались на архивном дубле,
+    # где их никто не видит (BUG-33).
+    # Подсказка по бюджету в ожидании — одна на лид: оставляем ту, что уже
+    # есть у основного лида, иначе самую свежую; остальные закрываем, чтобы
+    # руководитель не увидел две на одной карточке.
+    pending = list(
+        (
+            await db.execute(
+                select(BudgetSuggestion)
+                .where(
+                    BudgetSuggestion.lead_id.in_([master_id, *real_dup_ids]),
+                    BudgetSuggestion.status == "pending",
+                )
+                .order_by(
+                    (BudgetSuggestion.lead_id == master_id).desc(),
+                    BudgetSuggestion.created_at.desc(),
+                )
+            )
+        ).scalars()
+    )
+    for extra in pending[1:]:
+        extra.status = "dismissed"
+        extra.decided_at = now
+    await db.flush()
+
+    for model in (
+        Activity, Contact, Followup, Quote, LeadNote, InboxMessage, FormSubmission,
+        EnrichmentRun, CommentInsight, BudgetSuggestion,
+    ):
         await db.execute(
             update(model).where(model.lead_id.in_(real_dup_ids)).values(lead_id=master_id)
         )
 
+    # Участники: у пары (лид, человек) уникальный индекс, поэтому не UPDATE,
+    # а «добавить недостающих» и убрать строки дублей. Ответственный за
+    # основной лид участником не становится.
+    dup_participants = (
+        await db.execute(
+            select(LeadParticipant.user_id, LeadParticipant.added_by).where(
+                LeadParticipant.lead_id.in_(real_dup_ids)
+            )
+        )
+    ).all()
+    rows = {
+        p.user_id: p.added_by
+        for p in dup_participants
+        if p.user_id != master.assigned_to
+    }
+    if rows:
+        await db.execute(
+            pg_insert(LeadParticipant)
+            .values([
+                {"id": uuid.uuid4(), "lead_id": master_id, "user_id": u, "added_by": by}
+                for u, by in rows.items()
+            ])
+            .on_conflict_do_nothing(index_elements=["lead_id", "user_id"])
+        )
+    await db.execute(
+        delete(LeadParticipant).where(LeadParticipant.lead_id.in_(real_dup_ids))
+    )
+
+    # Свои поля: значение основного лида главнее. Переносим только те поля,
+    # которых у него нет (по одному на поле — от самого раннего дубля),
+    # остальные значения дублей удаляем.
+    taken = set(
+        (
+            await db.execute(
+                select(LeadCustomValue.definition_id).where(
+                    LeadCustomValue.lead_id == master_id
+                )
+            )
+        ).scalars()
+    )
+    order = {d.id: i for i, d in enumerate(dups)}
+    dup_values = sorted(
+        (
+            await db.execute(
+                select(LeadCustomValue).where(LeadCustomValue.lead_id.in_(real_dup_ids))
+            )
+        ).scalars(),
+        key=lambda v: order[v.lead_id],
+    )
+    for value in dup_values:
+        if value.definition_id in taken:
+            await db.delete(value)
+        else:
+            taken.add(value.definition_id)
+            value.lead_id = master_id
+    await db.flush()
+
     # 4. Archive the duplicates, pointing them at the survivor (reversible).
-    now = datetime.now(timezone.utc)
     for d in dups:
         d.archived_at = now
         d.merged_into_id = master_id

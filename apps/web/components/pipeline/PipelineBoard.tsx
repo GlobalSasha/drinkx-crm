@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { useState, useCallback } from "react";
 import type { Stage, LeadListItem } from "@/lib/types";
+import { gateBlockDetail } from "@/lib/types";
 import { useMoveStage } from "@/lib/hooks/use-leads";
 import { ApiError } from "@/lib/api-client";
 import { PipelineColumn } from "./PipelineColumn";
@@ -87,13 +88,12 @@ export function PipelineBoard({ stages, leads }: Props) {
       {
         onError: (err) => {
           if (err instanceof ApiError && err.status === 409) {
-            const detail = err.body as {
-              message?: string;
-              violations?: { message: string }[];
-            };
+            const detail = gateBlockDetail(err.body);
             const msgs =
-              detail.violations?.map((v) => v.message).join("; ") ??
-              detail.message ??
+              (detail?.violations?.length
+                ? detail.violations.map((v) => v.message).join("; ")
+                : null) ??
+              detail?.message ??
               "Переход заблокирован";
             addToast(`Заблокировано: ${msgs}`, "error");
           } else {

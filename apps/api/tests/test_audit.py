@@ -294,6 +294,9 @@ async def test_transfer_lead_writes_audit():
     mock_transferred = MagicMock()
     mock_transferred.id = lead_id
     mock_transferred.company_name = "Acme"
+    # Настоящий repo.transfer_lead под блокировкой записывает прежнего
+    # владельца сюда, и сервис читает его отсюда (BUG-35).
+    mock_transferred.transferred_from = old_owner
 
     # Mock the target user lookup — returns a non-None MagicMock so the
     # transfer-target validation passes

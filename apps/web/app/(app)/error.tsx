@@ -14,6 +14,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
+import { Button } from "@/components/ui/Button";
 import { captureClientException } from "@/lib/sentry-capture";
 
 export default function AppError({
@@ -34,20 +35,17 @@ export default function AppError({
 
   return (
     <div className="mx-auto flex max-w-xl flex-col items-start gap-3 p-8">
-      <h1 className="text-xl font-semibold">Что-то пошло не так</h1>
-      <p className="text-sm text-neutral-600">
+      <h1 className="type-section-title">Что-то пошло не так</h1>
+      <p className="type-body text-brand-muted">
         Эту ошибку уже отправили команде. Можно попробовать снова или
         перейти в другой раздел.
       </p>
       {error.digest ? (
-        <p className="font-mono text-xs text-neutral-400">ID: {error.digest}</p>
+        <p className="font-mono text-xs text-brand-muted">ID: {error.digest}</p>
       ) : null}
-      <button
-        onClick={reset}
-        className="mt-2 rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
-      >
+      <Button onClick={reset} className="mt-2">
         Попробовать снова
-      </button>
+      </Button>
     </div>
   );
 }

@@ -13,6 +13,13 @@ import json
 
 from app.forms.models import WebForm
 
+# Метка, которую ставит в заявку наш embed.js. По ней сервер отличает
+# встроенную форму (её поля описаны в fields_json, и обязательные можно
+# требовать) от заявки с сервера сайта (S2S): та приходит в свободном
+# виде — `company` вместо `company_name` и т. п., — и проверка полей
+# формы её бы сломала (BUG-44). Сервер убирает метку до сохранения.
+EMBED_MARKER_KEY = "_drinkx_embed"
+
 
 def generate_embed_js(form: WebForm, *, api_base_url: str) -> str:
     """Return the body of /api/public/forms/{slug}/embed.js for the
@@ -26,6 +33,7 @@ def generate_embed_js(form: WebForm, *, api_base_url: str) -> str:
         ),
         "redirectUrl": form.redirect_url,
         "fields": list(form.fields_json or []),
+        "markerKey": EMBED_MARKER_KEY,
     }
     config_json = json.dumps(config, ensure_ascii=False)
 
@@ -102,6 +110,9 @@ def generate_embed_js(form: WebForm, *, api_base_url: str) -> str:
 
   form.addEventListener("submit", function(e) {{
     e.preventDefault();
+    // novalidate выключает встроенную проверку браузера при отправке —
+    // запускаем её сами, иначе обязательные поля можно было не заполнять.
+    if (typeof form.reportValidity === "function" && !form.reportValidity()) return;
     submit.disabled = true;
     status.textContent = "Отправляем…";
     status.style.color = "#444";
@@ -110,6 +121,7 @@ def generate_embed_js(form: WebForm, *, api_base_url: str) -> str:
     new FormData(form).forEach(function(v, k) {{ payload[k] = v; }});
     var utm = getUtm();
     Object.keys(utm).forEach(function(k) {{ payload[k] = utm[k]; }});
+    payload[CONFIG.markerKey] = "1";
 
     fetch(CONFIG.submitUrl, {{
       method: "POST",
@@ -155,4 +167,4 @@ def _safe_id(slug: str) -> str:
     return "".join(c if c.isalnum() else "_" for c in slug)
 
 
-__all__ = ["generate_embed_js"]
+__all__ = ["EMBED_MARKER_KEY", "generate_embed_js"]

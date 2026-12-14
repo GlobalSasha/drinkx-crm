@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type {
   CompanyBrands,
+  CompanyBudget,
   CompanyCitiesProducts,
   CompanyDigest,
   CompanySummary,
@@ -41,6 +42,27 @@ export function useCompanyManagerSpeed() {
 
 /** «Голос клиентов»: what clients say, from AI tags on comments. Admin/head only. */
 /** «Сводка за 5 дней»: the AI digest of comments + new leads. Admin/head only. */
+export function useCompanyBudget() {
+  return useQuery({
+    queryKey: ["company-budget"],
+    queryFn: () => api.get<CompanyBudget>("/company/budget"),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Принять или скрыть подсказку ИИ к бюджету. Принятая пишет в лид только пустые поля. */
+export function useDecideBudgetSuggestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "accept" | "dismiss" }) =>
+      api.post<{ status: string }>(`/company/budget/suggestions/${id}/${decision}`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["company-budget"] });
+      qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
 export function useCompanyDigest() {
   return useQuery({
     queryKey: ["company-digest"],
@@ -71,7 +93,9 @@ export function useCompanyCitiesProducts() {
   return useQuery({
     queryKey: ["company-cities-products"],
     queryFn: () => api.get<CompanyCitiesProducts>("/company/cities-products"),
-    staleTime: 60 * 1000,
+    // Три месяца лидов с данными форм — тяжёлый подсчёт, а картина за минуту
+    // не меняется: держим 10 минут.
+    staleTime: 10 * 60 * 1000,
   });
 }
 
@@ -81,5 +105,7 @@ export function useCompanyManagers(period: ManagerPeriod = "week") {
     queryKey: ["company-managers", period],
     queryFn: () => api.get<CompanyManagers>(`/company/managers?period=${period}`),
     staleTime: 60 * 1000,
+    // При смене периода таблица и плашки остаются на месте, пока грузится новый.
+    placeholderData: keepPreviousData,
   });
 }

@@ -419,7 +419,8 @@ window.OFFER = {
     { id: 'CU',  kind: 'module', cost: 107750,    markup: 1.7, name: 'Control Unit',    desc: 'модуль управления, ставится только вместе с MilkSwitch', auto: 'MS', lock: true },
     { id: 'UI',  kind: 'module', cost: 51795,     markup: 1.7, name: 'DrinkX UI Panel', desc: 'планшет заказа для станции' },
     { id: 'UIA', kind: 'module', cost: 20000,     markup: 1.7, name: 'Планшет заказа AeroMilk', desc: 'планшет заказа в комплекте AeroMilk' },
-    { id: 'SD5', kind: 'module', cost: 89183,     markup: 1.7, name: 'SmartDispenser 5', desc: 'дозатор на 5 линий сиропов и чаёв' },
+    /* SD5: в CSV 89 183 ₽ — строка на два дозатора (материалы 2 × 28 683 + сборка); за штуку половина, владелец 2026-12-02 */
+    { id: 'SD5', kind: 'module', cost: 44591.5,   markup: 1.7, name: 'SmartDispenser 5', desc: 'дозатор на 5 линий сиропов и чаёв' },
     { id: 'SD3', kind: 'module', cost: 24900,     markup: 1.7, name: 'SmartDispenser 3', desc: 'дозатор на 3 линии сиропов и чаёв' },
     { id: 'MS',  kind: 'option', cost: 40193,     markup: 1.8, name: 'MilkSwitch',      desc: 'блок клапанов на 4 вида молока' },
     { id: 'MX',  kind: 'option', cost: 124061,    markup: 1.1, name: 'MilkX',           desc: 'холодильный модуль, доработанный Liebherr', auto: 'MS' },

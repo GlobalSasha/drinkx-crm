@@ -80,6 +80,9 @@ CLAUDE.md      # this file
   `/guide`, `/settings`. Маршрутов `/inbox`, `/segments`, `/onboarding` нет
 - `/kp` — конфигуратор КП: готовый `app/kp/kp.html` отдаёт `app/kp/route.ts`,
   вне `(app)`. В `public/` не класть — путь с расширением открыт без входа.
+  Маршрут сам спрашивает у API `/auth/me`: middleware знает только про вход
+  через Google, а приглашён ли человек в CRM — только бэкенд. Любой новый
+  маршрут вне `(app)` обязан делать так же.
   Файл собирается в репозитории `drinkx-sales-configurator`, здесь не правится
 - Контракты выборок и списков описаны не здесь: база лидов —
   `docs/LEAD_POOL_SELECTION.md`, задачи — `docs/TASK_LISTS.md`

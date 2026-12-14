@@ -72,6 +72,7 @@ async def pulse_counts(
           count(*) FILTER (WHERE created_at >= :prior_week_start AND created_at < :week_start) AS week_prior
         FROM leads
         WHERE workspace_id = :wid AND deleted_at IS NULL AND archived_at IS NULL
+          AND assignment_status <> 'deleted'
     """)
     r = (await db.execute(sql, {
         "wid": workspace_id, "today_start": today_start,
@@ -180,6 +181,7 @@ async def source_breakdown(
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         LEFT JOIN stages s ON s.id = l.stage_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
           {upper}
         GROUP BY ls.id, ls.name, ls.is_paid
         ORDER BY leads DESC
@@ -208,6 +210,7 @@ async def daily_by_source(
                count(*) AS cnt
         FROM leads l
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
         GROUP BY day, l.source_id
         ORDER BY day
     """)
@@ -329,14 +332,19 @@ async def new_leads_per_user(
 ) -> dict[uuid.UUID, int]:
     if not user_ids:
         return {}
+    # «Новых лидов добавил» — лиды, которые менеджер завёл сам (кнопка
+    # «Новый лид» пишет lead.create в журнал). Заявки с сайта, которые CRM
+    # назначила на него, и загрузка базы сюда не попадают.
     sql = text("""
-        SELECT assigned_to AS user_id, count(*) AS n
-        FROM leads
-        WHERE workspace_id = :wid
-          AND assigned_to = ANY(:uids)
-          AND created_at >= :from_ AND created_at <= :to
-          AND deleted_at IS NULL AND archived_at IS NULL
-        GROUP BY assigned_to
+        SELECT al.user_id, count(DISTINCT al.entity_id) AS n
+        FROM audit_log al
+        JOIN leads l ON l.id = al.entity_id
+        WHERE al.workspace_id = :wid
+          AND al.user_id = ANY(:uids)
+          AND al.action = 'lead.create'
+          AND al.created_at >= :from_ AND al.created_at <= :to
+          AND l.deleted_at IS NULL AND l.archived_at IS NULL
+        GROUP BY al.user_id
     """)
     rows = (
         await db.execute(
@@ -366,6 +374,36 @@ async def actions_per_user(
           AND a.type IN (
             'comment','task','reminder','file','email','tg','phone','form_submission'
           )
+        GROUP BY a.user_id
+    """)
+    rows = (
+        await db.execute(
+            sql, {"wid": workspace_id, "uids": user_ids, "from_": from_, "to": to}
+        )
+    ).all()
+    return {r.user_id: int(r.n) for r in rows}
+
+
+async def comments_per_user(
+    db: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    user_ids: list[uuid.UUID],
+    from_: datetime,
+    to: datetime,
+) -> dict[uuid.UUID, int]:
+    """Комментарии менеджера к лидам за период."""
+    if not user_ids:
+        return {}
+    sql = text("""
+        SELECT a.user_id, count(*) AS n
+        FROM activities a
+        JOIN leads l ON l.id = a.lead_id
+        WHERE l.workspace_id = :wid
+          AND a.user_id = ANY(:uids)
+          AND a.type = 'comment'
+          AND a.archived_at IS NULL
+          AND a.created_at >= :from_ AND a.created_at <= :to
         GROUP BY a.user_id
     """)
     rows = (
@@ -413,7 +451,9 @@ async def portfolio_per_user(
     workspace_id: uuid.UUID,
     user_ids: list[uuid.UUID],
 ) -> dict[uuid.UUID, dict]:
-    """Batched portfolio KPI over active assigned non-terminal leads."""
+    """Batched portfolio KPI over active assigned non-terminal leads.
+
+    no_next_step — сделки без единой открытой задачи: следующий шаг не запланирован."""
     if not user_ids:
         return {}
     sql = text(f"""
@@ -429,7 +469,14 @@ async def portfolio_per_user(
                  ) FILTER (WHERE NOT {_ON_FIRST_STAGE}
                              AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'),
                  0
-               ) AS oldest_stuck_days
+               ) AS oldest_stuck_days,
+               count(*) FILTER (
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM activities t
+                   WHERE t.lead_id = l.id AND t.type = 'task'
+                     AND t.task_done = false AND t.archived_at IS NULL
+                 )
+               ) AS no_next_step
         FROM leads l
         JOIN stages s ON s.id = l.stage_id
         WHERE l.workspace_id = :wid
@@ -445,15 +492,10 @@ async def portfolio_per_user(
             "in_work": int(r.in_work),
             "stuck": int(r.stuck),
             "oldest_stuck_days": int(r.oldest_stuck_days or 0),
+            "no_next_step": int(r.no_next_step),
         }
         for r in rows
     }
-
-
-async def workspace_has_leads(db: AsyncSession, *, workspace_id: uuid.UUID) -> bool:
-    """Cheap existence check — gates silent-manager alerts."""
-    sql = text("SELECT EXISTS(SELECT 1 FROM leads WHERE workspace_id = :wid)")
-    return bool((await db.execute(sql, {"wid": workspace_id})).scalar_one())
 
 
 # Label for leads with neither a lead source nor a web form — typed in by hand
@@ -484,6 +526,7 @@ async def inflow_points(
         FROM leads l
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
         GROUP BY 1, 2
         ORDER BY 1
     """)
@@ -518,6 +561,7 @@ async def inbound_reaction(
         FROM leads l
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL AND l.created_at >= :from_
+          AND l.assignment_status <> 'deleted'
           AND (l.source LIKE 'form:%' OR COALESCE(ls.is_paid, false))
     """)
     rows = (await db.execute(sql, {
@@ -563,6 +607,7 @@ async def manager_speed_rows(
         FROM leads l
         JOIN users u ON u.id = l.assigned_to
         WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL
+          AND l.assignment_status <> 'deleted'
           AND l.created_at >= :from_
           AND (
             COALESCE(l.source, '') LIKE 'form:%'

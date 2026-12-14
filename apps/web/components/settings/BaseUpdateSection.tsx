@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/Button";
 import { useRef, useState } from "react";
 import { Loader2, UploadCloud } from "lucide-react";
 import {
@@ -35,9 +36,14 @@ export function BaseUpdateSection() {
 
   async function handleUpload() {
     if (picked.length === 0 || create.isPending) return;
-    const result = await create.mutateAsync(picked);
-    setActiveJobId(result.id);
-    setPicked([]);
+    try {
+      const result = await create.mutateAsync(picked);
+      setActiveJobId(result.id);
+      setPicked([]);
+    } catch {
+      // Текст ошибки показывает блок `create.isError` ниже; файлы остаются
+      // выбранными, чтобы можно было повторить.
+    }
   }
 
   function reset() {
@@ -93,15 +99,15 @@ export function BaseUpdateSection() {
                 </li>
               ))}
             </ul>
-            <button
+            <Button
               type="button"
               onClick={handleUpload}
               disabled={create.isPending}
-              className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-full type-button bg-brand-accent text-white hover:bg-brand-accent/90 disabled:opacity-40"
+              className="mt-2"
             >
               {create.isPending && <Loader2 size={14} className="animate-spin" />}
               Загрузить и разобрать
-            </button>
+            </Button>
           </div>
         )}
 
@@ -128,6 +134,23 @@ export function BaseUpdateSection() {
     );
   }
 
+  // ----- failed: разбор упал, применять нечего -----
+  // Раньше упавшая задача попадала в ветку «готово к применению»: «Всё
+  // решено. Можно применить», а кнопка отвечала 409 (BUG-50).
+  if (status === "failed") {
+    return (
+      <section className="space-y-4">
+        <h2 className="type-section-title text-brand-primary">Не удалось разобрать файлы</h2>
+        <p className="type-body text-rose">
+          {job.data?.error || "Обработка остановилась с ошибкой."}
+        </p>
+        <Button type="button" onClick={reset}>
+          Попробовать снова
+        </Button>
+      </section>
+    );
+  }
+
   // ----- ready / resolving / done -----
   const done = status === "done";
   return (
@@ -136,13 +159,9 @@ export function BaseUpdateSection() {
         <h2 className="type-section-title text-brand-primary">
           {done ? "Готово" : "Сводка и конфликты"}
         </h2>
-        <button
-          type="button"
-          onClick={reset}
-          className="px-3 py-1.5 rounded-full type-button bg-brand-bg text-brand-primary hover:bg-brand-panel"
-        >
+        <Button type="button" variant="pill" size="sm" onClick={reset}>
           {done ? "Загрузить ещё" : "Закрыть"}
-        </button>
+        </Button>
       </header>
 
       {stats && (
@@ -172,15 +191,19 @@ export function BaseUpdateSection() {
               ))}
             </div>
           )}
-          <button
+          <Button
             type="button"
             disabled={openConflicts.length > 0 || apply.isPending}
             onClick={() => apply.mutate()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full type-button bg-brand-accent text-white hover:bg-brand-accent/90 disabled:opacity-40"
           >
             {apply.isPending && <Loader2 size={14} className="animate-spin" />}
             Применить решения
-          </button>
+          </Button>
+          {apply.isError && (
+            <p className="type-caption text-rose">
+              Не удалось применить решения: {(apply.error as Error).message}
+            </p>
+          )}
         </div>
       )}
     </section>

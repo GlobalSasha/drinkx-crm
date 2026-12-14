@@ -14,6 +14,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { Loader2, Mail, Plus, Shield, Trash2, UserCircle2, X } from "lucide-react";
 
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { T } from "@/lib/design-system";
 import { ApiError } from "@/lib/api-client";
 import { relativeTime as relativeTimeBase } from "@/lib/relative-time";
@@ -96,9 +99,7 @@ export function TeamSection() {
 
   if (usersQuery.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 
@@ -125,19 +126,16 @@ export function TeamSection() {
             <Link
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               href={"/team" as any}
-              className={`inline-flex items-center gap-1.5 ${T.mono} uppercase text-brand-muted hover:text-brand-primary transition-colors`}
+              className={`inline-flex items-center gap-1.5 type-label text-brand-muted hover:text-brand-primary transition-colors`}
             >
               Дашборд →
             </Link>
           )}
           {isAdminOrHead && (
-            <button
-              onClick={() => setInviteOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 active:scale-[0.98] transition duration-300"
-            >
+            <Button onClick={() => setInviteOpen(true)}>
               <Plus size={14} />
               Пригласить
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -147,20 +145,20 @@ export function TeamSection() {
         <table className="w-full min-w-xl text-left">
           <thead className="bg-brand-bg/60">
             <tr className="border-b border-brand-border">
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted`}>
                 Имя / Email
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-40`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted w-40`}>
                 Роль
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-36`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted w-36`}>
                 Последний вход
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold`}>
+              <th className={`px-4 py-2.5 type-table-header text-brand-muted`}>
                 Доступ к базе лидов
               </th>
               {isAdmin && (
-                <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-16`}>
+                <th className={`px-4 py-2.5 type-table-header text-brand-muted w-16`}>
                   {/* actions */}
                 </th>
               )}
@@ -197,20 +195,20 @@ export function TeamSection() {
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div>
-          <h3 className={`${T.mono} uppercase text-brand-muted mb-2`}>
+          <h3 className="type-label text-brand-muted mb-2">
             Ожидают принятия приглашения
           </h3>
           <div className="bg-white border border-brand-border rounded-card overflow-hidden overflow-x-auto">
             <table className="w-full min-w-md text-left">
               <thead className="bg-brand-bg/60">
                 <tr className="border-b border-brand-border">
-                  <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold`}>
+                  <th className={`px-4 py-2.5 type-table-header text-brand-muted`}>
                     Email
                   </th>
-                  <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-44`}>
+                  <th className={`px-4 py-2.5 type-table-header text-brand-muted w-44`}>
                     Предложенная роль
                   </th>
-                  <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-36`}>
+                  <th className={`px-4 py-2.5 type-table-header text-brand-muted w-36`}>
                     Приглашён
                   </th>
                 </tr>
@@ -376,7 +374,7 @@ function UserRow({
         )}
       </td>
       <td className="px-4 py-3 align-middle">
-        <span className="text-xs text-brand-muted font-mono">
+        <span className="type-caption text-brand-muted">
           {relativeTime(user.last_login_at)}
         </span>
       </td>
@@ -442,12 +440,7 @@ function DeleteUserModal({
   onCancel: () => void;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="bg-white rounded-card shadow-overlay max-w-md w-full p-6 max-h-[90dvh] overflow-y-auto">
+    <Modal open onClose={onCancel} title={`Удалить ${name}?`}>
         <h3 className="type-card-title text-brand-primary mb-2">
           Удалить {name}?
         </h3>
@@ -461,26 +454,20 @@ function DeleteUserModal({
           </p>
         )}
         <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="px-3 py-2 text-sm text-brand-muted hover:bg-brand-bg/80 rounded-full transition-colors disabled:opacity-40"
-          >
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
             Отмена
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="destructive"
             onClick={onConfirm}
             disabled={busy}
-            className="px-4 py-2 text-sm font-semibold text-white bg-rose hover:bg-rose/90 rounded-full transition-colors disabled:opacity-40 inline-flex items-center gap-1.5"
           >
             {busy && <Loader2 size={13} className="animate-spin" />}
             Удалить
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -562,22 +549,16 @@ export function InviteModal({
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={handleClose}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Пригласить пользователя"
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-md max-h-[90dvh] overflow-y-auto"
-        >
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title="Пригласить пользователя"
+      dismissOnBackdrop={!busy}
+    >
+      <div className="-m-6">
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div>
-              <div className={`${T.mono} uppercase text-brand-muted`}>
+              <div className="type-label text-brand-muted">
                 Команда
               </div>
               <h2 className="type-card-title text-brand-primary mt-0.5">
@@ -613,7 +594,7 @@ export function InviteModal({
             ) : (
               <>
                 <div>
-                  <label className={`block ${T.mono} uppercase text-brand-muted mb-1.5`}>
+                  <label className="block type-label text-brand-muted mb-1.5">
                     Email
                   </label>
                   <input
@@ -625,7 +606,7 @@ export function InviteModal({
                   />
                 </div>
                 <div>
-                  <label className={`block ${T.mono} uppercase text-brand-muted mb-1.5`}>
+                  <label className="block type-label text-brand-muted mb-1.5">
                     Предложенная роль
                   </label>
                   <select
@@ -656,34 +637,20 @@ export function InviteModal({
 
           <div className="px-6 py-4 border-t border-brand-border flex items-center justify-end gap-2">
             {sent ? (
-              <button
-                onClick={handleClose}
-                className="px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 transition duration-300"
-              >
-                Готово
-              </button>
+              <Button onClick={handleClose}>Готово</Button>
             ) : (
               <>
-                <button
-                  onClick={handleClose}
-                  disabled={busy}
-                  className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
-                >
+                <Button variant="ghost" onClick={handleClose} disabled={busy}>
                   Отмена
-                </button>
-                <button
-                  onClick={handleSend}
-                  disabled={busy || !email.trim()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-                >
+                </Button>
+                <Button onClick={handleSend} disabled={busy || !email.trim()}>
                   {busy && <Loader2 size={14} className="animate-spin" />}
                   {busy ? "Отправляем…" : "Отправить приглашение"}
-                </button>
+                </Button>
               </>
             )}
           </div>
-        </div>
       </div>
-    </>
+    </Modal>
   );
 }

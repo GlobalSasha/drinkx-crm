@@ -27,10 +27,22 @@ self.addEventListener("push", (event) => {
   );
 });
 
+// Куда вести по тапу. Адрес приходит в теле push, и без проверки тап
+// открывал бы любой сайт: принимаем только страницы самой CRM.
+function notificationTarget(path, origin) {
+  const fallback = new URL("/today", origin).href;
+  try {
+    const parsed = new URL(String(path), origin);
+    return parsed.origin === origin ? parsed.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = (event.notification.data && event.notification.data.url) || "/today";
-  const target = new URL(path, self.location.origin).href;
+  const target = notificationTarget(path, self.location.origin);
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

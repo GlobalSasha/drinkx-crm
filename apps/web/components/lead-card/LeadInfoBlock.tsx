@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import {
+  CalendarClock,
   CircleDollarSign,
-  Package,
   Bookmark,
-  Hash,
   Tag,
   TrendingUp,
   Layers,
@@ -24,9 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { DEAL_BRANDS, type CommercialModel, type DealBrand, type LeadOut } from "@/lib/types";
+import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut } from "@/lib/types";
 import { useUpdateDealFields } from "@/lib/hooks/use-lead-v2";
 import { useUpdateLead } from "@/lib/hooks/use-lead";
+import { useProducts } from "@/lib/hooks/use-products";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
@@ -38,6 +38,8 @@ import {
 import { canManageLead } from "@/lib/lead-roles";
 import { apiErrorDetail } from "@/lib/api-error";
 import { UserSelect } from "@/components/ui/UserSelect";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import {
   SEGMENT_OPTIONS,
   dealTypeLabel,
@@ -47,6 +49,7 @@ import { C } from "@/lib/design-system";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
+import { DealItemsRow } from "./DealItemsRow";
 
 interface Props {
   lead: LeadOut;
@@ -116,23 +119,35 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
       await updateLead.mutateAsync({ [key]: v ?? null } as Parameters<typeof updateLead.mutateAsync>[0]);
     };
 
-  const onDealAmount = async (v: string | null) =>
-    updateDeal.mutateAsync({
-      deal_amount: v == null || v === "" ? null : Number(v),
-    });
+  const onDealAmount = async (v: string | null) => {
+    if (v == null || v.trim() === "") {
+      return updateDeal.mutateAsync({ deal_amount: null });
+    }
+    // Не число — не сохраняем вовсе. Раньше сюда попадала отформатированная
+    // строка «2 400 000 ₽», Number() давал NaN, а JSON превращал его в null:
+    // сумма сделки стиралась от одного щелчка по полю (BUG-12).
+    const num = Number(v.replace(/\s+/g, "").replace(",", "."));
+    if (!Number.isFinite(num) || num < 0) return;
+    return updateDeal.mutateAsync({ deal_amount: num });
+  };
 
   const onCommercialModel = async (v: string | null) =>
     updateDeal.mutateAsync({
       commercial_model: (v || null) as CommercialModel | null,
     });
 
-  const onDealQuantity = async (v: string | null) =>
-    updateDeal.mutateAsync({
-      deal_quantity: v == null || v === "" ? null : Number(v),
-    });
+  const onDealItems = async (items: DealItem[]) =>
+    updateDeal.mutateAsync({ deal_items: items });
 
-  const onDealEquipment = async (v: string | null) =>
-    updateDeal.mutateAsync({ deal_equipment: v ?? null });
+  const productsQuery = useProducts();
+  const equipmentSuggestions = (productsQuery.data ?? [])
+    .filter((p) => p.category === "station")
+    .map((p) => p.name);
+
+  const onCloseMonth = async (v: string | null) =>
+    updateDeal.mutateAsync({ expected_close_month: v || null });
+
+  const monthOptions = closeMonthOptions(lead.expected_close_month);
 
   const onDealBrand = async (v: string | null) =>
     updateDeal.mutateAsync({ deal_brand: (v || null) as DealBrand | null });
@@ -222,27 +237,28 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
                 : "сначала выберите модель сделки"
           }
           onSave={onDealAmount}
+          rawValue={dealAmountRaw(lead.deal_amount)}
           inputType="number"
           inputProps={{ min: 0, step: "1", placeholder: "2400000" }}
         />
         <Row
           readOnly={readOnly}
-          icon={<Hash size={15} className={C.color.muted} />}
-          label="Количество"
-          value={lead.deal_quantity?.toString() ?? null}
-          placeholder="Не указано"
-          onSave={onDealQuantity}
-          inputType="number"
-          inputProps={{ min: 0, step: "1", placeholder: "3" }}
+          icon={<CalendarClock size={15} className={C.color.muted} />}
+          label="Ожидаемый месяц"
+          value={lead.expected_close_month ? closeMonthLabel(lead.expected_close_month) : null}
+          placeholder="Не указан"
+          hint="когда клиент может подписать или купить"
+          onSave={onCloseMonth}
+          rawValue={lead.expected_close_month}
+          inputType="select"
+          options={monthOptions}
+          optionLabel={closeMonthLabel}
         />
-        <Row
+        <DealItemsRow
+          lead={lead}
           readOnly={readOnly}
-          icon={<Package size={15} className={C.color.muted} />}
-          label="Оборудование"
-          value={lead.deal_equipment ?? null}
-          placeholder="Не указано"
-          onSave={onDealEquipment}
-          inputProps={{ maxLength: 50, placeholder: "S100" }}
+          suggestions={equipmentSuggestions}
+          onSave={onDealItems}
         />
         <Row
           readOnly={readOnly}
@@ -366,7 +382,6 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
         <PipelineMoveModal
           leadId={lead.id}
           currentPipelineId={lead.pipeline_id}
-          currentStageId={lead.stage_id}
           onClose={() => setPipelineMoveOpen(false)}
         />
       )}
@@ -388,10 +403,12 @@ function DescriptionField({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function startEdit() {
     if (readOnly) return;
     setDraft(value);
+    setError(null);
     setEditing(true);
   }
 
@@ -400,6 +417,9 @@ function DescriptionField({
     try {
       await onSave(draft.trim() === "" ? null : draft.trim());
       setEditing(false);
+    } catch (e) {
+      // Не сохранилось — текст остаётся в поле, причина видна (BUG-50).
+      setError(apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
@@ -407,19 +427,29 @@ function DescriptionField({
 
   if (editing) {
     return (
-      <textarea
-        autoFocus
-        rows={3}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setEditing(false);
-        }}
-        disabled={busy}
-        placeholder="Кто этот клиент, чем занимается, масштаб…"
-        className="w-full type-body leading-relaxed bg-brand-bg border border-brand-accent/40 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-accent resize-y"
-      />
+      <div>
+        <textarea
+          autoFocus
+          rows={3}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(null);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+          }}
+          disabled={busy}
+          placeholder="Кто этот клиент, чем занимается, масштаб…"
+          className="w-full type-body leading-relaxed bg-brand-bg border border-brand-accent/40 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-accent resize-y"
+        />
+        {error && (
+          <p role="alert" className="type-hint text-rose mt-1">
+            {error}
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -463,6 +493,31 @@ interface RowProps {
   onOpen?: () => void;
 }
 
+/** Сумма сделки для поля ввода: голое число без пробелов и знака рубля.
+ *  API отдаёт её то числом, то строкой вида «2400000.00». */
+export function dealAmountRaw(amount: number | string | null | undefined): string {
+  if (amount == null || amount === "") return "";
+  const num = Number(amount);
+  return Number.isFinite(num) ? String(num) : "";
+}
+
+/** «март 2027» for a YYYY-MM-01 date. */
+export function closeMonthLabel(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  return d.toLocaleDateString("ru-RU", { month: "long", year: "numeric" }).replace(" г.", "");
+}
+
+/** This month and the next 12 as YYYY-MM-01; a past saved month stays selectable. */
+export function closeMonthOptions(current: string | null, now = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < 13; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`);
+  }
+  if (current && !out.includes(current.slice(0, 10))) out.unshift(current.slice(0, 10));
+  return out;
+}
+
 function Row({
   icon,
   label,
@@ -481,6 +536,7 @@ function Row({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const editable = !readOnly && (!!onSave || !!onOpen);
 
@@ -491,18 +547,33 @@ function Row({
       return;
     }
     setDraft(rawValue ?? value ?? "");
+    setError(null);
     setEditing(true);
   }
 
   async function commit() {
     if (!onSave) return;
+    // Ничего не меняли — ничего не шлём: щелчок по полю и уход с него не
+    // должны переписывать значение.
+    if (draft.trim() === (rawValue ?? value ?? "").trim()) {
+      setEditing(false);
+      return;
+    }
     setBusy(true);
     try {
       await onSave(draft.trim() === "" ? null : draft.trim());
       setEditing(false);
+    } catch (e) {
+      // Не сохранилось — значение остаётся в поле, причина видна (BUG-50).
+      setError(apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeDraft(next: string) {
+    setDraft(next);
+    setError(null);
   }
 
   return (
@@ -521,13 +592,14 @@ function Row({
       </div>
 
       {/* Value */}
+      <div className="min-w-0">
       <div className="flex items-start gap-2 min-w-0">
         {editing ? (
           inputType === "select" ? (
             <select
               autoFocus
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => changeDraft(e.target.value)}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setEditing(false);
@@ -548,7 +620,7 @@ function Row({
               autoFocus
               type={inputType}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => changeDraft(e.target.value)}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setEditing(false);
@@ -580,6 +652,12 @@ function Row({
           </>
         )}
       </div>
+      {error && (
+        <p role="alert" className="type-hint text-rose mt-1">
+          {error}
+        </p>
+      )}
+      </div>
     </div>
   );
 }
@@ -596,6 +674,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
   const add = useAddParticipant(lead.id);
   const remove = useRemoveParticipant(lead.id);
   const [picking, setPicking] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const list = participants.data ?? [];
@@ -626,7 +705,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
 
   function onLeave() {
     if (!me) return;
-    if (!window.confirm("Выйти из лида? Карточка пропадёт из вашего списка.")) return;
+    setConfirmingLeave(false);
     remove.mutate(
       { user_id: me.id },
       {
@@ -707,7 +786,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
         {isParticipant && (
           <button
             type="button"
-            onClick={onLeave}
+            onClick={() => setConfirmingLeave(true)}
             disabled={remove.isPending}
             className="type-caption text-rose hover:underline disabled:opacity-50"
           >
@@ -717,6 +796,26 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
 
         {error && <p className="type-hint text-rose">{error}</p>}
       </div>
+
+      <Modal
+        open={confirmingLeave}
+        onClose={() => setConfirmingLeave(false)}
+        title="Выйти из лида?"
+        size="max-w-sm"
+      >
+        <h3 className="type-section-title text-brand-primary">Выйти из лида?</h3>
+        <p className="mt-2 type-body text-brand-muted">
+          Карточка пропадёт из вашего списка.
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirmingLeave(false)}>
+            Отмена
+          </Button>
+          <Button variant="destructive" onClick={onLeave}>
+            Выйти
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

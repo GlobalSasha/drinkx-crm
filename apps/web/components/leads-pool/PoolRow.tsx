@@ -3,8 +3,9 @@
 import { memo } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Globe } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { NeedsReviewRow } from "@/components/leads-pool/NeedsReviewRow";
-import { T } from "@/lib/design-system";
 import { tierFromScore } from "@/lib/types";
 import type { LeadListItem } from "@/lib/types";
 import { segmentLabel } from "@/lib/i18n";
@@ -62,7 +63,7 @@ function PoolRowInner({ lead, onClaim, claiming, selectable, canReview = true, s
       aria-label={`Открыть лид ${lead.company_name}`}
       onClick={openLead}
       onKeyDown={handleKey}
-      className={`grid lg:table-row ${selectable ? "grid-cols-[4rem_minmax(0,1fr)]" : "grid-cols-1"} border-b border-brand-border transition-opacity duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-inset ${claiming ? "opacity-40" : "hover:bg-brand-bg"} ${selectable && selected ? "bg-brand-soft/40" : ""}`}
+      className={`grid lg:table-row ${selectable ? "grid-cols-[4rem_minmax(0,1fr)]" : "grid-cols-1"} border-b border-brand-border transition-opacity duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-inset ${claiming ? "opacity-40" : "hover:bg-brand-bg"} ${selectable && selected ? "bg-brand-soft/40" : ""}`}
     >
       {selectable && (
         <td className="row-span-2 w-16 px-2 py-3 align-middle">
@@ -120,9 +121,7 @@ function PoolRowInner({ lead, onClaim, claiming, selectable, canReview = true, s
         {lead.fit_score != null ? lead.fit_score : "—"}
       </td>
       <td className="hidden lg:table-cell px-4 py-3">
-        <span className={`${T.mono} bg-black/5 text-brand-muted px-1.5 py-0.5 rounded-md`}>
-          {lead.assignment_status}
-        </span>
+        <Badge variant="accent">{lead.assignment_status}</Badge>
       </td>
       <td className="min-w-0 px-4 pb-4 text-left whitespace-nowrap lg:py-3 lg:text-right">
         {claiming ? (
@@ -130,12 +129,9 @@ function PoolRowInner({ lead, onClaim, claiming, selectable, canReview = true, s
             <Loader2 size={12} className="animate-spin" /> Взято
           </span>
         ) : (
-          <button
-            onClick={handleClaim}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 bg-brand-accent text-white rounded-full px-3 py-1.5 text-xs font-semibold transition duration-200 hover:bg-brand-accent/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
-          >
+          <Button variant="pill" size="sm" onClick={handleClaim}>
             Взять в работу
-          </button>
+          </Button>
         )}
       </td>
     </tr>

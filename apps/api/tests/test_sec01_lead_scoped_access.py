@@ -34,7 +34,7 @@ async def _user(db, workspace_id, role, name):
 
     u = User(
         workspace_id=workspace_id,
-        email=f"{name.lower()}-{uuid.uuid4().hex[:6]}@example.com",
+        email=f"{name.lower()}-{uuid.uuid4().hex}@example.com",
         name=name,
         role=role,
     )
@@ -317,11 +317,11 @@ async def test_file_download_and_delete_check_the_lead_not_just_the_workspace(db
 
     calls: list[str] = []
 
-    async def _no_url(activity):
+    async def _no_url(activity, **_kwargs):
         calls.append("signed_url")
         return "https://example.invalid/secret"
 
-    async def _no_delete(db_, activity):
+    async def _no_delete(db_, activity, **_kwargs):
         calls.append("delete")
 
     monkeypatch.setattr(files_svc, "signed_download_url", _no_url)

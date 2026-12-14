@@ -346,6 +346,34 @@ async def list_my_tasks(
     )
 
 
+async def open_tasks_due_between(
+    db: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    due_from: datetime | None,
+    due_before: datetime,
+    limit: int = 50,
+) -> list[dict]:
+    """Открытые задачи этого человека со сроком в [due_from, due_before).
+
+    Тот же круг задач, что и в `/me/tasks` (явный исполнитель → владелец
+    лида → автор), тот же порядок. Нужен утреннему письму: «просрочено»,
+    «сегодня», «на неделе» — это три окна по сроку.
+    """
+    query, Lead = _tasks_query(workspace_id)
+    query = query.where(
+        _assigned_to_clause(Lead, user_id),
+        Activity.task_done.is_(False),
+        Activity.task_due_at.isnot(None),
+        Activity.task_due_at < due_before,
+    )
+    if due_from is not None:
+        query = query.where(Activity.task_due_at >= due_from)
+    rows = (await db.execute(query.order_by(*_task_order_by()).limit(limit))).all()
+    return [_task_row_to_dict(*row) for row in rows]
+
+
 async def get_task_out(
     db: AsyncSession, *, workspace_id: uuid.UUID, task_id: uuid.UUID
 ) -> dict | None:
@@ -585,13 +613,16 @@ async def load_task_for_actor(
     activity = (
         await db.execute(select(Activity).where(Activity.id == task_id))
     ).scalar_one_or_none()
-    if activity is None:
+    # Удалённая задача и задача лида из корзины или влитого дубля — «нет
+    # такой», и до записи. Раньше правка сохранялась, а ответом было 404:
+    # перечитать задачу после записи список уже не давал (BUG-31).
+    if activity is None or activity.archived_at is not None:
         raise ActivityNotFound(task_id)
 
     lead = None
     if activity.lead_id is not None:
         lead = await leads_repo.get_by_id(db, activity.lead_id, workspace_id)
-        if lead is None:
+        if lead is None or lead.deleted_at is not None or lead.archived_at is not None:
             # Задача из чужого пространства — отвечаем «нет такой».
             raise ActivityNotFound(task_id)
     elif activity.workspace_id != workspace_id:
@@ -715,7 +746,9 @@ async def _get_lead_or_raise(
     """Возвращает лид — вызывающим он нужен, чтобы понять, кто им владеет
     (владелец лида = исполнитель задачи, у которой не задан явный)."""
     lead = await leads_repo.get_by_id(db, lead_id, workspace_id)
-    if lead is None:
+    # Лид в корзине и влитый дубль для ленты, задач и файлов — «нет такого»
+    # (BUG-31).
+    if lead is None or lead.deleted_at is not None or lead.archived_at is not None:
         raise LeadNotFound(lead_id)
     return lead
 
@@ -748,13 +781,31 @@ async def create_activity(
     from app.leads.access import is_participant, may_manage_lead
 
     # Участник лида (не ответственный) пишет в ленту только своё: комментарий,
-    # звонок, задачу, файл. Смену этапа и системные строки — нет.
+    # звонок, задачу. Смену этапа и системные строки — нет.
     if (
         payload_dict.get("type") not in _PARTICIPANT_TYPES
         and not may_manage_lead(actor, lead)
         and await is_participant(db, lead_id=lead.id, user_id=actor.id)
     ):
         raise ActivityForbidden(lead_id)
+    if payload_dict.get("type") not in _CLIENT_CREATABLE_TYPES:
+        # Файлы появляются только через загрузку (POST /leads/{id}/files),
+        # смены этапа и системные строки пишет сам сервер (BUG-01).
+        raise ValueError(
+            f"Activity type '{payload_dict.get('type')}' cannot be created directly"
+        )
+    # Ключ файла и идентификатор письма задаёт только сервер.
+    payload_dict = {
+        k: v for k, v in payload_dict.items() if k not in _SERVER_ONLY_FIELDS
+    }
+    # По `payload_json.received_at` лента сортируется, и ставит его только
+    # приём писем. Присланная клиентом строка-не-дата роняла ленту лида
+    # навсегда (BUG-24).
+    client_payload = payload_dict.get("payload_json")
+    if isinstance(client_payload, dict) and "received_at" in client_payload:
+        payload_dict["payload_json"] = {
+            k: v for k, v in client_payload.items() if k != "received_at"
+        }
     if is_task:
         # Срок необязателен. Он требовался только здесь, и та же задача,
         # заведённая через POST /tasks, сохранялась без срока — один и тот
@@ -806,9 +857,22 @@ _PARTICIPANT_TYPES = {
     ActivityType.comment.value,
     ActivityType.task.value,
     ActivityType.phone.value,
-    ActivityType.file.value,
     ActivityType.reminder.value,
 }
+
+# Что клиент вправе создать через POST /leads/{id}/activities. Остальные типы
+# (file, system, stage_change, score_update, form_submission, ai_suggestion,
+# lead_assigned, enrichment_done) пишет только сервер.
+_CLIENT_CREATABLE_TYPES = {
+    ActivityType.comment.value,
+    ActivityType.task.value,
+    ActivityType.phone.value,
+    ActivityType.reminder.value,
+    ActivityType.email.value,
+    ActivityType.tg.value,
+}
+
+_SERVER_ONLY_FIELDS = ("file_url", "file_kind", "gmail_message_id")
 
 
 def effective_assignee_id(activity: Activity, lead=None) -> uuid.UUID | None:

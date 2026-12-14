@@ -259,8 +259,8 @@ async def apply_record(
                     "role_type": ctc.role_type,
                     "email": ctc.email,
                     "phone": ctc.phone,
-                    "telegram": ctc.telegram,
-                    "linkedin": ctc.linkedin,
+                    "telegram_url": ctc.telegram,
+                    "linkedin_url": ctc.linkedin,
                     "source": "base_update",
                     "verified_status": "to_verify",
                 },
@@ -369,8 +369,8 @@ async def apply_record(
                         "role_type": ctc.role_type,
                         "email": ctc.email,
                         "phone": ctc.phone,
-                        "telegram": ctc.telegram,
-                        "linkedin": ctc.linkedin,
+                        "telegram_url": ctc.telegram,
+                        "linkedin_url": ctc.linkedin,
                         "source": "base_update",
                         "verified_status": "to_verify",
                     },
@@ -392,8 +392,11 @@ async def apply_record(
                 if not (base_v or "") or _norm(base_v) == _norm(incoming_v):
                     continue
                 # Diverging detail — queue a #3 conflict carrying the FULL
-                # ExtractedContact dict so R_ADD_SEPARATE can replay it.
+                # ExtractedContact dict so R_ADD_SEPARATE can replay it, plus
+                # the id of the base contact it diverges from, so
+                # R_OVERWRITE / R_MANUAL know which contact to write to.
                 contact_payload = {
+                    "base_contact_id": str(base.id),
                     "name": ctc.name,
                     "title": ctc.title,
                     "role_type": ctc.role_type,
@@ -471,16 +474,26 @@ def _decide_apply(cf: IngestConflict) -> tuple[str, dict]:
         # R_ADD_SEPARATE for #6 needs a re-run; defer.
 
     if type_ == c.C_CONTACT_MISMATCH and cf.target_kind == c.TK_CONTACT:
+        # The contact this conflict is about — recorded when it was created.
+        first = (getattr(cf, "candidates_json", None) or [{}])[0]
+        base_contact_id = first.get("base_contact_id") if isinstance(first, dict) else None
         if res == c.R_OVERWRITE:
-            # Admin selects which contact to overwrite via resolved_value (contact_id).
+            # resolved_value may name another contact; default — the base one.
             return ("update_contact_field", {
-                "contact_id": cf.resolved_value,
+                "contact_id": cf.resolved_value or base_contact_id,
                 "field": cf.field_name,
                 "value": cf.incoming_value,
             })
         if res == c.R_MANUAL:
+            # resolved_value is the text the admin typed — the new field
+            # value, never a contact id. Conflicts created before
+            # `base_contact_id` was recorded have no target: defer.
+            if not base_contact_id:
+                return ("deferred", {})
+            if cf.resolved_value is None or not str(cf.resolved_value).strip():
+                return ("deferred", {})
             return ("update_contact_field", {
-                "contact_id": cf.resolved_value,
+                "contact_id": base_contact_id,
                 "field": cf.field_name,
                 "value": cf.resolved_value,
             })

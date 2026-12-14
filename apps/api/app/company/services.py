@@ -5,9 +5,12 @@ import uuid
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.periods import local_day_start
+from app.common.periods import safe_tz as _tz
 
 from app.company import repositories as repo
 from app.company.cities_products import (
@@ -31,12 +34,12 @@ def _pct(part: int, whole: int) -> float:
     return round(part / whole * 100, 1) if whole else 0.0
 
 
-def _period_start(period: str, *, valid: tuple[str, ...] = VALID_PERIODS) -> datetime:
+def _period_start(
+    period: str, *, valid: tuple[str, ...] = VALID_PERIODS, tz: str | None = None
+) -> datetime:
     if period not in valid:
         raise ValueError(f"invalid period: {period}")
-    start_of_today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    days = _PERIOD_DAYS[period]
-    return start_of_today - timedelta(days=days)
+    return local_day_start(tz, days_back=_PERIOD_DAYS[period])
 
 
 def _ad_conversion(rows: list[dict]) -> float | None:
@@ -47,8 +50,7 @@ def _ad_conversion(rows: list[dict]) -> float | None:
 
 async def summary(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) -> dict:
     from_ = _period_start(period)
-    now = datetime.now(timezone.utc)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = local_day_start()
     yesterday_start = today_start - timedelta(days=1)
     week_start = today_start - timedelta(days=6)
     prior_week_start = week_start - timedelta(days=7)
@@ -103,15 +105,6 @@ async def summary(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) -> 
 
 INFLOW_DAYS = 62  # two 30-day windows (current vs previous) plus today
 INFLOW_MONTHS = 12
-DEFAULT_TZ = "Europe/Moscow"
-
-
-def _tz(name: str | None) -> str:
-    try:
-        ZoneInfo(name or DEFAULT_TZ)
-        return name or DEFAULT_TZ
-    except (ZoneInfoNotFoundError, ValueError):
-        return DEFAULT_TZ
 
 
 def _month_start(d: date, back: int) -> date:
@@ -219,7 +212,10 @@ async def _reaction(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
 WORK_TZ = "Europe/Moscow"
 WORK_START_HOUR = 9
 WORK_END_HOUR = 19
-SPEED_HANGING_PREVIEW = 5
+SPEED_HANGING_PREVIEW = 5  # per kind: forms and own leads each get their own list
+# A request nobody answered keeps «hanging» past the week it came in: the list
+# looks back a month, so a Friday request is still there on Monday morning.
+SPEED_HANGING_DAYS = 30
 
 
 def business_hours(start: datetime, end: datetime, tz: str = WORK_TZ) -> float:
@@ -265,18 +261,22 @@ def _is_due(row: dict, now: datetime) -> bool:
 
 
 async def manager_speed(db: AsyncSession, *, workspace_id: uuid.UUID, tz: str | None) -> dict:
-    """Per manager, today and this week: web requests until the first comment,
-    own leads until the first comment after the pause. Both in calendar and in
-    working hours; leads handed out from the base are not counted."""
+    """Per manager, today and the last 7 days: web requests until the first
+    comment, own leads until the first comment after the pause. Both in
+    calendar and in working hours; leads handed out from the base are not
+    counted. Unanswered leads of the last 30 days are listed separately."""
     zone_name = _tz(tz)
     zone = ZoneInfo(zone_name)
     now = datetime.now(timezone.utc)
     today = now.astimezone(zone).date()
-    week_from_day = today - timedelta(days=today.weekday())
+    week_from_day = today - timedelta(days=_PERIOD_DAYS["week"])
     day_start = datetime.combine(today, datetime.min.time(), zone)
     week_start = datetime.combine(week_from_day, datetime.min.time(), zone)
+    hanging_from = datetime.combine(
+        today - timedelta(days=SPEED_HANGING_DAYS - 1), datetime.min.time(), zone
+    )
 
-    rows = await repo.manager_speed_rows(db, workspace_id=workspace_id, from_=week_start)
+    rows = await repo.manager_speed_rows(db, workspace_id=workspace_id, from_=hanging_from)
 
     by_manager: dict[uuid.UUID, list[dict]] = {}
     for r in rows:
@@ -304,17 +304,22 @@ async def manager_speed(db: AsyncSession, *, workspace_id: uuid.UUID, tz: str | 
         return out
 
     managers = []
-    for mid, items in by_manager.items():
+    for mid, all_items in by_manager.items():
+        items = [r for r in all_items if r["created_at"] >= week_start]
         hanging = sorted(
-            (r for r in items if r["handled_at"] is None and _is_due(r, now)),
+            (r for r in all_items if r["handled_at"] is None and _is_due(r, now)),
             key=lambda r: r["created_at"],
         )
+        if not items and not hanging:
+            continue  # only old, already handled leads — nothing to show
+        by_kind = {k: [r for r in hanging if r["kind"] == k] for k in ("form", "own")}
         managers.append({
             "manager_id": mid,
-            "name": items[0]["manager_name"],
+            "name": all_items[0]["manager_name"],
             "today": period([r for r in items if r["created_at"] >= day_start]),
             "week": period(items),
             "days": days(items),
+            "hanging_total": {k: len(v) for k, v in by_kind.items()},
             "hanging": [
                 {
                     "lead_id": r["lead_id"],
@@ -322,7 +327,8 @@ async def manager_speed(db: AsyncSession, *, workspace_id: uuid.UUID, tz: str | 
                     "kind": r["kind"],
                     "hours": _hours(now - r["created_at"]),
                 }
-                for r in hanging[:SPEED_HANGING_PREVIEW]
+                for k in ("form", "own")
+                for r in by_kind[k][:SPEED_HANGING_PREVIEW]
             ],
         })
     managers.sort(key=lambda m: m["name"])
@@ -397,12 +403,13 @@ async def attention(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
     return {"stuck": stuck, "managers": managers, "oldest_days_idle": oldest_days_idle}
 
 
-async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) -> dict:
+async def managers(
+    db: AsyncSession, *, workspace_id: uuid.UUID, period: str, tz: str | None = None
+) -> dict:
     """Per-manager work + result metrics for the CEO/head dashboard."""
-    from_ = _period_start(period, valid=MANAGER_PERIODS)
+    from_ = _period_start(period, valid=MANAGER_PERIODS, tz=tz)
     now = datetime.now(timezone.utc)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    daily_from = today_start - timedelta(days=13)
+    daily_from = local_day_start(tz, days_back=13)
 
     roster = await repo.manager_roster(db, workspace_id=workspace_id)
     if not roster:
@@ -439,6 +446,9 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
     tasks_done = await team_repo.tasks_completed_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids, from_=from_, to=now
     )
+    comments = await repo.comments_per_user(
+        db, workspace_id=workspace_id, user_ids=user_ids, from_=from_, to=now
+    )
     tasks_overdue = await repo.tasks_overdue_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids
     )
@@ -448,9 +458,18 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
     last_active = await team_repo.last_active_per_user(
         db, workspace_id=workspace_id, user_ids=user_ids
     )
-    has_leads = await repo.workspace_has_leads(db, workspace_id=workspace_id)
+    # The 14-day activity chart is drawn only when there is a single manager
+    # (the spotlight card); a table of several never shows it.
+    active_daily = (
+        await presence_repo.active_daily(
+            db, workspace_id=workspace_id, user_id=user_ids[0], from_=daily_from, to=now,
+            tz=_tz(tz),
+        )
+        if len(user_ids) == 1
+        else []
+    )
 
-    empty_portfolio = {"in_work": 0, "stuck": 0, "oldest_stuck_days": 0}
+    empty_portfolio = {"in_work": 0, "stuck": 0, "oldest_stuck_days": 0, "no_next_step": 0}
     managers_out: list[dict] = []
     alerts: list[dict] = []
 
@@ -470,24 +489,23 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
         # есть самая надёжная отметка присутствия.
         seen = [t for t in (last_active.get(uid), r["last_login_at"]) if t is not None]
         last_active_at = max(seen) if seen else None
-        active_daily = await presence_repo.active_daily(
-            db, workspace_id=workspace_id, user_id=uid, from_=daily_from, to=now
-        )
         managers_out.append({
             "user_id": uid,
             "name": r["name"],
             "role": r["role"],
             "active_minutes": mins,
-            "active_daily": active_daily,
+            "active_daily": active_daily,  # filled only for a single manager
             "new_leads": nl,
             "actions": act,
             "kp_sent": kp,
+            "comments": comments.get(uid, 0),
             "stage_moves": stage_moves.get(uid, 0),
             "tasks_done": tasks_done.get(uid, 0),
             "tasks_overdue": tasks_overdue.get(uid, 0),
             "in_work": port["in_work"],
             "stuck": port["stuck"],
             "oldest_stuck_days": port["oldest_stuck_days"],
+            "no_next_step": port["no_next_step"],
             "last_active_at": last_active_at,
         })
 
@@ -500,11 +518,15 @@ async def managers(db: AsyncSession, *, workspace_id: uuid.UUID, period: str) ->
                 "count": stuck_n,
             })
         silent = last_active_at is None or (now - last_active_at) >= timedelta(hours=48)
-        if silent and has_leads:
-            if last_active_at is None:
-                days = 0
-            else:
-                days = int((now - last_active_at).total_seconds() // 3600) // 24
+        # Молчание важно только у того, кто ведёт сделки: сотрудник без своих
+        # лидов, который не заходит, ничего не тормозит.
+        if silent and port["in_work"] > 0:
+            # None = ни разу не входил: экран пишет «ещё ни разу не заходил».
+            days = (
+                None
+                if last_active_at is None
+                else int((now - last_active_at).total_seconds() // 3600) // 24
+            )
             alerts.append({
                 "type": "silent",
                 "user_id": uid,

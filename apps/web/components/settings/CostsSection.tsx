@@ -4,6 +4,9 @@
 // Shows total AI spend + a per-provider breakdown for the chosen
 // period (this month / last month / all time). Read from
 // GET /admin/llm-costs?period=… — see app/admin (backend).
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/Empty";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useState } from "react";
 import { Coins, Loader2, ShieldAlert } from "lucide-react";
 
@@ -30,15 +33,12 @@ function fmt(usd: number): string {
 export function CostsSection() {
   const me = useMe();
   const [period, setPeriod] = useState<CostPeriod>("this_month");
-  const { data, isLoading } = useLlmCosts(period);
-
   const isAdmin = me.data?.role === "admin";
+  const { data, isLoading, isError } = useLlmCosts(period, { enabled: isAdmin });
 
   if (me.isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 size={20} className="animate-spin text-brand-muted" />
-      </div>
+      <LoadingState />
     );
   }
 
@@ -61,23 +61,18 @@ export function CostsSection() {
       </div>
 
       {/* Period toggle */}
-      <div className="inline-flex rounded-xl bg-black/5 p-1">
-        {PERIODS.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => setPeriod(p.key)}
-            className={
-              "px-3 py-1.5 text-sm font-semibold rounded-lg transition-colors " +
-              (period === p.key ? "bg-white text-brand-primary" : "text-brand-muted")
-            }
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel="Период"
+        options={PERIODS.map((p) => ({ value: p.key, label: p.label }))}
+        value={period}
+        onChange={(v) => setPeriod(v as CostPeriod)}
+      />
 
-      {isLoading || !data ? (
+      {isError ? (
+        <p className="text-sm text-rose">
+          Не удалось загрузить расходы. Обновите страницу или попробуйте позже.
+        </p>
+      ) : isLoading || !data ? (
         <div className="flex items-center gap-2 text-brand-muted">
           <Loader2 size={16} className="animate-spin" /> Загрузка…
         </div>
@@ -91,7 +86,11 @@ export function CostsSection() {
           </div>
 
           {data.by_provider.length === 0 ? (
-            <p className="text-sm text-brand-muted">Нет данных за период</p>
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>Нет данных за период</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <ul className="divide-y divide-brand-border rounded-card border border-brand-border bg-white">
               {data.by_provider.map((p) => (
@@ -107,7 +106,7 @@ export function CostsSection() {
                   </span>
                   <span className="flex items-center gap-3">
                     <span className="text-sm text-brand-muted">{p.calls} выз.</span>
-                    <span className="font-mono">{fmt(p.cost_usd)}</span>
+                    <span className="tabular-nums">{fmt(p.cost_usd)}</span>
                   </span>
                 </li>
               ))}

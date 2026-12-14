@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import { AlertCircle, FileText, Loader2, Upload } from "lucide-react";
 import { clsx } from "clsx";
 
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { useUploadImport } from "@/lib/hooks/use-import";
 import { ApiError } from "@/lib/api-client";
 import type { ImportJobOut } from "@/lib/types";
@@ -105,19 +107,19 @@ export function UploadStep({ onUploaded }: Props) {
           dragOver
             ? "border-brand-accent bg-brand-soft"
             : picked
-              ? "border-emerald-400/40 bg-emerald-50/40"
+              ? "border-success/40 bg-success/10"
               : "border-brand-border hover:border-brand-accent/60 hover:bg-brand-bg/60",
           busy && "opacity-60 cursor-wait",
         )}
       >
         {picked ? (
           <>
-            <div className="w-12 h-12 rounded-card bg-emerald-500/10 text-emerald-700 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-card bg-success/10 text-success flex items-center justify-center">
               <FileText size={22} />
             </div>
             <div>
               <div className="text-sm font-semibold text-brand-primary">{picked.name}</div>
-              <div className="text-xs font-mono text-brand-muted mt-0.5">
+              <div className="text-xs tabular-nums text-brand-muted mt-0.5">
                 {fmtSize(picked.size)}
               </div>
             </div>
@@ -147,12 +149,7 @@ export function UploadStep({ onUploaded }: Props) {
             </div>
             <div className="flex flex-wrap gap-1 justify-center mt-1">
               {ACCEPTED_EXT.filter((e) => e !== ".yml").map((ext) => (
-                <span
-                  key={ext}
-                  className="text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/5 text-brand-muted"
-                >
-                  {ext}
-                </span>
+                <Badge key={ext}>{ext}</Badge>
               ))}
             </div>
           </>
@@ -175,14 +172,10 @@ export function UploadStep({ onUploaded }: Props) {
       )}
 
       <div className="flex justify-end pt-2">
-        <button
-          onClick={startUpload}
-          disabled={!picked || busy}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition duration-300"
-        >
+        <Button onClick={startUpload} disabled={!picked || busy}>
           {busy && <Loader2 size={14} className="animate-spin" />}
           {busy ? "Загружаем и анализируем…" : "Продолжить"}
-        </button>
+        </Button>
       </div>
     </div>
   );

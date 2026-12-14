@@ -19,7 +19,9 @@ import {
   ChartContainer,
   ChartTooltip,
 } from "@/components/ui/Chart";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { C } from "@/lib/design-system";
+import { plural } from "@/lib/today-summary";
 import { useCompanyInflow } from "@/lib/hooks/use-company";
 import type { CompanyInflow, InflowPoint } from "@/lib/types";
 
@@ -74,12 +76,26 @@ function pct(cur: number, prev: number): number | null {
   return Math.round(((cur - prev) / prev) * 100);
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
+
+/** Ключ итога в строке графика — не совпадёт с именем источника. */
+const TOTAL_KEY = "__total";
+
+type MonthTickProps = { x?: number | string; y?: number | string; payload?: { value: string; index: number } };
+
+/** Подпись месяца на оси и под ней — сколько всего заявок. */
+export function MonthTick({ x = 0, y = 0, payload, totals }: MonthTickProps & { totals: number[] }) {
+  if (!payload) return null;
+  const total = totals[payload.index] ?? 0;
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text dy={12} textAnchor="middle" fontSize={11} fill={CHART_AXIS_COLOR}>
+        {payload.value}
+      </text>
+      <text dy={27} textAnchor="middle" fontSize={12} fontWeight={600} fill="currentColor" className="tabular-nums">
+        {total > 0 ? total : "—"}
+      </text>
+    </g>
+  );
 }
 
 export function InflowCard() {
@@ -95,33 +111,17 @@ export function InflowCard() {
 
   return (
     <Card className="mb-5">
-      <CardHeader>
+      <CardHeader className="flex-wrap gap-3">
         <CardTitle>Входящие заявки</CardTitle>
-        <div
-          className="inline-flex bg-brand-panel rounded-full p-1 gap-0.5"
-          role="tablist"
-          aria-label="Разрез"
-        >
-          {(
-            [
-              ["day", "По дням"],
-              ["month", "По месяцам"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={mode === key}
-              onClick={() => setMode(key)}
-              className={`px-4 py-1.5 rounded-full type-button transition-colors ${C.focusRing} ${
-                mode === key ? "bg-white text-brand-primary" : "text-brand-muted hover:text-brand-primary"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Разрез"
+          options={[
+            { value: "day", label: "По дням" },
+            { value: "month", label: "По месяцам" },
+          ]}
+          value={mode}
+          onChange={(v) => setMode(v as Mode)}
+        />
       </CardHeader>
 
       {isError ? (
@@ -209,7 +209,13 @@ function InflowBody({
   const byBucket = mode === "day" ? view.byDay : view.byMonth;
   const rows = keys.map((k) => {
     const row: Record<string, string | number> = { label: mode === "day" ? dayLabel(k) : monthLabel(k) };
-    for (const s of visible) row[s.name] = byBucket.get(s.name)?.get(k) ?? 0;
+    let total = 0;
+    for (const s of visible) {
+      const n = byBucket.get(s.name)?.get(k) ?? 0;
+      row[s.name] = n;
+      total += n;
+    }
+    row[TOTAL_KEY] = total;
     return row;
   });
 
@@ -239,7 +245,7 @@ function InflowBody({
                 type="button"
                 aria-pressed={!off}
                 onClick={() => onToggle(s.name)}
-                className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border type-caption transition-colors ${C.focusRing} ${
+                className={`inline-flex items-center gap-2 h-7 coarse:h-11 px-3 rounded-full border type-caption transition-colors ${C.focusRing} ${
                   off
                     ? "border-dashed border-brand-border text-brand-muted line-through"
                     : "border-brand-border bg-white text-brand-primary hover:bg-brand-bg"
@@ -259,7 +265,15 @@ function InflowBody({
             <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_COLOR} vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 11, fill: CHART_AXIS_COLOR }}
+              // По месяцам под названием — итог месяца. Подпись над столбиком
+              // не годится: recharts не рисует её, если верхний источник в этом
+              // месяце нулевой. По дням 30 итогов не влезают.
+              tick={
+                mode === "month"
+                  ? (props: MonthTickProps) => <MonthTick {...props} totals={rows.map((r) => Number(r[TOTAL_KEY]))} />
+                  : { fontSize: 11, fill: CHART_AXIS_COLOR }
+              }
+              height={mode === "month" ? 40 : 30}
               axisLine={false}
               tickLine={false}
               interval="preserveStartEnd"
@@ -275,22 +289,22 @@ function InflowBody({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[28rem]">
+        <table className="w-full min-w-md">
           <thead>
             <tr className="type-table-header text-brand-muted">
-              <th className="text-left font-semibold pb-2">Источник</th>
+              <th className="text-left pb-2">Источник</th>
               {mode === "day" ? (
                 <>
-                  <th className="text-right font-semibold pb-2">30 дней</th>
-                  <th className="text-right font-semibold pb-2">Предыдущие 30</th>
+                  <th className="text-right tabular-nums pb-2">30 дней</th>
+                  <th className="text-right tabular-nums pb-2">Предыдущие 30</th>
                 </>
               ) : (
                 <>
-                  <th className="text-right font-semibold pb-2">Этот месяц</th>
-                  <th className="text-right font-semibold pb-2">Прошлый</th>
+                  <th className="text-right tabular-nums pb-2">Этот месяц</th>
+                  <th className="text-right tabular-nums pb-2">Прошлый</th>
                 </>
               )}
-              <th className="text-right font-semibold pb-2">За год</th>
+              <th className="text-right tabular-nums pb-2">За год</th>
             </tr>
           </thead>
           <tbody>
@@ -322,9 +336,34 @@ function InflowBody({
               );
             })}
           </tbody>
+          <tfoot>
+            {(() => {
+              const total = (pick: (name: string) => number) => visible.reduce((acc, s) => acc + pick(s.name), 0);
+              const cur = total((n) =>
+                mode === "day" ? sumRange(view.byDay.get(n), view.days) : sumRange(view.byMonth.get(n), [thisMonthKey]),
+              );
+              const prev = total((n) =>
+                mode === "day" ? sumRange(view.byDay.get(n), view.prevDays) : sumRange(view.byMonth.get(n), [prevMonthKey]),
+              );
+              const year = visible.reduce((acc, s) => acc + s.total, 0);
+              return (
+                <tr className="border-t-2 border-brand-border text-brand-primary">
+                  <th scope="row" className="py-2.5 pr-3 text-left type-body font-semibold">
+                    Всего
+                  </th>
+                  <td className="py-2.5 text-right type-body tabular-nums font-semibold">{cur}</td>
+                  <td className="py-2.5 text-right type-body tabular-nums text-brand-muted">
+                    {prev}
+                    <Trend cur={cur} prev={prev} />
+                  </td>
+                  <td className="py-2.5 text-right type-body tabular-nums font-semibold">{year}</td>
+                </tr>
+              );
+            })()}
+          </tfoot>
         </table>
         <p className="type-hint text-brand-muted mt-3">
-          Считаются все новые лиды. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
+          Считаются все новые лиды. «Всего» и итоги под месяцами — по включённым источникам. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
           загрузка базы даёт всплеск в один день, поэтому по умолчанию эта строка скрыта —
           включите её кнопкой выше, цифры сверху пересчитаются.
         </p>

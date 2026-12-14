@@ -38,9 +38,9 @@ async def _setup(db, workspace, user):
     from app.auth.models import User
     from app.leads import repositories as leads_repo
 
-    head = User(workspace_id=workspace.id, email=f"h-{uuid.uuid4().hex[:8]}@t.com",
+    head = User(workspace_id=workspace.id, email=f"h-{uuid.uuid4().hex}@t.com",
                 name="Кирилл", role="head")
-    owner = User(workspace_id=workspace.id, email=f"o-{uuid.uuid4().hex[:8]}@t.com",
+    owner = User(workspace_id=workspace.id, email=f"o-{uuid.uuid4().hex}@t.com",
                  name="Влада", role="manager")
     db.add_all([head, owner])
     await db.flush()

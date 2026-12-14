@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Settings } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
@@ -83,10 +84,11 @@ export function PipelineSwitcher() {
 
   return (
     <div ref={containerRef} className="relative">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 bg-brand-bg text-brand-primary border border-brand-border rounded-full px-3 py-1.5 text-sm font-semibold transition duration-300 hover:bg-brand-panel hover:border-brand-border active:scale-[0.98]"
         aria-haspopup="listbox"
         aria-expanded={open}
       >
@@ -95,7 +97,7 @@ export function PipelineSwitcher() {
           size={14}
           className={`transition-transform ${open ? "rotate-180" : ""}`}
         />
-      </button>
+      </Button>
 
       {open && (
         <div
@@ -133,7 +135,7 @@ export function PipelineSwitcher() {
                   {p.name}
                 </span>
                 {isDefault && (
-                  <span className="text-xs font-mono uppercase tracking-wide text-brand-muted shrink-0">
+                  <span className="type-label text-brand-muted shrink-0">
                     по умолчанию
                   </span>
                 )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -19,13 +19,13 @@ import { useCreateForm, useRotateFormKey, useUpdateForm } from "@/lib/hooks/use-
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
 import { ApiError } from "@/lib/api-client";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
 import type {
   FieldDefinition,
   FieldType,
   WebFormOut,
 } from "@/lib/types";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 type Tab = "settings" | "embed";
 
@@ -54,6 +54,11 @@ function withClientIds(fields: FieldDefinition[]): FieldRow[] {
     options: f.options ?? null,
     _clientId: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
   }));
+}
+
+/** Ровно тот блок, что показан в «Код для вставки»: точка монтирования + <script>. */
+export function buildFullSnippet(form: Pick<WebFormOut, "slug" | "embed_snippet">): string {
+  return `<div id="drinkx-form-${form.slug}"></div>\n${form.embed_snippet ?? ""}`;
 }
 
 function stripClientIds(rows: FieldRow[]): FieldDefinition[] {
@@ -96,9 +101,16 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   const pipelinesQuery = usePipelines();
   const usersQuery = useUsers();
 
-  // Reset state every time the editor opens — fresh form / fresh edits.
+  // Reset state every time the editor opens or switches to another form.
+  // Keyed by id, not by object: after «Сменить ключ» the parent passes a
+  // fresh copy of the same form, and that must not wipe unsaved edits or
+  // throw the manager off the «Встроить» tab.
+  const formRef = useRef(form);
+  formRef.current = form;
+  const resetKey = open ? (form?.id ?? "new") : null;
   useEffect(() => {
-    if (!open) return;
+    if (resetKey === null) return;
+    const form = formRef.current;
     setError(null);
     setCopied(false);
     setTab("settings");
@@ -131,7 +143,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
       setAutoreplySubject("");
       setAutoreplyBody("");
     }
-  }, [open, form]);
+  }, [resetKey]);
 
   // Esc closes the modal — but not while a save is in flight, otherwise
   // the manager could close mid-mutation and miss the success/failure.
@@ -206,7 +218,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   async function copyEmbed() {
     if (!form?.embed_snippet) return;
     try {
-      await navigator.clipboard.writeText(form.embed_snippet);
+      await navigator.clipboard.writeText(buildFullSnippet(form));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -265,7 +277,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/30 z-50"
+        className="fixed inset-0 bg-black/40 z-50"
         onClick={busy ? undefined : onClose}
         aria-hidden
       />
@@ -274,12 +286,12 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
           role="dialog"
           aria-modal="true"
           aria-label={isEdit ? "Редактирование формы" : "Новая форма"}
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+          className="bg-white rounded-xl border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+              <div className="type-label text-brand-muted">
                 Форма
               </div>
               <h2 className="text-lg font-semibold tracking-tight text-brand-primary mt-0.5 truncate">
@@ -360,7 +372,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
                 form={form}
                 copied={copied}
                 onCopy={copyEmbed}
-                onRotateKey={() => rotateKey.mutate(form.id)}
+                onRotateKey={() => rotateKey.mutate(form.id, { onSuccess: onSaved })}
                 rotatingKey={rotateKey.isPending}
               />
             )}
@@ -378,21 +390,17 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
                 <span />
               )}
               <div className="flex items-center gap-2">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={busy ? undefined : onClose}
                   disabled={busy}
-                  className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
                 >
                   Отмена
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={busy}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-                >
+                </Button>
+                <Button onClick={handleSave} disabled={busy}>
                   {busy && <Loader2 size={14} className="animate-spin" />}
                   {busy ? "Сохраняем…" : "Сохранить"}
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -511,17 +519,17 @@ function SettingsTab({
       {/* Fields */}
       <div>
         <div className="flex items-baseline justify-between mb-1.5">
-          <label className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+          <label className="type-label text-brand-muted">
             Поля формы
           </label>
           {fields.length === 0 && (
-            <span className="text-xs text-amber-700">
+            <span className="text-xs text-warning">
               Без полей форма всё равно создаст лид (только source/UTM)
             </span>
           )}
         </div>
         <div className="rounded-card border border-brand-border bg-white">
-          <div className="hidden sm:grid grid-cols-[1fr_140px_90px_24px] items-center gap-2 px-3 py-2 bg-brand-bg border-b border-brand-border text-xs font-mono uppercase tracking-wider text-brand-muted">
+          <div className="hidden sm:grid grid-cols-[1fr_140px_90px_24px] items-center gap-2 px-3 py-2 bg-brand-bg border-b border-brand-border type-table-header text-brand-muted">
             <span>Заголовок</span>
             <span>Тип</span>
             <span>Обязательное</span>
@@ -639,7 +647,7 @@ function SettingsTab({
             type="checkbox"
             checked={requireKey}
             onChange={(e) => onRequireKey(e.target.checked)}
-            className="h-4 w-4 rounded border-brand-border accent-brand-accent"
+            className="h-4 w-4 rounded-md border-brand-border accent-brand-accent"
           />
           <span className="text-sm font-semibold text-brand-primary">
             Защищённый приём (S2S ключ)
@@ -659,7 +667,7 @@ function SettingsTab({
             type="checkbox"
             checked={autoreplyEnabled}
             onChange={(e) => onAutoreplyEnabled(e.target.checked)}
-            className="h-4 w-4 rounded border-brand-border accent-brand-accent"
+            className="h-4 w-4 rounded-md border-brand-border accent-brand-accent"
           />
           <span className="text-sm font-semibold text-brand-primary">
             Авто-ответ на почту лида
@@ -728,9 +736,9 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+      <label className="block type-label text-brand-muted mb-1.5">
         {label}
-        {required && <span className="text-amber-700"> *</span>}
+        {required && <span className="text-warning"> *</span>}
       </label>
       {children}
       {hint && (
@@ -769,20 +777,15 @@ function FieldRowEditor({
           </option>
         ))}
       </select>
-      <button
+      <FilterChip
+        active={field.required}
         onClick={() => onPatch({ required: !field.required })}
-        className={clsx(
-          "h-7 rounded-full text-xs font-semibold transition-colors",
-          field.required
-            ? "bg-brand-accent text-white"
-            : "bg-brand-bg text-brand-muted hover:bg-brand-panel",
-        )}
-        aria-pressed={field.required}
+        className="h-7 w-full justify-center gap-0 px-0"
       >
         {/* The column header is hidden on phones, so say what Да/Нет means. */}
         <span className="sm:hidden">Обяз.: </span>
         {field.required ? "Да" : "Нет"}
-      </button>
+      </FilterChip>
       <button
         onClick={onRemove}
         className="text-brand-muted hover:text-rose transition-colors"
@@ -815,10 +818,7 @@ function EmbedTab({
   // tag; we add the <div> mount-point so the manager has one block to
   // paste. embed.js falls back to document.currentScript.parentElement
   // when the div is missing, but providing it is cleaner.
-  const fullSnippet = useMemo(() => {
-    const script = form.embed_snippet ?? "";
-    return `<div id="drinkx-form-${form.slug}"></div>\n${script}`;
-  }, [form.embed_snippet, form.slug]);
+  const fullSnippet = useMemo(() => buildFullSnippet(form), [form]);
 
   const directUrl = useMemo(() => {
     // Recover api_base_url from the script src in embed_snippet so
@@ -828,12 +828,15 @@ function EmbedTab({
   }, [form.embed_snippet]);
 
   const curlExample = useMemo(() => {
-    if (!form.ingest_token) return null;
-    return `curl -X POST ${API_BASE}/api/public/forms/${form.slug}/submit \\
+    if (!form.ingest_token || !directUrl) return null;
+    // Тот же адрес API, что и в <script> выше: base из NEXT_PUBLIC_API_URL
+    // уже оканчивается на /api, и с ним выходило /api/api/public/...
+    const submitUrl = directUrl.replace(/\/embed\.js$/, "/submit");
+    return `curl -X POST ${submitUrl} \\
   -H "Content-Type: application/json" \\
   -H "X-Form-Key: ${form.ingest_token}" \\
   -d '{"company":"ООО Ромашка","phone":"+7...","comment":"..."}'`;
-  }, [form.ingest_token, form.slug]);
+  }, [form.ingest_token, directUrl]);
 
   return (
     <div className="space-y-4">
@@ -847,7 +850,7 @@ function EmbedTab({
       </div>
 
       <div>
-        <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+        <label className="block type-label text-brand-muted mb-1.5">
           Код для вставки
         </label>
         <textarea
@@ -862,24 +865,21 @@ function EmbedTab({
           <span className="text-xs text-brand-muted">
             Кликните в поле — выделится весь текст.
           </span>
-          <button
+          <Button
+            variant={copied ? "primary" : "pill"}
+            size="sm"
             onClick={onCopy}
-            className={clsx(
-              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition",
-              copied
-                ? "bg-emerald-600 text-white"
-                : "bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel",
-            )}
+            className={copied ? "bg-success hover:bg-success" : undefined}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? "Скопировано" : "Скопировать"}
-          </button>
+          </Button>
         </div>
       </div>
 
       {directUrl && (
         <div className="rounded-card border border-brand-border bg-brand-bg/40 px-4 py-3">
-          <div className="text-xs font-mono uppercase tracking-wider text-brand-muted mb-1">
+          <div className="type-label text-brand-muted mb-1">
             Прямая ссылка на embed.js
           </div>
           <a
@@ -905,7 +905,7 @@ function EmbedTab({
             </p>
           </div>
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-brand-muted mb-1.5">
+            <label className="block type-label text-brand-muted mb-1.5">
               Пример запроса (curl)
             </label>
             <pre className="w-full text-xs font-mono leading-relaxed bg-brand-bg border border-brand-border rounded-xl p-3 whitespace-pre-wrap break-all">
@@ -917,10 +917,11 @@ function EmbedTab({
               Ключ:{" "}
               <code className="font-mono">{form.ingest_token}</code>
             </span>
-            <button
+            <Button
+              variant="pill"
+              size="sm"
               onClick={onRotateKey}
               disabled={rotatingKey}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-brand-bg text-brand-primary border border-brand-border hover:bg-brand-panel disabled:opacity-40 transition"
             >
               {rotatingKey ? (
                 <Loader2 size={12} className="animate-spin" />
@@ -928,12 +929,12 @@ function EmbedTab({
                 <RefreshCw size={12} />
               )}
               Перевыпустить ключ
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      <div className="rounded-card border border-amber-200/60 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <div className="rounded-card border border-warning/20 bg-warning/10 px-4 py-3 text-sm text-brand-primary">
         <strong>Совет:</strong> при изменении полей формы slug не меняется —
         embed-код остаётся валидным, обновлять разметку на сайте не нужно.
         Если форму нужно «архивировать», переключите тумблер «Активна» в

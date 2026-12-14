@@ -152,10 +152,10 @@ need a product decision before a full plan is worth writing).
 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
-| 005  | Gate `utm-stats`/`stage-dwell` analytics to admin+head | P1 | S | — | TODO |
-| 006  | Clear `won_at`/`lost_at`/`lost_reason` on reopen | P1 | S | — | TODO |
-| 007  | Require `lost_reason` when closing as Lost | P2 | S | — | TODO |
-| 008  | Forecast across all pipelines + surface 500-lead cap | P1 | S | — | TODO |
+| 005  | Gate `utm-stats`/`stage-dwell` analytics to admin+head | P1 | S | — | DONE (verified Round 5; `/api/forms/analytics` follow-up in 029) |
+| 006  | Clear `won_at`/`lost_at`/`lost_reason` on reopen | P1 | S | — | DONE (verified Round 5; `PATCH /leads/{id}` bypass closed in 031) |
+| 007  | Require `lost_reason` when closing as Lost | P2 | S | — | DONE (verified Round 5; `PATCH`/`/pipeline` bypasses closed in 031) |
+| 008  | Forecast across all pipelines + surface 500-lead cap | P1 | S | — | DONE (superseded by server-side `GET /leads/forecast`, verified Round 5) |
 
 All four are S-effort, HIGH-confidence, independent. Do **005** (security leak) and
 **006** (poisons Today ordering + UTM revenue) first.
@@ -307,7 +307,7 @@ Plans **018–027**.
 | 023 | Auth hardening — case-insensitive email + invite expiry | security+bug | P2 | S | coord. 020 | DONE (compile OK; migration 0057; DB test CI-pending) |
 | 024 | External API Redis rate limit + empty-signing-secret warning | security | P2 | M | — | DONE (compile OK; DB/Redis test CI-pending) |
 | 025 | Report rental (MRR) and sale (one-off) as two separate figures | bug | P2 | M | decision: **two figures** | DONE (all money SUMs sale-only; +rental_mrr on portfolio/UTM; frontend shows both; compile+typecheck+build green; DB test CI-pending) |
-| 026 | Server-side leads-pool filter/counts + claim/toast/401 fixes | bug | P2 | M | decision: **server-side** | PARTIAL — B/C/D DONE (claim rollback, toast keys, 401 recovery + truncation banner; build green). Fix A full server-side facets DEFERRED — a real feature needing DB/staging + pagination UX decision |
+| 026 | Server-side leads-pool filter/counts + claim/toast/401 fixes | bug | P2 | M | decision: **server-side** | DONE (B/C/D done in Round 4; Fix A server-side pool & facets verified live in Round 5; page clamp follow-up in 036) |
 | 027 | Deploy health check covers Celery worker/beat | dx | P2 | M | — | DONE (bash syntax OK; runs on next deploy) |
 
 Do the P1 block first: **018** (dashboard shows phantom leads), **019** (open
@@ -362,3 +362,123 @@ coding; **026** fix A likewise.
   fails closed on Redis error; usage recorded only on success.
 - **`issue_service_key.py` / `parse_cards.py` secrets or raw SQL**: rejected —
   none found (pure stdlib parser; key issuer builds no string SQL).
+
+---
+
+# Audit round 5 — 2026-12-14: full bug & security sweep (post-July delta + core)
+
+Lens: **full bug, logic-error, security, and production-config audit at commit
+`79265f4`** covering 127 commits and migrations `0058`–`0071` (Potential Budget,
+AI Budget Suggestions, Voice of Customer & 5-day Digest, Web Push/PWA,
+lead participants & `@mention`, multiple `deal_items`, manager pool access,
+standalone tasks, mobile UI, `/kp`, channels, automations, infra/CI) plus
+re-checking earlier open items. Method: 4 parallel read-only audit tracks
+(backend core · backend new/workers · frontend & API contracts · infra/DB/CI);
+every finding in the table below was opened and verified directly in code.
+Plans **`028`–`037`**. Unified English spec for Claude Code: `plans/CLAUDE_CODE_BUGFIX_SPEC.md`. Plain-Russian founder summary: `plans/ОБЗОР-простым-языком-round5.md`.
+
+## Execution order & status (round 5)
+
+| Plan | Title | Cat | Prio | Effort | Risk | Depends on | Status |
+|------|-------|-----|------|--------|------|------------|--------|
+| 028 | Close storage `file_url` forgery, `/kp` auth bypass, merge/inbox IDOR, logout push/cache leak & redirects | security | P0 | M | LOW | — | TODO |
+| 030 | Fix Lead Card silent `deal_amount` wipe, custom-field crash, `needs_review` no-op, frozen `useMoveStage`, 409 gate envelope & `company_id` | bug | P0 | S | LOW | — | TODO |
+| 031 | Fix КП permanent lockout, multi-LPR 500, `DealPatchIn` bricking, webform truncation lead loss, stage bypasses & feed sort/cursor 500s | bug | P1 | M | MED | coord. 030 (`leads/schemas.py`) | IN REVIEW — ветка `fix/031-backend-crashes-quotes-deals-stages-forms` поверх #290; BUG-19 не трогали, его чинит PR #257 |
+| 032 | Fix Celery closed-loop Redis/DB crashes, enrichment/import `MissingGreenlet`, `diff_engine` lazy-load, JSON/YAML `Decimal` export & `base_update` kwargs | bug | P1 | M | MED | — | DONE (branch `fix/032-celery-async-enrichment-import-export`, PR open on top of #290 — not merged) |
+| 033 | Exclude trashed/merged leads everywhere, complete `merge_leads` child migration + `commercial_model`, user-delete pool filter & claim/transfer races | bug | P1 | M | MED | coord. 028 (`leads/dedup.py`) | IN REVIEW — ветка `fix/033-lifecycle-integrity-trash-merge-pool` поверх PR #293 (T3) |
+| 029 | Enforce company/forms access control, escape form email HTML, fix Plan 014 prompt-fence bypass, SSRF/ZipSlip/JWKS throttling | security | P1 | M | MED | — | DONE (branch `fix/029-sec-access-html-prompt-ssrf`, PR open on top of #291 — not merged; `PATCH /companies/{id}` left open to managers on purpose) |
+| 034 | Split sale vs rental in Potential Budget & Lead Card header, fix `stage-dwell` `rot_days`, budget suggestion expiry, blank-comment queue starvation & digest overwrite | bug | P1 | M | LOW | — | DONE — PR #292 (поверх #290) |
+| 035 | Fix Telegram `external_id` drops, Gmail outbound/backfill storms, Automation UUID conditions & `test_fire`, and WebForms dedup/validation/clearable fields | bug | P1 | M | MED | coord. 029, 031, 032 | IN REVIEW — ветка `fix/035-channels-automations-webforms` поверх #297; обязательные поля формы проверяются только у встроенной формы (метка embed.js), заявки «сервер-сервер» — как раньше |
+| 037 | Forward 26 missing env vars in compose, fix nginx `/api/` & `/api/mcp` routing/headers, Redis eviction, migration race/drift/indexes, Celery Sentry, SW middleware & CI pinning | infra/dx | P1 | M | MED | coord. 028 (`X-Forwarded-Host`) | IN REVIEW — ветка `fix/037-infra-config-nginx-redis-db-ci` поверх #297; nginx и `noeviction` — отдельными коммитами, на сервер переносятся вручную после проверок владельца |
+| 036 | Fix FormEditor stale rotated key, participant read-only UI, pool pagination dead-end, Web Push race/dead-sub, pipeline request storms & error states | bug | P2 | M | LOW | coord. 030 | IN REVIEW — ветка `fix/036-frontend-roles-push-forms-ux` поверх #297; плюс запрет переноса в ту же воронку |
+
+## Complete verified bug list (round 5 — 58 bugs)
+
+| ID | Summary | Plan | Cat | Prio | Evidence |
+|---|---|---|---|---|---|
+| BUG-01 | Forged `file_url` in `POST /leads/{id}/activities` enables arbitrary Supabase Storage read/delete | 028 | security | P0 | `activity/schemas.py:20`, `activity/services.py:766-837`, `activity/files.py:222-243`, `storage/client.py:57,113` |
+| BUG-02 | `/kp` cost & profit configurator has no `/auth/me` check (any Google account / deactivated user can read) | 028 | security | P0 | `apps/web/app/kp/route.ts:7-26`, `apps/web/middleware.ts:10-46` |
+| BUG-03 | `POST /leads/{id}/merge` doesn't authorize `duplicate_ids` (steal colleagues' leads); `/duplicates` leaks PII | 028 | security | P0 | `leads/routers.py:429-474`, `leads/dedup.py:30-58,110-164` |
+| BUG-04 | `PATCH /api/inbox/messages/{id}/assign` IDOR allows hijacking colleagues' Telegram/call messages | 028 | security | P0 | `inbox/routers.py:196-218`, `inbox/message_services.py:587-614` |
+| BUG-05 | Sign-out doesn't clear TanStack `QueryClient` or unsubscribe Web Push on shared devices | 028 | security | P0 | `AppShell.tsx:50-54`, `AppAccessGate.tsx:39-45`, `lib/push.ts:123-133` |
+| BUG-06 | `/auth/callback` trusts client-spoofable `X-Forwarded-Host`; `sw.js` opens external push URLs | 028 | security | P1 | `auth/callback/route.ts:14-20`, `public/sw.js:30-46` |
+| BUG-07 | `GET /companies/{id}` leaks colleagues'/trashed leads & PII; `DELETE`/`merge-into`/`PATCH` un-gated | 029 | security | P1 | `companies/routers.py:59-225`, `companies/repositories.py:79-133`, `companies/services.py:100-122`, `companies/merge.py:50-105` |
+| BUG-08 | `GET /api/forms/inbox` & `/analytics` lack manager/pool scoping and `require_admin_or_head` | 029 | security | P1 | `forms/routers.py:92-151`, `forms/inbox.py:95-159` |
+| BUG-09 | Unauthenticated HTML injection in form notification email (`company_name`, `channel` unescaped) | 029 | security | P1 | `forms/public_routers.py:244-256` |
+| BUG-10 | Plan 014 prompt-injection fence escape bypass (`«/UNTRUSTED:web»` not matched by `_ESCAPE_TARGET`) + unwrapped LLM inputs | 029 | security | P1 | `enrichment/sanitize.py:12-28`, `orchestrator.py:299-307,768`, `jobs.py:498`, `message_tasks.py:36`, `lead_agent/prompts.py:56` |
+| BUG-11 | `transcribe_call_async` SSRF/no byte cap; `export_md_zip` `inn` ZipSlip; unthrottled forced JWKS fetch | 029 | security | P1 | `inbox/message_tasks.py:76-89`, `import_export/exporters.py:210-213`, `auth/jwt.py:97-109` |
+| BUG-12 | Clicking Deal Amount row on Lead Card and blurring silently wipes `deal_amount` to `null` | 030 | bug | P0 | `LeadInfoBlock.tsx:122-125,213-235,518,577` |
+| BUG-13 | Clicking `number`/`date` custom fields throws `InvalidStateError`; `text` caret jumps to end on keystroke | 030 | bug | P0 | `CustomFieldsPanel.tsx:105-114,265-286` |
+| BUG-14 | «Подтвердить» (`needs_review: false`) in `/leads-pool` is a silent 200 no-op; stale pool facets | 030 | bug | P0 | `NeedsReviewRow.tsx:29-43`, `leads/schemas.py:65-93` |
+| BUG-15 | `useMoveStage` never invalidates `["lead", id]`, `["stage-durations", id]`, `["feed", id]` → card frozen | 030 | bug | P0 | `lib/hooks/use-leads.ts:218-220` |
+| BUG-16 | 409 gate violations never render in `PipelineBoard`/`GateModal` (missing `.detail` unwrap) | 030 | bug | P1 | `PipelineBoard.tsx:89-99`, `GateModal.tsx:66-72`, `leads/routers.py:739-750` |
+| BUG-17 | «Создать лид» on `/companies/[id]` omits `company_id` → orphaned deal not linked to company | 030 | bug | P1 | `app/(app)/companies/[id]/page.tsx:107-116`, `lib/hooks/use-leads.ts:172-180` |
+| BUG-18 | Quote numbering `COUNT(*) + 1` causes permanent 500 lockout after deleting any non-latest draft | 031 | bug | P1 | `quote/models.py:80`, `quote/services.py:132-135,255-263` |
+| BUG-19 | `check_economic_buyer_for_stage_6_plus` crashes with 500 `MultipleResultsFound` if lead has ≥2 economic buyers | 031 | bug | P1 | `automation/stage_change.py:86-92` |
+| BUG-20 | Unbounded `DealPatchIn.deal_quantity`/`deal_amount` commits invalid values and permanently bricks `GET /leads/{id}` with 500 | 031 | bug | P1 | `leads/schemas.py:26,406,412`, `leads/services.py:720-737`, `leads/deal_items.py:29` |
+| BUG-21 | Webform truncates `phone`/`inn`/`city`/`email` to 300 chars (> DB `String(30)`/`String(20)`) → 500 loses leads; `form:<slug>` truncated at 60 | 031 | bug | P1 | `forms/lead_factory.py:316-322`, `forms/slug.py:71-72`, `leads/models.py:91,96,110,122` |
+| BUG-22 | `PATCH /leads/{id}` bypasses stage engine/gates/`lost_reason` & skips FK workspace checks; `/pipeline` same-pipeline bypass & dropped emails | 031 | bug | P1 | `leads/schemas.py:44-93`, `leads/services.py:181-286,995-1038`, `leads/routers.py:1016-1046` |
+| BUG-23 | Quote schemas accept negative/NaN numbers & services skip `recipient_contact_id`/`product_id_ref` ownership checks | 031 | bug | P1 | `quote/schemas.py:23-70`, `quote/services.py:176-219` |
+| BUG-24 | User-supplied `payload_json.received_at` permanently 500s `/feed`; bad `cursor` raises uncaught 500 | 031 | bug | P2 | `activity/repositories.py:23-29,52-54`, `activity/routers.py:170-190,268-286` |
+| BUG-25 | `MissingGreenlet` after `db.rollback()` in `enrichment/orchestrator.py` strands every failed enrichment at `running` for 5 min | 032 | bug | P1 | `enrichment/orchestrator.py:950-988` |
+| BUG-26 | `@lru_cache` async Redis clients & pooled DB factory fail across Celery `asyncio.run()` loops (`Event loop is closed`) | 032 | bug | P1 | `enrichment/sources/cache.py:20-23`, `import_export/redis_bytes.py:24-30`, `automation_builder/dispatch.py:142` |
+| BUG-27 | `MissingGreenlet`/`PendingRollbackError` in `scheduled/jobs.py` error paths permanently strands import/export/cron jobs as `running` | 032 | bug | P1 | `scheduled/jobs.py:921-932,1095-1100,1319-1333,1380-1391,1465-1476` |
+| BUG-28 | `diff_engine.py:apply_diff_item` accesses lazy `lead.contacts` without `selectinload` → 100% `MissingGreenlet` crash | 032 | bug | P1 | `import_export/diff_engine.py:84-87,507-552` |
+| BUG-29 | `export_json` & `export_yaml` crash 100% on `Decimal` `deal_amount` | 032 | bug | P1 | `import_export/exporters.py:104,150,154` |
+| BUG-30 | `base_update` passes invalid kwargs `telegram`/`linkedin` to `Contact` (100% `TypeError`), breaks `R_MANUAL` contact_id, lacks savepoints | 032 | bug | P1 | `base_update/services.py:262-263,372-373,481-486`, `base_update/orchestrator.py:122-145` |
+| BUG-31 | Trashed leads (`deleted_at`) mutable across endpoints & `claim_sprint`; archived tasks commit mutations then return 404 | 033 | bug | P1 | `leads/access.py:112-119`, `leads/repositories.py:745-785`, `activity/services.py:606-631`, `activity/routers.py:663-700` |
+| BUG-32 | Merged/archived leads (`archived_at`) remain visible & claimable in `/leads`, `/leads-pool`, exports, rotting, forms inbox/stats | 033 | bug | P1 | `leads/selection.py:412-415`, `leads/repositories.py:351,686,745,819`, `leads/rotting.py:46`, `forms/inbox.py:56`, `forms/services.py:330` |
+| BUG-33 | `merge_leads` orphans `Quote`, `Note`, `LeadCustomValue`, `InboxMessage`, `LeadParticipant`, etc.; copies `deal_amount` without `commercial_model`; no lock | 033 | bug | P1 | `leads/dedup.py:65-69,99-164` |
+| BUG-34 | Deleting a user (`return_leads_to_pool`) resurrects won, lost, trashed & rejected leads back into active `/leads-pool` | 033 | bug | P1 | `users/repositories.py:78-88` |
+| BUG-35 | Races in `transfer_lead` (stale `old_assigned_to` / leftover participant), `ensure_participant` (500 `IntegrityError`), pool `claim_lead` (404 vs 409) | 033 | bug | P2 | `leads/services.py:433-441`, `leads/participants.py:60-75`, `leads/access.py:149-164` |
+| BUG-36 | Plan 025 regression: `company/budget.py` & `BudgetCard` mix rental MRR + sale sums and omit `assignment_status <> 'deleted'`; `LeadLeftColumn` mislabels rental | 034 | bug | P1 | `company/budget.py:31-40,112-160`, `company/repositories.py:74,182,210,525,559,604`, `BudgetCard.tsx:65-166`, `LeadLeftColumn.tsx:46-49` |
+| BUG-37 | `stage-dwell` uses `GREATEST(rot_days, 14)`, ignoring `rot_days < 14` on 8/10 default stages | 034 | bug | P1 | `leads/analytics.py:104-105`, `pipelines/models.py:71-78` |
+| BUG-38 | `budget_suggestions.decide()` writes hidden expired `close_month`, mutates archived leads, no-ops multi-item quantity | 034 | bug | P2 | `company/budget.py:69-72`, `company/budget_suggestions.py:242-263` |
+| BUG-39 | `insights/services.py:pending_comments` drops blank comments after SQL `LIMIT 60` → 60 blank comments starve Voice queue | 034 | bug | P2 | `insights/services.py:63-73,205` |
+| BUG-40 | `store_digest` overwrites last good 5-day digest when `accepted == 0`; strict `BudgetSuggestionIn` 422s whole nightly batch on 1 bad item | 034 | bug | P2 | `insights/digest.py:70-97`, `insights/schemas.py:202-211`, `tools/voice-worker/voice_worker.py:258` |
+| BUG-41 | `TelegramAdapter` uses `f"tg_{message_id}"` without `chat_id` → Customer B's messages silently dropped on dedup collision | 035 | bug | P1 | `inbox/adapters/telegram.py:79,147`, `inbox/message_services.py:180-189` |
+| BUG-42 | Gmail sync routes outbound mail by `from_email`, fires automations & push storms on 6-month backfill, crashes on `user_id=None`, matches trashed leads | 035 | bug | P1 | `inbox/processor.py:324,423-497,519-549,612`, `inbox/sync.py:100-114`, `inbox/matcher.py:89-124` |
+| BUG-43 | `automation_builder/condition.py` compares `UUID == str` (always False on `stage_id`/`pipeline_id`); `test_fire` drops emails & runs `http_request` pre-commit | 035 | bug | P1 | `automation_builder/condition.py:37-38,58-75`, `automation_builder/routers.py:285-326`, `automation_builder/services.py:1601-1737` |
+| BUG-44 | WebForms repeat submit duplicates `Contact` & overwrites UTM; `required` fields unenforced; non-atomic counter; `update_form` can't clear nullable fields | 035 | bug | P2 | `forms/lead_factory.py:335-361`, `forms/embed.py:44,103`, `forms/public_routers.py:265`, `forms/repositories.py:84`, `forms/services.py:209` |
+| BUG-45 | `FormEditor` shows stale revoked S2S key after rotation and copies incomplete embed snippet | 036 | bug | P2 | `forms/page.tsx:49,170-180`, `FormEditor.tsx:208-213,365,813` |
+| BUG-46 | Participant read-only gaps on `NotesTab` (silent 403), `CustomFieldsPanel` (403), and `PipelineLeadCard` (draggable DnD) | 036 | bug | P2 | `LeadCard.tsx:387`, `LeadLeftColumn.tsx:66`, `PipelineLeadCard.tsx:39-49` |
+| BUG-47 | `/leads-pool` strands user on empty page (`51–50 из 50`) with pagination hidden when `total` shrinks | 036 | bug | P2 | `app/(app)/leads-pool/page.tsx:157-160,538-570` |
+| BUG-48 | Web Push `subscribe()` races `serviceWorker.ready`, reuses stale/dead subs, desyncs `PUSH_ON_KEY`; backend `push_subscribe` races to 500 | 036 | bug | P2 | `lib/push.ts:77-118`, `PushSettings.tsx:49-97`, `desktop-notifications.ts:71`, `notifications/routers.py:134-147` |
+| BUG-49 | `/pipeline` fires uncancelled multi-page request storms on cold load & every keystroke; filter counts include hidden lost leads | 036 | bug | P2 | `app/(app)/pipeline/page.tsx:74-127`, `use-leads.ts:89-110`, `PipelineHeader.tsx:160` |
+| BUG-50 | Error-state & cache bugs: `BaseUpdateSection` failed-as-ready + unhandled upload; `CostsSection` 403/infinite spinner; `use-import` JSON crash/stale pool; `LeadInfoBlock` uncaught save; `/forecast` manager 403s | 036 | bug | P2 | `BaseUpdateSection.tsx:133-181`, `CostsSection.tsx:36-76`, `use-import.ts:30-88`, `LeadInfoBlock.tsx:406,522`, `forecast/page.tsx:29-30` |
+| BUG-51 | 26 `config.py` settings omitted from `docker-compose.yml` `&api-env` (silently ignored in production) | 037 | infra | P1 | `app/config.py:15-192`, `infra/production/docker-compose.yml:78-125` |
+| BUG-52 | Nginx `/api/` strip breaks `/api/public/forms/*`, `/api/inbox/gmail/callback`, `/api/webhooks/*` with documented `API_BASE_URL` | 037 | infra | P1 | `nginx/crm.drinkx.tech.conf:85-86`, `forms/public_routers.py:40`, `.env.example:69`, `FormEditor.tsx:825` |
+| BUG-53 | `/api/mcp` 307 redirects to `http://` dropping `/api` (missing `--proxy-headers`) and 120s timeout kills SSE | 037 | infra | P1 | `app/main.py:261`, `apps/api/Dockerfile:64`, `nginx/crm.drinkx.tech.conf:85-94` |
+| BUG-54 | Redis `--maxmemory-policy allkeys-lru` on shared DB 0 can evict Celery queues & AI budget counters | 037 | infra | P1 | `infra/production/docker-compose.yml:48`, `enrichment/budget.py:14-66` |
+| BUG-55 | `worker`/`beat` start before `api` finishes `alembic upgrade head` (migration deploy race) | 037 | infra | P1 | `infra/production/docker-compose.yml:163-194`, `apps/api/Dockerfile:64` |
+| BUG-56 | Sentry is never initialized in Celery `worker`/`beat` (`celery_app.py`) | 037 | infra | P2 | `app/scheduled/celery_app.py:27-36` |
+| BUG-57 | ORM/Alembic drift (`leads.deal_items` JSON vs JSONB, missing CHECKs, `alembic check` not in CI), missing hot/FK indexes (`0058`/`0061`/`0069`), `0058`/`0070` downgrade hazards | 037 | infra/db | P2 | `alembic_drift_policy.py:125`, `check_migrations.py:68`, `0058`/`0061`/`0069`/`0070`, `leads/models.py:166,294` |
+| BUG-58 | `deploy.sh` & `logs.sh` missing `--env-file`; nginx `/karta/` drops security headers & `/503.html` wrong MIME; `/sw.js` hits Supabase auth & lacks `no-cache`; Dockerfile unpinned `uv sync` fallback + CI Node 20 vs 22 & pnpm 9 vs 10 | 037 | infra/dx | P2 | `deploy.sh:152,371`, `logs.sh:14`, `nginx:62,81,134`, `middleware.ts:10,50`, `Dockerfile:17`, `quality.yml:90,159,190`, `package.json:15` |
+
+## Dependency notes (round 5)
+
+- **Start immediately (no dependencies)**: **028** (P0 security), **030** (P0 Lead Card data loss), **032** (Celery/export crashes), **034** (CEO budget & insights), **029** (company/forms authz & injection).
+- **File-overlap coordination** (run sequentially or re-run drift check after the first lands):
+  - `apps/api/app/leads/schemas.py`: **030** → **031**
+  - `apps/api/app/leads/dedup.py`: **028** → **033**
+  - `apps/api/app/forms/lead_factory.py` & `public_routers.py`: **029** / **031** → **035**
+  - `apps/api/app/inbox/processor.py` & `automation_builder/services.py`: **032** → **035**
+  - `apps/web/components/lead-card/{LeadInfoBlock,CustomFieldsPanel}.tsx` & `lib/hooks/use-leads.ts`: **030** → **036**
+  - `X-Forwarded-Host`: **028** (Next.js route) + **037** (Nginx mirror + live VPS reload)
+
+## Round-5 verified clean (do not re-audit)
+
+- **`insights/routers.py` worker auth**: properly gated by `require_service_key("write:insights")` with SHA-256 DB keys, revocation check, and Redis rate limiting.
+- **`enrichment/sources/rss_feed.py` SSRF** (open follow-up from Plan 002): fixed — validates URL + up to 3 manual redirects via `is_safe_fetch_url()`.
+- **Web Push endpoint SSRF** (`notifications/schemas.py`): strict HTTPS + known push provider hostname allowlist.
+- **Morning digest opt-in & escaping** (`notifications/digest.py`): off by default (`digest_enabled=False`), HTML-escaped, timezone-aware.
+- **`models_registry.py` & Alembic head**: all 28 domain models (51 tables) registered; single linear head `0071_budget_suggestion_quote_at`.
+- **Round-2 plans `005`–`008` and Round-4 `026` Fix A**: verified implemented in HEAD (updated in tables above); Round-1 `003` and `004` remain open.
+
+## Not audited in round 5
+
+- Live runtime execution against PostgreSQL 16 / Redis 7 (no local Postgres running in audit sandbox; static inspection + `ruff` used).
+- Live browser E2E testing on `crm.drinkx.tech` and physical iPhone/Android Web Push delivery.
+- Live VPS `/etc/nginx` and `/opt/drinkx-crm/infra/production/.env` contents outside the repo, and external Mac mini `voice_worker.py` runtime host.
+- Minified bundle internals of prebuilt `apps/web/app/kp/kp.html`.
+

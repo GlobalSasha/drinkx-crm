@@ -6,8 +6,10 @@
 // and hidden here for other roles. System rows (Яндекс Директ, Сайт) can be
 // renamed/toggled but not deleted.
 
+import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import {
   useLeadSources,
@@ -17,7 +19,6 @@ import {
 } from "@/lib/hooks/use-lead-sources";
 import { useMe } from "@/lib/hooks/use-me";
 import type { LeadSource } from "@/lib/types";
-import { C } from "@/lib/design-system";
 import { ApiError } from "@/lib/api-client";
 
 /** Server's 409 text («эта метка уже у другого источника») or a generic one. */
@@ -79,9 +80,7 @@ export function LeadSourcesSection() {
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 size={18} className="animate-spin text-brand-muted" />
-        </div>
+        <LoadingState />
       ) : (
         <ul className="space-y-2">
           {sources.map((s) => (
@@ -114,15 +113,16 @@ export function LeadSourcesSection() {
             />
             платный
           </label>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={addSource}
             disabled={create.isPending || !newName.trim()}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 type-button ${C.button.ghost} disabled:opacity-50`}
           >
             <Plus size={13} />
             Добавить
-          </button>
+          </Button>
           {create.isError && (
             <p className="w-full type-caption text-rose">{errorText(create.error)}</p>
           )}
@@ -196,7 +196,7 @@ function SourceRow({ source, canEdit }: { source: LeadSource; canEdit: boolean }
         активен
       </label>
       {source.is_system ? (
-        <span className="ml-auto type-caption text-brand-muted font-mono text-xs uppercase tracking-[0.12em]">
+        <span className="ml-auto type-label text-brand-muted">
           системный
         </span>
       ) : (

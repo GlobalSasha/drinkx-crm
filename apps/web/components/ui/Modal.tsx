@@ -83,7 +83,7 @@ export function Modal({
         aria-labelledby={headingId}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white rounded-3xl ${size} w-full p-6 shadow-overlay outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto animate-[modalIn_200ms_cubic-bezier(0.32,0.72,0,1)]`}
+        className={`bg-white rounded-xl ${size} w-full p-6 shadow-overlay outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto animate-[modalIn_200ms_cubic-bezier(0.32,0.72,0,1)]`}
       >
         <h2 id={headingId} className="sr-only">
           {title}

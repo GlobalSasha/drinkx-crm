@@ -6,6 +6,7 @@ import { History, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
 import { useMe } from "@/lib/hooks/use-me";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { FilterChip } from "@/components/ui/FilterChip";
 import { useAuditLog } from "@/lib/hooks/use-audit";
 import { relativeTime } from "@/lib/relative-time";
 import { T } from "@/lib/design-system";
@@ -80,11 +81,11 @@ function formatDelta(
 function SkeletonRow() {
   return (
     <tr className="animate-pulse border-b border-brand-border">
-      <td className="px-4 py-3"><div className="h-3 w-16 bg-black/5 rounded" /></td>
-      <td className="px-4 py-3"><div className="h-3 w-28 bg-black/5 rounded" /></td>
-      <td className="px-4 py-3"><div className="h-3 w-24 bg-black/5 rounded" /></td>
-      <td className="px-4 py-3"><div className="h-3 w-20 bg-black/5 rounded" /></td>
-      <td className="px-4 py-3"><div className="h-3 w-48 bg-black/5 rounded" /></td>
+      <td className="px-4 py-3"><div className="h-3 w-16 bg-black/5 rounded-full" /></td>
+      <td className="px-4 py-3"><div className="h-3 w-28 bg-black/5 rounded-full" /></td>
+      <td className="px-4 py-3"><div className="h-3 w-24 bg-black/5 rounded-full" /></td>
+      <td className="px-4 py-3"><div className="h-3 w-20 bg-black/5 rounded-full" /></td>
+      <td className="px-4 py-3"><div className="h-3 w-48 bg-black/5 rounded-full" /></td>
     </tr>
   );
 }
@@ -213,23 +214,16 @@ export default function AuditPage() {
       />
 
       {/* Filter chips */}
-      <div className="flex flex-wrap items-center gap-1.5 mb-4">
-        {ACTION_FILTERS.map((f) => {
-          const isActive = actionFilter === f.value;
-          return (
-            <button
-              key={f.label}
-              onClick={() => setActionFilter(f.value)}
-              className={`${T.mono} px-3 py-1.5 rounded-full transition-colors ${
-                isActive
-                  ? "bg-brand-accent text-white font-semibold"
-                  : "bg-brand-panel text-brand-muted hover:bg-brand-border hover:text-brand-primary"
-              }`}
-            >
-              {f.label}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        {ACTION_FILTERS.map((f) => (
+          <FilterChip
+            key={f.label}
+            active={actionFilter === f.value}
+            onClick={() => setActionFilter(f.value)}
+          >
+            {f.label}
+          </FilterChip>
+        ))}
       </div>
 
       {/* Table */}
@@ -237,19 +231,19 @@ export default function AuditPage() {
         <table className="w-full min-w-4xl table-fixed text-left">
           <thead className="bg-brand-bg/60">
             <tr className="border-b border-brand-border">
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-28`}>
+              <th className="px-4 py-2.5 type-table-header text-brand-muted w-28">
                 Время
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-44`}>
+              <th className="px-4 py-2.5 type-table-header text-brand-muted w-44">
                 Действие
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-40`}>
+              <th className="px-4 py-2.5 type-table-header text-brand-muted w-40">
                 Сущность
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold w-32`}>
+              <th className="px-4 py-2.5 type-table-header text-brand-muted w-32">
                 Пользователь
               </th>
-              <th className={`px-4 py-2.5 ${T.mono} uppercase text-brand-muted font-semibold`}>
+              <th className="px-4 py-2.5 type-table-header text-brand-muted">
                 Изменения
               </th>
             </tr>

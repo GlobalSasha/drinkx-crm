@@ -22,7 +22,7 @@ async def _admin(db, workspace_id):
 
     user = User(
         workspace_id=workspace_id,
-        email=f"admin-{uuid.uuid4().hex[:6]}@example.com",
+        email=f"admin-{uuid.uuid4().hex}@example.com",
         name="Админ",
         role="admin",
     )
@@ -135,3 +135,27 @@ def test_selection_survives_json_round_trip():
     selection = LeadSelection.pool(deal_brands=["DrinkX"])
 
     assert LeadSelection.from_json(selection.to_json()) == selection
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_expected_close_month_is_normalised_to_first_day_and_cleared(db, workspace):
+    actor = await _admin(db, workspace.id)
+    lead = await _lead(db, workspace.id)
+    path = f"/leads/{lead.id}/deal"
+
+    response = await _request(
+        db, actor, "PATCH", path, json={"expected_close_month": "2027-02-17"}
+    )
+    assert response.status_code == 200
+    assert response.json()["expected_close_month"] == "2027-02-01"
+
+    # Другие поля не трогают месяц.
+    response = await _request(db, actor, "PATCH", path, json={"deal_quantity": 3})
+    assert response.json()["expected_close_month"] == "2027-02-01"
+
+    response = await _request(
+        db, actor, "PATCH", path, json={"expected_close_month": None}
+    )
+    assert response.status_code == 200
+    assert response.json()["expected_close_month"] is None

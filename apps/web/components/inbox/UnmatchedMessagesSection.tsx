@@ -13,6 +13,7 @@ import {
   X,
   Inbox,
 } from "lucide-react";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/Empty";
 
 import {
@@ -29,11 +30,11 @@ function getMeta(channel: string): {
 } {
   switch (channel) {
     case "telegram":
-      return { icon: MessageCircle, label: "Telegram", badgeClass: "bg-sky-100 text-sky-700 border-sky-200" };
+      return { icon: MessageCircle, label: "Telegram", badgeClass: "bg-info/10 text-info border-info/20" };
     case "max":
-      return { icon: MessageCircle, label: "MAX", badgeClass: "bg-violet-100 text-violet-700 border-violet-200" };
+      return { icon: MessageCircle, label: "MAX", badgeClass: "bg-brand-panel text-brand-muted-strong border-brand-border" };
     case "phone":
-      return { icon: Phone, label: "Телефон", badgeClass: "bg-amber-100 text-amber-700 border-amber-200" };
+      return { icon: Phone, label: "Телефон", badgeClass: "bg-warning/10 text-warning border-warning/20" };
     default:
       return { icon: Mail, label: channel, badgeClass: "bg-black/5 text-brand-muted border-brand-border" };
   }
@@ -209,7 +210,7 @@ export function UnmatchedMessagesSection() {
         <header className="mb-3">
           <h2 className="text-base font-semibold text-brand-primary">Мессенджеры и звонки</h2>
         </header>
-        <div className="text-sm text-brand-muted py-6 text-center">Загрузка…</div>
+        <LoadingState label="Загрузка…" />
       </section>
     );
   }

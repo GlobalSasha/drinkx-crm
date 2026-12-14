@@ -1,6 +1,5 @@
 import { Pencil, Power, Trash2 } from "lucide-react";
 
-import { T } from "@/lib/design-system";
 import type { AutomationOut } from "@/lib/types";
 
 import { ACTION_LABELS, TRIGGER_LABELS } from "./types";
@@ -26,13 +25,13 @@ export function AutomationsTable({
     <div className="bg-white border border-brand-border rounded-card overflow-hidden">
       <table className="w-full text-sm">
         <thead className="bg-brand-bg">
-          <tr className={`text-left ${T.mono} uppercase text-brand-muted`}>
-            <th className="px-4 py-2 font-semibold">Название</th>
-            <th className="px-4 py-2 font-semibold">Триггер</th>
-            <th className="px-4 py-2 font-semibold">Действие</th>
-            <th className="px-4 py-2 font-semibold">Статус</th>
+          <tr className="text-left type-table-header text-brand-muted">
+            <th className="px-4 py-2">Название</th>
+            <th className="px-4 py-2">Триггер</th>
+            <th className="px-4 py-2">Действие</th>
+            <th className="px-4 py-2">Статус</th>
             {isAdminOrHead && (
-              <th className="px-4 py-2 font-semibold text-right">
+              <th className="px-4 py-2 text-right">
                 Действия
               </th>
             )}
@@ -62,7 +61,7 @@ export function AutomationsTable({
               </td>
               <td className="px-4 py-3 text-xs">
                 {a.is_active ? (
-                  <span className="inline-flex items-center gap-1 text-success font-semibold">
+                  <span className="inline-flex items-center gap-1 text-success">
                     <Power size={11} />
                     Активна
                   </span>

@@ -68,7 +68,16 @@ async def test_only_checked_lines_are_kept(db, workspace, user):
 @skip_no_pg
 async def test_card_without_digest_is_stale_and_lists_new_leads(db, workspace, user):
     fresh = await _lead(db, workspace, user, name="Ефим Киров")
-    await _lead(db, workspace, user, name="Удалённый", deleted=True)
+    fresh.source = "form:site"
+    removed = await _lead(db, workspace, user, name="Удалённый", deleted=True)
+    removed.source = "form:site"
+    archived = await _lead(db, workspace, user, name="Слитый дубль")
+    archived.source = "form:site"
+    archived.archived_at = datetime.now(timezone.utc)
+    # Набран вручную или пришёл загрузкой базы — в «новые» не попадает,
+    # как и в шапке, и во «Входящих заявках».
+    await _lead(db, workspace, user, name="Из загрузки базы")
+    await db.flush()
 
     card = await dg.company_digest(db, workspace_id=workspace.id)
 

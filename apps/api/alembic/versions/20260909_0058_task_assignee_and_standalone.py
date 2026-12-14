@@ -81,9 +81,12 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Строки без лида не переживают откат — удаляем их, иначе NOT NULL
     # на lead_id не встанет.
-    op.execute("DELETE FROM activities WHERE lead_id IS NULL")
+    # Индекс снимаем ДО удаления: autocommit_block фиксирует открытую
+    # транзакцию, и DELETE ниже закоммитился бы раньше, чем откат дошёл до
+    # конца — при сбое дальше строки без лида пропали бы насовсем.
     with op.get_context().autocommit_block():
         op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_activities_assignee_due")
+    op.execute("DELETE FROM activities WHERE lead_id IS NULL")
     op.drop_constraint("ck_activities_scope", "activities", type_="check")
     op.alter_column("activities", "lead_id", existing_type=sa.dialects.postgresql.UUID(as_uuid=True), nullable=False)
     op.drop_constraint("fk_activities_workspace_id", "activities", type_="foreignkey")

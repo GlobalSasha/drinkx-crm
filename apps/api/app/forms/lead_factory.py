@@ -202,6 +202,10 @@ def _project_payload(payload: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+# Длины колонок `leads` (app/leads/models.py).
+_LEAD_COL_MAX = {"email": 254, "phone": 30, "website": 512, "city": 120, "inn": 20}
+
+
 async def _find_existing_lead(
     session: AsyncSession,
     *,
@@ -243,6 +247,32 @@ async def _find_existing_lead(
         .limit(1)
     )
     return (await session.execute(stmt)).scalars().first()
+
+
+async def _lead_has_contact(
+    session: AsyncSession,
+    *,
+    lead_id: uuid.UUID,
+    email: str | None,
+    phone: str | None,
+) -> bool:
+    """Есть ли у лида контакт с тем же email (без учёта регистра) или тем же
+    телефоном в E.164."""
+    from sqlalchemy import or_, select
+
+    keys = []
+    norm_email = normalize_email(email)
+    e164 = to_e164(phone)
+    if norm_email:
+        keys.append(Contact.email_normalized == norm_email)
+    if e164:
+        keys.append(Contact.phone_e164 == e164)
+    if not keys:
+        return False
+    res = await session.execute(
+        select(Contact.id).where(Contact.lead_id == lead_id, or_(*keys)).limit(1)
+    )
+    return res.scalar_one_or_none() is not None
 
 
 async def create_lead_from_submission(
@@ -315,11 +345,14 @@ async def create_lead_from_submission(
             # which form delivered the lead at a glance.
             "source": f"form:{form.slug}"[:60],
         }
-        # Copy optional projected fields straight onto the model.
-        for col in ("email", "phone", "website", "city", "inn"):
+        # Copy optional projected fields straight onto the model. Режем по
+        # длине своей колонки: общий срез в 300 символов был длиннее телефона
+        # (30) и ИНН (20), база отвечала ошибкой, и заявка с сайта терялась
+        # (BUG-21).
+        for col, max_len in _LEAD_COL_MAX.items():
             v = projected.get(col)
             if v:
-                lead_kwargs[col] = v[:300]
+                lead_kwargs[col] = v[:max_len]
         if projected.get("country"):
             lead_kwargs["country"] = projected["country"][:80]
         if projected.get("address"):
@@ -332,13 +365,26 @@ async def create_lead_from_submission(
     # Web-form contact (ADR-012): a submission carrying an email or phone
     # becomes a first-class Contact + primary ЛПР, so the lead card's
     # «Контакты» tab and one-click call/email work without manual entry.
-    if lead.email or lead.phone:
+    #
+    # BUG-44: при повторной заявке контакт брался из полей старого лида и
+    # добавлялся каждый раз заново. Теперь берём то, что прислали в этой
+    # заявке, и пропускаем, если такой контакт у лида уже есть.
+    if existing is None:
+        contact_email, contact_phone = lead.email, lead.phone
+    else:
+        contact_email = (projected.get("email") or "")[: _LEAD_COL_MAX["email"]] or None
+        contact_phone = (projected.get("phone") or "")[: _LEAD_COL_MAX["phone"]] or None
+        if (contact_email or contact_phone) and await _lead_has_contact(
+            session, lead_id=lead.id, email=contact_email, phone=contact_phone
+        ):
+            contact_email = contact_phone = None
+    if contact_email or contact_phone:
         contact = Contact(
             workspace_id=lead.workspace_id,
             lead_id=lead.id,
-            name=(extract_person_name(payload) or lead.email or lead.phone or "Контакт с формы")[:120],
-            email=lead.email,
-            phone=lead.phone,
+            name=(extract_person_name(payload) or contact_email or contact_phone or "Контакт с формы")[:120],
+            email=contact_email,
+            phone=contact_phone,
             source="webform",
             confidence="high",
             verified_status="verified",
@@ -351,7 +397,19 @@ async def create_lead_from_submission(
     # UTM attribution (Odoo utm pattern): resolve source/medium/campaign names
     # into per-workspace dictionary rows and stamp their ids onto the lead, so
     # channel analytics become a GROUP BY. New names are auto-created.
-    if utm:
+    #
+    # BUG-44: повторная заявка не перетирает первоначальный источник лида —
+    # иначе аналитика каналов приписывала клиента последней рекламе. Метки
+    # ставим только новому лиду или лиду, у которого их ещё нет. Сами UTM
+    # этой заявки остаются в FormSubmission.utm_json.
+    if utm and (
+        existing is None
+        or (
+            existing.utm_source_id is None
+            and existing.utm_medium_id is None
+            and existing.utm_campaign_id is None
+        )
+    ):
         from app.utm.services import resolve_utm
 
         ids = await resolve_utm(session, form.workspace_id, utm)

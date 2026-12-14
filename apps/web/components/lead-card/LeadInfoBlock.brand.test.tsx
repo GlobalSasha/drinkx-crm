@@ -11,6 +11,7 @@ vi.mock("@/lib/hooks/use-lead-v2", () => ({
 vi.mock("@/lib/hooks/use-lead", () => ({
   useUpdateLead: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/hooks/use-products", () => ({ useProducts: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/use-pipelines", () => ({ usePipelines: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-users", () => ({ useUsers: () => ({ data: undefined }) }));
@@ -66,5 +67,18 @@ describe("LeadInfoBlock — бренд", () => {
     await vi.waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({ deal_brand: null }),
     );
+  });
+});
+
+import { closeMonthLabel, closeMonthOptions } from "./LeadInfoBlock";
+
+describe("expected close month", () => {
+  it("13 месяцев вперёд, прошлый сохранённый — в начале", () => {
+    const now = new Date(2026, 11, 13);
+    const opts = closeMonthOptions(null, now);
+    expect(opts[0]).toBe("2026-12-01");
+    expect(opts).toHaveLength(13);
+    expect(closeMonthOptions("2026-09-01", now)[0]).toBe("2026-09-01");
+    expect(closeMonthLabel("2027-03-01")).toBe("март 2027");
   });
 });

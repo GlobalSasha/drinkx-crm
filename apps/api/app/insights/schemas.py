@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -173,3 +174,57 @@ class CompanyDigestOut(BaseModel):
     stale: bool  # no fresh digest in the last DIGEST_STALE_HOURS
     new_leads_from: datetime
     new_leads: list[NewLeadOut]  # straight from the base, newest first, no AI
+
+
+# ── Подсказки по бюджету ─────────────────────────────────────────────────────
+
+class BudgetSourceComment(BaseModel):
+    at: datetime
+    author: str | None = None
+    text: str  # phones and e-mails already cut out
+
+
+class BudgetSourceLead(BaseModel):
+    lead_id: uuid.UUID
+    company_name: str = ""
+    stage_name: str = ""
+    tier: str = ""
+    deal_amount: float | None = None
+    expected_close_month: date | None = None
+    deal_quantity: int | None = None
+    deal_equipment: str | None = None
+    comments: list[BudgetSourceComment] = []  # newest first
+
+
+class BudgetSourceOut(BaseModel):
+    leads: list[BudgetSourceLead] = []
+
+
+class BudgetSuggestionIn(BaseModel):
+    """One suggestion as the worker sent it. Deliberately loose: the fields
+    come from an LLM, and one odd value must not 422 the whole nightly batch.
+    `store_suggestions` checks each item with BudgetSuggestionChecked and
+    drops the ones that do not fit."""
+
+    lead_id: Any = None
+    amount: Any = None
+    quantity: Any = None
+    close_month: Any = None
+    quote: Any = None
+
+
+class BudgetSuggestionChecked(BaseModel):
+    lead_id: uuid.UUID
+    amount: float | None = None
+    quantity: int | None = None
+    close_month: date | None = None
+    quote: str | None = None
+
+
+class BudgetSuggestionsIn(BaseModel):
+    items: list[BudgetSuggestionIn] = Field(default_factory=list, max_length=1000)
+
+
+class BudgetSuggestionsInOut(BaseModel):
+    stored: int
+    dropped: int

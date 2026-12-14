@@ -1316,6 +1316,7 @@ async def execute_due_step_runs(
     from app.automation_builder.dispatch import (
         collect_pending_email_dispatches,
         flush_pending_email_dispatches,
+        session_factory_like,
     )
     from app.leads.models import Lead
 
@@ -1398,7 +1399,9 @@ async def execute_due_step_runs(
             step_run.error = None
             step_run.executed_at = datetime.now(tz=timezone.utc)
             await db.commit()
-            await flush_pending_email_dispatches(queue)
+            await flush_pending_email_dispatches(
+                queue, session_factory=session_factory_like(db)
+            )
             fired += 1
         except TemplateChannelNotImplemented as exc:
             # Not a failure (plan 016) — terminal, no retry. The rest
@@ -1654,6 +1657,10 @@ async def test_fire(
     offsets = _compute_schedule_offsets(chain)
     step0 = chain[0]
     is_step0_delay = step0.get("type") == "delay_hours"
+    # Plan 021 / BUG-43: как и у живого запуска, http_request с шага 0 не
+    # дёргаем внутри транзакции — веб-хук ушёл бы до commit и с пустым
+    # ключом идемпотентности. Ставим шаг в очередь планировщику.
+    is_step0_http = step0.get("type") == "http_request"
 
     # Same SAVEPOINT isolation as a real fire (Sprint 2.6 G1 stability
     # fix #2) — a broken step 0 config can't poison the caller's
@@ -1664,7 +1671,7 @@ async def test_fire(
     step0_skipped_reason: str | None = None
     try:
         async with db.begin_nested():
-            if not is_step0_delay:
+            if not (is_step0_delay or is_step0_http):
                 await _dispatch_step(
                     db, automation=automation, lead=lead, step=step0
                 )
@@ -1697,25 +1704,40 @@ async def test_fire(
         error=step0_failed_error,
     )
 
-    step0_status = (
-        "failed" if step0_failed_error
-        else "skipped" if step0_skipped_reason
-        else "success"
-    )
-    await repo.create_step_run(
-        db,
-        automation_run_id=run.id,
-        lead_id=lead.id,
-        step_index=0,
-        step_json=step0,
-        scheduled_at=now,
-        executed_at=now,
-        status=step0_status,
-        error=step0_failed_error or step0_skipped_reason,
-    )
+    if is_step0_http:
+        # Шаг 0 не исполнялся — строка ждёт планировщика, который отправит
+        # запрос после commit с ключом идемпотентности = id строки.
+        await repo.create_step_run(
+            db,
+            automation_run_id=run.id,
+            lead_id=lead.id,
+            step_index=0,
+            step_json=step0,
+            scheduled_at=now,
+            executed_at=None,
+            status="pending",
+            error=None,
+        )
+    else:
+        step0_status = (
+            "failed" if step0_failed_error
+            else "skipped" if step0_skipped_reason
+            else "success"
+        )
+        await repo.create_step_run(
+            db,
+            automation_run_id=run.id,
+            lead_id=lead.id,
+            step_index=0,
+            step_json=step0,
+            scheduled_at=now,
+            executed_at=now,
+            status=step0_status,
+            error=step0_failed_error or step0_skipped_reason,
+        )
 
-    if step0_failed_error:
-        return run
+        if step0_failed_error:
+            return run
 
     for idx in range(1, len(chain)):
         step = chain[idx]

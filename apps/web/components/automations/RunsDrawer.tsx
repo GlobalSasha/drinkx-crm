@@ -1,6 +1,7 @@
 "use client";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 
+import { LoadingState } from "@/components/ui/LoadingState";
 import { useAutomationRuns } from "@/lib/hooks/use-automations";
 import type { AutomationOut, AutomationRunOut } from "@/lib/types";
 
@@ -23,7 +24,7 @@ export function RunsDrawer({
     Array.isArray(automation.steps_json) && automation.steps_json.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/30">
+    <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/40">
       <aside className="bg-white h-full w-full max-w-md shadow-overlay flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-brand-border">
           <div className="min-w-0">
@@ -45,9 +46,7 @@ export function RunsDrawer({
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {runsQuery.isLoading ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 size={20} className="animate-spin text-brand-muted" />
-            </div>
+            <LoadingState />
           ) : runs.length === 0 ? (
             <p className="text-sm text-brand-muted text-center py-12">
               Запусков пока не было.

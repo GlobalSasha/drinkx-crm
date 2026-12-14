@@ -3,6 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeedComposer } from "./FeedComposer";
 
 const send = vi.fn().mockResolvedValue({});
+const addParticipant = vi.fn().mockResolvedValue([]);
+const state = vi.hoisted(() => ({
+  me: { id: "me", role: "admin" } as { id: string; role: string },
+  participants: [] as { user_id: string }[],
+}));
 
 vi.mock("@/lib/hooks/use-feed", () => ({
   useCreateActivity: () => ({ mutateAsync: send, isPending: false }),
@@ -10,7 +15,11 @@ vi.mock("@/lib/hooks/use-feed", () => ({
 vi.mock("@/lib/hooks/use-task-files", () => ({
   useUploadLeadFile: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
-vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: { id: "me" } }) }));
+vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: state.me }) }));
+vi.mock("@/lib/hooks/use-lead-participants", () => ({
+  useLeadParticipants: () => ({ data: state.participants }),
+  useAddParticipant: () => ({ mutateAsync: addParticipant, isPending: false }),
+}));
 vi.mock("@/lib/hooks/use-lead", () => ({
   useLead: () => ({ data: { assigned_to: "vlada" } }),
 }));
@@ -131,5 +140,67 @@ describe("FeedComposer: телефон и черновик", () => {
     fireEvent.keyDown(field(), { key: "Enter" });
     await waitFor(() => expect(field().value).toBe(""));
     expect(window.localStorage.getItem("drinkx:comment-draft:lead-f")).toBeNull();
+  });
+});
+
+describe("FeedComposer: отметили того, кто не видит карточку", () => {
+  beforeEach(() => {
+    send.mockReset();
+    send.mockResolvedValue({});
+    addParticipant.mockReset();
+    addParticipant.mockResolvedValue([]);
+    state.me = { id: "me", role: "admin" };
+    state.participants = [];
+    window.localStorage.clear();
+  });
+  afterEach(cleanup);
+
+  it("по умолчанию сначала делает участником, потом отправляет комментарий", async () => {
+    render(<FeedComposer leadId="lead-p1" />);
+    type("@Антон нужен контент-план");
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(addParticipant).toHaveBeenCalledWith({ user_id: "anton" });
+    expect(addParticipant.mock.invocationCallOrder[0]).toBeLessThan(
+      send.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("галочку можно снять — тогда доступ не выдаётся", async () => {
+    render(<FeedComposer leadId="lead-p2" />);
+    type("@Антон вопрос");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(addParticipant).not.toHaveBeenCalled();
+  });
+
+  it("если добавить не вышло, комментарий не уходит и текст остаётся", async () => {
+    addParticipant.mockRejectedValueOnce(new Error("403"));
+    render(<FeedComposer leadId="lead-p3" />);
+    type("@Антон вопрос");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(send).not.toHaveBeenCalled();
+    expect(field().value).toBe("@Антон вопрос");
+  });
+
+  it("участник лида и ответственный не считаются «не видит»", () => {
+    state.participants = [{ user_id: "anton" }];
+    render(<FeedComposer leadId="lead-p4" />);
+    type("@Антон @Влада привет");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("не ответственный видит подсказку вместо галочки", async () => {
+    state.me = { id: "me", role: "manager" };
+    render(<FeedComposer leadId="lead-p5" />);
+    type("@Антон вопрос");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/Попросите ответственного/)).toBeTruthy();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(addParticipant).not.toHaveBeenCalled();
   });
 });

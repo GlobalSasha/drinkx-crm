@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
@@ -121,7 +122,7 @@ export function TaskEditModal({
 
         <div className="px-5 py-4 space-y-3">
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Название
             </label>
             <input
@@ -137,7 +138,7 @@ export function TaskEditModal({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+            <label className="type-label text-brand-muted">
               Срок и время
             </label>
             <input
@@ -160,7 +161,7 @@ export function TaskEditModal({
 
           {canReassign && (
             <div>
-              <label className="text-xs font-mono uppercase tracking-wide text-brand-muted">
+              <label className="type-label text-brand-muted">
                 Исполнитель
               </label>
               <UserSelect
@@ -186,25 +187,15 @@ export function TaskEditModal({
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!title.trim() || update.isPending}
-              className={`${C.button.primary} type-body px-4 py-2 disabled:opacity-40`}
-            >
+            <Button onClick={handleSave} disabled={!title.trim() || update.isPending}>
               {update.isPending && (
                 <Loader2 size={13} className="animate-spin inline-block mr-1.5" />
               )}
               Сохранить
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={update.isPending}
-              className="text-sm text-brand-muted hover:text-brand-primary disabled:opacity-40"
-            >
+            </Button>
+            <Button variant="ghost" onClick={onClose} disabled={update.isPending}>
               Отмена
-            </button>
+            </Button>
           </div>
         </div>
       </div>

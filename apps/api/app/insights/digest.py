@@ -18,6 +18,7 @@ from app.insights.schemas import DigestIn
 from app.insights.services import _COMMENT_TEXT, _COMMENT_WHERE, scrub
 
 DIGEST_DAYS = 5
+MAX_PERIOD_DAYS = 31  # the worker echoes the period it was given; anything wider is a bug
 DIGEST_STALE_HOURS = 36  # the worker runs nightly; more than a day and a half means it broke
 MAX_LINE = 400
 MAX_CLIENT = 80
@@ -68,7 +69,17 @@ async def digest_source(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
 
 
 async def store_digest(db: AsyncSession, *, workspace_id: uuid.UUID, payload: DigestIn) -> dict:
-    """Keep the lines that pass the checks; store them as the newest digest."""
+    """Keep the lines that pass the checks; store them as the newest digest.
+
+    Raises ValueError on a period that is empty, reversed or too long. When
+    the period has comments but not one line passed, nothing is stored: the
+    previous digest stays on /today and `stale` shows the outage."""
+    try:
+        span = payload.period_to - payload.period_from
+    except TypeError as exc:  # one bound with a timezone, the other without
+        raise ValueError("digest period bounds must both carry a timezone") from exc
+    if span <= timedelta(0) or span > timedelta(days=MAX_PERIOD_DAYS):
+        raise ValueError(f"digest period must be between 0 and {MAX_PERIOD_DAYS} days")
     rows = await _period_comments(db, workspace_id, payload.period_from, payload.period_to)
     allowed = {r.lead_id for r in rows if r.body.strip()}
     accepted = dropped = 0
@@ -87,6 +98,8 @@ async def store_digest(db: AsyncSession, *, workspace_id: uuid.UUID, payload: Di
                 "lead_ids": [str(i) for i in lead_ids],
             })
             accepted += 1
+    if accepted == 0 and allowed:
+        return {"accepted": 0, "dropped": dropped}
     db.add(CommentDigest(
         workspace_id=workspace_id,
         period_from=payload.period_from,
@@ -146,7 +159,12 @@ async def company_digest(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
         FROM leads l
         LEFT JOIN users u ON u.id = l.assigned_to
         LEFT JOIN lead_sources ls ON ls.id = l.source_id
-        WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.created_at >= :since
+        WHERE l.workspace_id = :wid AND l.deleted_at IS NULL AND l.archived_at IS NULL
+          AND l.created_at >= :since
+          -- Same rule as the header and «Входящие заявки»: a lead with a real
+          -- source or from a web form. Hand-typed leads and base loads stay out,
+          -- otherwise one file load adds hundreds of rows here.
+          AND (ls.name IS NOT NULL OR l.source LIKE 'form:%')
         ORDER BY l.created_at DESC
     """), {"wid": workspace_id, "since": new_from})).all()
 

@@ -12,6 +12,8 @@
 // `target_dwell_days` column would have been a 2.4+ schema change and
 // the existing semantics already match what the editor surfaces.
 import { useEffect, useMemo, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import {
   AlertCircle,
   GripVertical,
@@ -143,16 +145,6 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
     }
   }, [open, pipeline]);
 
-  // Esc closes — but not while a save is in flight.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy) onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
-
   const stageIds = useMemo(() => stages.map((s) => s._clientId), [stages]);
 
   if (!open) return null;
@@ -228,23 +220,18 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
   }
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/30 z-50"
-        onClick={busy ? undefined : onClose}
-        aria-hidden
-      />
-      <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={isEdit ? "Редактирование воронки" : "Новая воронка"}
-          className="bg-white rounded-card border border-brand-border shadow-overlay w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
-        >
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title={isEdit ? "Редактирование воронки" : "Новая воронка"}
+      size="max-w-2xl"
+      dismissOnBackdrop={!busy}
+    >
+      <div className="-m-6 flex flex-col">
           {/* Header */}
           <div className="px-6 py-4 border-b border-brand-border flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-xs font-mono uppercase tracking-wider text-brand-muted">
+              <div className="type-label text-brand-muted">
                 Воронка
               </div>
               <h2 className="text-lg font-semibold tracking-tight text-brand-primary mt-0.5 truncate">
@@ -262,10 +249,10 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
           </div>
 
           {/* Body */}
-          <div className="px-6 py-5 overflow-y-auto flex-1 space-y-5">
+          <div className="px-6 py-5 space-y-5">
             {/* Name */}
             <div>
-              <label className="block text-xs font-mono uppercase tracking-wide text-brand-muted mb-1.5">
+              <label className="block type-label text-brand-muted mb-1.5">
                 Название
               </label>
               <input
@@ -280,10 +267,10 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
             {/* Stages */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-xs font-mono uppercase tracking-wide text-brand-muted">
+                <label className="block type-label text-brand-muted">
                   Стадии
                 </label>
-                <span className="text-xs font-mono text-brand-muted">
+                <span className="type-label text-brand-muted tabular-nums">
                   {stages.length} {stages.length === 1 ? "стадия" : "стадий"}
                 </span>
               </div>
@@ -311,14 +298,16 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
                 </SortableContext>
               </DndContext>
 
-              <button
+              <Button
                 type="button"
+                variant="pill"
+                size="sm"
                 onClick={addStage}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-brand-muted hover:text-brand-primary bg-brand-bg hover:bg-brand-panel transition-colors"
+                className="mt-2"
               >
                 <Plus size={13} />
                 Добавить стадию
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -333,26 +322,21 @@ export function PipelineEditor({ open, pipeline, onClose, onSaved }: Props) {
               <span />
             )}
             <div className="flex items-center gap-2">
-              <button
+              <Button
+                variant="ghost"
                 onClick={busy ? undefined : onClose}
                 disabled={busy}
-                className="text-sm font-semibold text-brand-muted hover:text-brand-primary disabled:opacity-40 transition-colors"
               >
                 Отмена
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={busy}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-              >
+              </Button>
+              <Button onClick={handleSave} disabled={busy}>
                 {busy && <Loader2 size={14} className="animate-spin" />}
                 {busy ? "Сохраняем…" : "Сохранить"}
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
       </div>
-    </>
+    </Modal>
   );
 }
 
@@ -432,10 +416,10 @@ function StageRowItem({
               ),
             })
           }
-          className="w-14 px-1.5 py-1 text-sm font-mono bg-white border border-brand-border rounded-lg outline-none focus:border-brand-accent/40 transition-colors text-right tabular-nums"
+          className="w-14 px-1.5 py-1 text-sm bg-white border border-brand-border rounded-lg outline-none focus:border-brand-accent/40 transition-colors text-right tabular-nums"
           title="Срок до пометки «протухает»"
         />
-        <span className="text-xs font-mono text-brand-muted">дн.</span>
+        <span className="type-label text-brand-muted">дн.</span>
       </div>
 
       <button

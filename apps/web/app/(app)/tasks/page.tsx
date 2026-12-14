@@ -27,6 +27,10 @@ import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { SearchInput } from "@/components/ui/SearchInput";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { UserSelect } from "@/components/ui/UserSelect";
 import { Toast } from "@/components/ui/Toast";
@@ -106,30 +110,6 @@ function emptyStateFor(tab: TabKey, hasAnyRows: boolean) {
     title: "Задач нет",
     description: "Когда менеджер поставит задачу — она появится в этом списке.",
   };
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-full type-button transition-colors ${
-        active
-          ? "bg-brand-accent text-white"
-          : "bg-brand-panel text-brand-muted-strong hover:bg-brand-border"
-      }`}
-    >
-      {children}
-    </button>
-  );
 }
 
 function TypeBadge({ row }: { row: TaskRow }) {
@@ -387,14 +367,10 @@ export default function TasksPage() {
           icon={<ListChecks size={20} />}
           title="Задачи"
           actions={
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className={`${C.button.primary} type-button px-4 py-2 inline-flex items-center gap-1.5`}
-            >
+            <Button onClick={() => setCreateOpen(true)}>
               <Plus size={15} />
               Новая задача
-            </button>
+            </Button>
           }
         />
 
@@ -417,30 +393,30 @@ export default function TasksPage() {
         <div className="bg-white border border-brand-border rounded-card p-4 sm:p-5 mb-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="type-caption text-brand-muted w-16 shrink-0">Статус</span>
-            <Chip active={status === "open"} onClick={() => setStatus("open")}>
+            <FilterChip active={status === "open"} onClick={() => setStatus("open")}>
               Открытые
-            </Chip>
-            <Chip active={status === "done"} onClick={() => setStatus("done")}>
+            </FilterChip>
+            <FilterChip active={status === "done"} onClick={() => setStatus("done")}>
               Выполненные
-            </Chip>
-            <Chip active={status === "overdue"} onClick={() => setStatus("overdue")}>
+            </FilterChip>
+            <FilterChip active={status === "overdue"} onClick={() => setStatus("overdue")}>
               Просрочено
-            </Chip>
-            <Chip active={status === "all"} onClick={() => setStatus("all")}>
+            </FilterChip>
+            <FilterChip active={status === "all"} onClick={() => setStatus("all")}>
               Все
-            </Chip>
+            </FilterChip>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="type-caption text-brand-muted w-16 shrink-0">Срок</span>
-            <Chip active={dateFilter === "today"} onClick={() => setDateFilter("today")}>
+            <FilterChip active={dateFilter === "today"} onClick={() => setDateFilter("today")}>
               Сегодня
-            </Chip>
-            <Chip active={dateFilter === "week"} onClick={() => setDateFilter("week")}>
+            </FilterChip>
+            <FilterChip active={dateFilter === "week"} onClick={() => setDateFilter("week")}>
               Эта неделя
-            </Chip>
-            <Chip active={dateFilter === "all"} onClick={() => setDateFilter("all")}>
+            </FilterChip>
+            <FilterChip active={dateFilter === "all"} onClick={() => setDateFilter("all")}>
               Все
-            </Chip>
+            </FilterChip>
           </div>
           {tab === "team" && (
             <div className="flex flex-wrap items-center gap-2">
@@ -457,20 +433,18 @@ export default function TasksPage() {
               />
             </div>
           )}
-          <input
+          <SearchInput
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Поиск по клиенту или задаче…"
-            className={`${C.form.field} sm:max-w-xs`}
+            className="sm:max-w-xs"
           />
         </div>
 
         {/* Table */}
         <div className="bg-white border border-brand-border rounded-card p-4 sm:p-6">
           {loading && (
-            <p className={`type-body ${C.color.mutedLight} py-6 text-center`}>
-              Загрузка…
-            </p>
+            <LoadingState label="Загрузка…" />
           )}
           {!loading && isError && (
             <p className="type-body text-rose py-6 text-center">
@@ -493,7 +467,7 @@ export default function TasksPage() {
               }
               rowKey={(row) => row.id}
               emptyState={
-                <Empty>
+                <Empty className="border-0 p-0">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <ListChecks />
@@ -507,14 +481,13 @@ export default function TasksPage() {
           )}
           {!loading && !isError && hasNextPage && (
             <div className="pt-4 flex flex-col items-center gap-1">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className={`${C.button.ghost} type-body px-4 py-2 disabled:opacity-40`}
               >
                 {isFetchingNextPage ? "Загрузка…" : "Показать ещё"}
-              </button>
+              </Button>
               <span className={`type-caption ${C.color.mutedLight}`}>
                 показано {rows.length}
                 {counts ? ` из ${countForStatus(counts, status)}` : ""}

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Plus, Trash2, X } from "lucide-react";
 
 import { ApiError } from "@/lib/api-client";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { T } from "@/lib/design-system";
 import {
   useCreateAutomation,
@@ -271,9 +273,14 @@ export function AutomationEditor({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
-      <div className="bg-white rounded-card shadow-overlay w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-brand-border">
+    <Modal
+      open
+      onClose={onClose}
+      title={isEdit ? "Редактировать автоматизацию" : "Новая автоматизация"}
+      size="max-w-lg"
+    >
+      <div>
+        <div className="flex items-center justify-between pb-4 border-b border-brand-border">
           <h3 className="type-card-title">
             {isEdit ? "Редактировать автоматизацию" : "Новая автоматизация"}
           </h3>
@@ -286,7 +293,7 @@ export function AutomationEditor({
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="px-5 py-4 space-y-3">
+        <form onSubmit={onSubmit} className="pt-4 space-y-3">
           <div>
             <label className={`${T.mono} uppercase text-brand-muted`}>
               Название
@@ -661,7 +668,7 @@ export function AutomationEditor({
               type="checkbox"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="rounded"
+              className="rounded-md"
             />
             <span>Активна</span>
           </label>
@@ -669,24 +676,16 @@ export function AutomationEditor({
           {error && <p className="text-xs text-rose">{error}</p>}
 
           <div className="flex items-center gap-2 pt-2">
-            <button
-              type="submit"
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 bg-brand-accent text-white rounded-full px-4 py-2 text-sm font-semibold hover:bg-brand-accent/90 disabled:opacity-40 transition duration-300"
-            >
+            <Button type="submit" disabled={pending}>
               {pending && <Loader2 size={13} className="animate-spin" />}
               {isEdit ? "Сохранить" : "Создать"}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-sm text-brand-muted hover:text-brand-primary"
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Отмена
-            </button>
+            </Button>
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -10,22 +10,28 @@ mechanism, but a key here carries only the write:insights scope.
   GET  /worker/v1/insights/digest-source — last 5 days of comments, by lead
   POST /worker/v1/insights/digest        — the worker's digest; checked and stored
   GET  /company/digest                   — «Сводка за 5 дней» for the head's /today
+  GET  /worker/v1/insights/budget-source       — budget deals missing amount/month, with comments
+  POST /worker/v1/insights/budget-suggestions  — the worker's guesses; checked, stored as pending
 """
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_admin_or_head
 from app.auth.models import User
 from app.db import get_db
 from app.external.dependencies import ServiceContext, require_service_key
+from app.company import budget_suggestions as budget_sug_svc
 from app.insights import digest as digest_svc
 from app.insights import services as svc
 from app.insights.categories import CATEGORIES
 from app.insights.schemas import (
+    BudgetSourceOut,
+    BudgetSuggestionsIn,
+    BudgetSuggestionsInOut,
     CompanyDigestOut,
     CompanyVoiceOut,
     DigestIn,
@@ -72,7 +78,9 @@ async def company_voice(
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(require_admin_or_head)] = ...,
 ) -> CompanyVoiceOut:
-    data = await svc.voice(db, workspace_id=user.workspace_id, period=period)
+    data = await svc.voice(
+        db, workspace_id=user.workspace_id, period=period, tz=user.timezone
+    )
     return data  # type: ignore[return-value]
 
 
@@ -91,7 +99,10 @@ async def digest_ingest(
     ctx: Annotated[ServiceContext, Depends(require_service_key(SCOPE))] = ...,
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
 ) -> DigestInOut:
-    result = await digest_svc.store_digest(db, workspace_id=ctx.workspace_id, payload=payload)
+    try:
+        result = await digest_svc.store_digest(db, workspace_id=ctx.workspace_id, payload=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     await db.commit()
     return DigestInOut(**result)
 
@@ -103,3 +114,25 @@ async def company_digest(
 ) -> CompanyDigestOut:
     data = await digest_svc.company_digest(db, workspace_id=user.workspace_id)
     return data  # type: ignore[return-value]
+
+
+@worker_router.get("/budget-source", response_model=BudgetSourceOut)
+async def budget_source(
+    ctx: Annotated[ServiceContext, Depends(require_service_key(SCOPE))] = ...,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+) -> BudgetSourceOut:
+    data = await budget_sug_svc.budget_source(db, workspace_id=ctx.workspace_id)
+    return data  # type: ignore[return-value]
+
+
+@worker_router.post("/budget-suggestions", response_model=BudgetSuggestionsInOut)
+async def budget_suggestions_ingest(
+    payload: BudgetSuggestionsIn,
+    ctx: Annotated[ServiceContext, Depends(require_service_key(SCOPE))] = ...,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+) -> BudgetSuggestionsInOut:
+    result = await budget_sug_svc.store_suggestions(
+        db, workspace_id=ctx.workspace_id, items=payload.items
+    )
+    await db.commit()
+    return BudgetSuggestionsInOut(**result)

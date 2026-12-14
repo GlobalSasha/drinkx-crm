@@ -4,7 +4,8 @@
 // three months, by city and by product. Data: GET /company/cities-products.
 
 import { useState } from "react";
-import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { C } from "@/lib/design-system";
 import { useCompanyCitiesProducts } from "@/lib/hooks/use-company";
 
 const TOP_CITIES = 10;
@@ -19,9 +20,11 @@ export function CitiesProductsCard() {
   return (
     <Card className="mb-5">
       <CardHeader>
-        <CardTitle>Города и продукты</CardTitle>
+        <div>
+          <CardTitle>Города и продукты</CardTitle>
+          <CardDescription>Новые лиды за последние 3 месяца</CardDescription>
+        </div>
       </CardHeader>
-      <p className="type-hint not-italic text-brand-muted -mt-2 mb-4">Новые лиды за последние 3 месяца</p>
 
       {isError ? (
         <p className="type-body text-rose py-6 text-center">Не удалось загрузить статистику — обновите страницу.</p>
@@ -31,20 +34,20 @@ export function CitiesProductsCard() {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <section aria-label="По городам">
-              <h3 className="type-caption text-brand-muted mb-2">По городам</h3>
+              <h4 className="type-caption text-brand-muted mb-2">По городам</h4>
               <Rows rows={[...shown, { name: "Город не указан", count: data.no_city }]} muted="Город не указан" />
               {cities.length > TOP_CITIES && (
                 <button
                   type="button"
                   onClick={() => setAllCities((v) => !v)}
-                  className="mt-2 py-1 coarse:py-2 type-caption text-brand-accent-text hover:underline rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
+                  className={`mt-2 py-1 coarse:py-3 type-caption text-brand-accent-text hover:underline rounded-full ${C.focusRing}`}
                 >
                   {allCities ? "Свернуть" : `Все города (${cities.length})`}
                 </button>
               )}
             </section>
             <section aria-label="По продуктам">
-              <h3 className="type-caption text-brand-muted mb-2">По продуктам</h3>
+              <h4 className="type-caption text-brand-muted mb-2">По продуктам</h4>
               <Rows rows={[...data.products, { name: "Продукт не указан", count: data.no_product }]} muted="Продукт не указан" />
             </section>
           </div>

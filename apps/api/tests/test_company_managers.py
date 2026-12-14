@@ -81,6 +81,16 @@ async def _setup_manager_scenario(db, workspace, user):
     )
     db.add_all([active, stuck])
     await db.flush()
+    # «Новых лидов добавил» считает только заведённые вручную: кнопка
+    # «Новый лид» пишет lead.create в журнал.
+    from app.audit.models import AuditLog
+    db.add_all([
+        AuditLog(workspace_id=workspace.id, user_id=user.id, action="lead.create",
+                 entity_type="lead", entity_id=active.id, created_at=now - timedelta(days=2)),
+        AuditLog(workspace_id=workspace.id, user_id=user.id, action="lead.create",
+                 entity_type="lead", entity_id=stuck.id, created_at=now - timedelta(days=10)),
+    ])
+    await db.flush()
 
     # Comment action + KP file + overdue open task, all on the active lead:
     # any fresh task on «Stuck Co» would count as a touch and unstick it.
@@ -136,6 +146,8 @@ async def test_managers_metrics_and_stuck_alert(db, workspace, user):
     assert m["actions"] >= 3            # comment + file + task
     assert m["kp_sent"] == 1
     assert m["oldest_stuck_days"] >= 1
+    assert m["comments"] == 1           # «hello» on «Active Co»
+    assert m["no_next_step"] == 1       # «Stuck Co» has no open task
 
     stuck_alerts = [a for a in out["alerts"] if a["type"] == "stuck"]
     assert len(stuck_alerts) == 1
@@ -145,6 +157,63 @@ async def test_managers_metrics_and_stuck_alert(db, workspace, user):
     assert out["totals"]["new_leads"] == 1
     assert out["totals"]["stuck"] == 1
     assert out["totals"]["kp_sent"] == 1
+
+
+@skip_no_pg
+async def test_form_lead_assigned_by_crm_is_not_added_by_manager(db, workspace, user):
+    """Заявка с сайта, которую CRM сама назначила, — не «добавил»."""
+    from app.leads.models import Lead
+
+    sc = await _setup_manager_scenario(db, workspace, user)
+    db.add(Lead(
+        workspace_id=workspace.id, company_name="Заявка с сайта",
+        pipeline_id=sc["pipeline"].id, stage_id=sc["working"].id,
+        assignment_status="assigned", assigned_to=user.id, source="form:site",
+    ))
+    await db.flush()
+
+    out = await svc.managers(db, workspace_id=workspace.id, period="week")
+    assert out["managers"][0]["new_leads"] == 1
+
+
+@skip_no_pg
+async def test_stage_moves_count_only_forward(db, workspace, user):
+    """«Продвинул по этапам»: перенос назад и в «Проиграно» не считаются."""
+    from app.audit.models import AuditLog
+    from app.pipelines.models import Stage
+
+    sc = await _setup_manager_scenario(db, workspace, user)
+    first = Stage(pipeline_id=sc["pipeline"].id, name="Первый", position=0, color="#ccc", rot_days=7)
+    lost = Stage(pipeline_id=sc["pipeline"].id, name="Проиграно", position=99, color="#f00",
+                 rot_days=0, is_lost=True)
+    db.add_all([first, lost])
+    await db.flush()
+    working = sc["working"]
+    assert working.position > first.position
+
+    def move(a, b):
+        return AuditLog(workspace_id=workspace.id, user_id=user.id, action="lead.move_stage",
+                        entity_type="lead", entity_id=sc["active"].id,
+                        delta_json={"from_stage": str(a.id) if a else None, "to_stage": str(b.id)})
+
+    db.add_all([move(first, working), move(working, first), move(working, lost), move(None, working)])
+    await db.flush()
+
+    out = await svc.managers(db, workspace_id=workspace.id, period="week")
+    assert out["managers"][0]["stage_moves"] == 2  # вперёд + первый этап без «откуда»
+
+
+@skip_no_pg
+async def test_never_logged_in_manager_with_deals_has_no_day_count(db, workspace, user):
+    """Ни разу не входил, но ведёт сделки → days = None, а не «0 дней»."""
+    await _setup_manager_scenario(db, workspace, user)
+    user.last_login_at = None
+    await db.execute(text("DELETE FROM activities WHERE user_id = :uid"), {"uid": user.id})
+    await db.flush()
+
+    out = await svc.managers(db, workspace_id=workspace.id, period="week")
+    silent = [a for a in out["alerts"] if a["type"] == "silent"]
+    assert silent and silent[0]["days"] is None
 
 
 @skip_no_pg
@@ -181,7 +250,7 @@ async def test_managers_includes_idle_manager_with_zeros(db, workspace, user):
 
     idle = User(
         workspace_id=workspace.id,
-        email=f"idle-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"idle-{uuid.uuid4().hex}@test.com",
         name="AAA Idle",  # sorts before "Manager" when minutes tie at 0
         role="manager",
     )
@@ -206,7 +275,11 @@ async def test_managers_includes_idle_manager_with_zeros(db, workspace, user):
     assert idle_row["in_work"] == 0
     assert idle_row["stuck"] == 0
     assert idle_row["oldest_stuck_days"] == 0
+    assert idle_row["comments"] == 0
+    assert idle_row["no_next_step"] == 0
     assert idle_row["active_daily"] == []
+    # Never logged in, but carries no deals — nothing to warn about.
+    assert [a for a in out["alerts"] if a["type"] == "silent" and a["user_id"] == idle.id] == []
 
 
 @skip_no_pg
@@ -221,13 +294,13 @@ async def test_roster_keeps_head_and_skips_admin(db, workspace, user):
 
     head = User(
         workspace_id=workspace.id,
-        email=f"head-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"head-{uuid.uuid4().hex}@test.com",
         name="AAA Head",
         role="head",
     )
     admin = User(
         workspace_id=workspace.id,
-        email=f"admin-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"admin-{uuid.uuid4().hex}@test.com",
         name="AAB Admin",
         role="admin",
     )
