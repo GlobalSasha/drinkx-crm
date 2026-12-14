@@ -93,4 +93,10 @@ class Activity(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
             name="ck_activities_scope",
         ),
         sa.Index("ix_activities_assignee_due", "assignee_user_id", "task_due_at"),
+        # migration 0072: tasks without a lead
+        sa.Index(
+            "ix_activities_standalone_ws",
+            "workspace_id",
+            postgresql_where=sa.text("lead_id IS NULL"),
+        ),
     )

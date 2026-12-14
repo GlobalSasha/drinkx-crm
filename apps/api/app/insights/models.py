@@ -16,7 +16,10 @@ class CommentInsight(Base, UUIDPrimaryKeyMixin):
     """One tag on one comment, always with a verbatim quote from it."""
 
     __tablename__ = "comment_insights"
-    __table_args__ = (Index("ix_comment_insights_ws_at", "workspace_id", "comment_at"),)
+    __table_args__ = (
+        Index("ix_comment_insights_ws_at", "workspace_id", "comment_at"),
+        Index("ix_comment_insights_lead_id", "lead_id"),  # migration 0072
+    )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
@@ -44,6 +47,10 @@ class CommentInsightScan(Base):
     twice, and a failed batch is retried a few times, not forever."""
 
     __tablename__ = "comment_insight_scans"
+    __table_args__ = (
+        # migration 0072: last scan per workspace (ORDER BY scanned_at DESC)
+        Index("ix_comment_insight_scans_ws_scanned", "workspace_id", "scanned_at"),
+    )
 
     activity_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
@@ -83,7 +90,11 @@ class BudgetSuggestion(Base, UUIDPrimaryKeyMixin):
     dismisses it on /today — nothing reaches the lead without that click."""
 
     __tablename__ = "budget_suggestions"
-    __table_args__ = (Index("ix_budget_suggestions_ws_status", "workspace_id", "status"),)
+    __table_args__ = (
+        Index("ix_budget_suggestions_ws_status", "workspace_id", "status"),
+        # migration 0072
+        Index("ix_budget_suggestions_lead_status", "lead_id", "status", "created_at"),
+    )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
