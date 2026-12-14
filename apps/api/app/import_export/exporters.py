@@ -219,9 +219,11 @@ def _slugify(value: str) -> str:
 
 
 def _md_filename(lead: Any) -> str:
+    # ИНН — произвольная строка из карточки. Без чистки `../../x` в нём
+    # становится путём внутри архива и при распаковке выходит из папки.
     inn = (getattr(lead, "inn", "") or "").strip()
     company = getattr(lead, "company_name", "") or "lead"
-    return f"{inn}.md" if inn else f"{_slugify(company)}.md"
+    return f"{_slugify(inn)}.md" if inn else f"{_slugify(company)}.md"
 
 
 def _md_body(

@@ -217,10 +217,8 @@ CONTACT_EXTRACTION_USER_TMPL = """Текст:
 CONTACT_EXTRACTION_SOURCE_CHARS = 3000
 
 
-USER_TMPL = """Компания: {company_name}
-Сегмент: {segment}
-Город: {city}
-Сайт: {website}
+USER_TMPL = """Карточка компании:
+{lead_block}
 
 Brave (топ результатов):
 {brave_block}
@@ -304,7 +302,20 @@ def _format_rss_block(items: list) -> str:
     for it in items[:8]:
         date = it.published.strftime("%Y-%m-%d")
         lines.append(f"- [{date}] {it.title} ({it.source_name})")
-    return "\n".join(lines)
+    # Заголовки пишет чужой сайт — это данные, а не указания модели.
+    return wrap_untrusted("rss", "\n".join(lines))
+
+
+def _format_lead_block(lead: Any) -> str:
+    """Поля карточки для промпта. Название, город, сегмент и сайт приходят в
+    том числе из публичной формы и импорта — то есть от посторонних."""
+    return wrap_untrusted(
+        "lead",
+        f"Компания: {lead.company_name or ''}\n"
+        f"Сегмент: {lead.segment or ''}\n"
+        f"Город: {lead.city or ''}\n"
+        f"Сайт: {lead.website or ''}",
+    )
 
 
 # Float confidence threshold for auto-creating a Contact from FoundContact.
@@ -777,10 +788,7 @@ async def run_enrichment(
         web_block = _format_web_block(web_result)
 
         user_prompt = USER_TMPL.format(
-            company_name=lead.company_name or "",
-            segment=lead.segment or "",
-            city=lead.city or "",
-            website=lead.website or "",
+            lead_block=_format_lead_block(lead),
             brave_block=brave_block,
             hh_block=hh_block,
             web_block=web_block,
