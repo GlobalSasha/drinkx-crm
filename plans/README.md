@@ -390,7 +390,7 @@ Plans **`028`–`037`**. Unified English spec for Claude Code: `plans/CLAUDE_COD
 | 034 | Split sale vs rental in Potential Budget & Lead Card header, fix `stage-dwell` `rot_days`, budget suggestion expiry, blank-comment queue starvation & digest overwrite | bug | P1 | M | LOW | — | DONE — PR #292 (поверх #290) |
 | 035 | Fix Telegram `external_id` drops, Gmail outbound/backfill storms, Automation UUID conditions & `test_fire`, and WebForms dedup/validation/clearable fields | bug | P1 | M | MED | coord. 029, 031, 032 | TODO |
 | 037 | Forward 26 missing env vars in compose, fix nginx `/api/` & `/api/mcp` routing/headers, Redis eviction, migration race/drift/indexes, Celery Sentry, SW middleware & CI pinning | infra/dx | P1 | M | MED | coord. 028 (`X-Forwarded-Host`) | TODO |
-| 036 | Fix FormEditor stale rotated key, participant read-only UI, pool pagination dead-end, Web Push race/dead-sub, pipeline request storms & error states | bug | P2 | M | LOW | coord. 030 | TODO |
+| 036 | Fix FormEditor stale rotated key, participant read-only UI, pool pagination dead-end, Web Push race/dead-sub, pipeline request storms & error states | bug | P2 | M | LOW | coord. 030 | IN REVIEW — ветка `fix/036-frontend-roles-push-forms-ux` поверх #297; плюс запрет переноса в ту же воронку |
 
 ## Complete verified bug list (round 5 — 58 bugs)
 
