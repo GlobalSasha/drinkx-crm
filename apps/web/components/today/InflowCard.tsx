@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import {
@@ -79,6 +79,24 @@ function pct(cur: number, prev: number): number | null {
 
 /** Ключ итога в строке графика — не совпадёт с именем источника. */
 const TOTAL_KEY = "__total";
+
+type MonthTickProps = { x?: number | string; y?: number | string; payload?: { value: string; index: number } };
+
+/** Подпись месяца на оси и под ней — сколько всего заявок. */
+export function MonthTick({ x = 0, y = 0, payload, totals }: MonthTickProps & { totals: number[] }) {
+  if (!payload) return null;
+  const total = totals[payload.index] ?? 0;
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text dy={12} textAnchor="middle" fontSize={11} fill={CHART_AXIS_COLOR}>
+        {payload.value}
+      </text>
+      <text dy={27} textAnchor="middle" fontSize={12} fontWeight={600} fill="currentColor" className="tabular-nums">
+        {total > 0 ? total : "—"}
+      </text>
+    </g>
+  );
+}
 
 export function InflowCard() {
   const { data, isLoading, isError } = useCompanyInflow();
@@ -243,11 +261,19 @@ function InflowBody({
           height={240}
           aria-label={mode === "day" ? "Новые заявки по дням за 30 дней" : "Новые заявки по месяцам за год"}
         >
-          <BarChart data={rows} margin={{ top: mode === "month" ? 20 : 8, right: 8, bottom: 8, left: 0 }}>
+          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_COLOR} vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 11, fill: CHART_AXIS_COLOR }}
+              // По месяцам под названием — итог месяца. Подпись над столбиком
+              // не годится: recharts не рисует её, если верхний источник в этом
+              // месяце нулевой. По дням 30 итогов не влезают.
+              tick={
+                mode === "month"
+                  ? (props: MonthTickProps) => <MonthTick {...props} totals={rows.map((r) => Number(r[TOTAL_KEY]))} />
+                  : { fontSize: 11, fill: CHART_AXIS_COLOR }
+              }
+              height={mode === "month" ? 40 : 30}
               axisLine={false}
               tickLine={false}
               interval="preserveStartEnd"
@@ -255,18 +281,8 @@ function InflowBody({
             />
             <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: CHART_AXIS_COLOR }} axisLine={false} tickLine={false} width={32} />
             <ChartTooltip />
-            {visible.map((s, i) => (
-              <Bar key={s.name} dataKey={s.name} name={s.name} stackId="s" fill={view.color.get(s.name)} isAnimationActive={false}>
-                {/* Итог месяца — над верхним сегментом столбика. По дням 30 подписей не влезают. */}
-                {mode === "month" && i === visible.length - 1 && (
-                  <LabelList
-                    dataKey={TOTAL_KEY}
-                    position="top"
-                    formatter={(v: unknown) => (Number(v) > 0 ? String(v) : "")}
-                    style={{ fontSize: 12, fill: CHART_AXIS_COLOR, fontVariantNumeric: "tabular-nums" }}
-                  />
-                )}
-              </Bar>
+            {visible.map((s) => (
+              <Bar key={s.name} dataKey={s.name} name={s.name} stackId="s" fill={view.color.get(s.name)} isAnimationActive={false} />
             ))}
           </BarChart>
         </ChartContainer>
@@ -347,7 +363,7 @@ function InflowBody({
           </tfoot>
         </table>
         <p className="type-hint text-brand-muted mt-3">
-          Считаются все новые лиды. «Всего» и цифры над столбиками — по включённым источникам. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
+          Считаются все новые лиды. «Всего» и итоги под месяцами — по включённым источникам. «Вручную и загрузка базы» — лиды без источника и без формы сайта;
           загрузка базы даёт всплеск в один день, поэтому по умолчанию эта строка скрыта —
           включите её кнопкой выше, цифры сверху пересчитаются.
         </p>
