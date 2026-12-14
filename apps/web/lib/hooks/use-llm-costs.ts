@@ -6,9 +6,11 @@ import type { LlmCosts } from "@/lib/types";
 
 export type CostPeriod = "this_month" | "last_month" | "all";
 
-export function useLlmCosts(period: CostPeriod) {
+/** Только для админа: остальным сервер отвечает 403 — не спрашиваем. */
+export function useLlmCosts(period: CostPeriod, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["llm-costs", period],
+    enabled: options.enabled ?? true,
     queryFn: () => api.get<LlmCosts>(`/admin/llm-costs?period=${period}`),
     staleTime: 60_000,
   });

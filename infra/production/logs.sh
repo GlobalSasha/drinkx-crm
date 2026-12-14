@@ -11,7 +11,19 @@
 #   ./logs.sh digest [since]             # counts by level
 set -euo pipefail
 cd "$(dirname "$0")"
-DC=(docker compose --env-file .env)
+# Same env file deploy.sh picks: shared/.env of the deploy root (release trees
+# live in <root>/releases/<sha>/), else the legacy in-place file. Without it
+# compose cannot interpolate POSTGRES_PASSWORD and refuses to run.
+here="$(pwd -P)"
+root="$(cd ../.. && pwd -P)"
+if [ "$(basename "$(dirname "$root")")" = "releases" ]; then
+  root="$(cd "$root/../.." && pwd -P)"
+fi
+ENV_FILE=""
+for candidate in "${DRINKX_ENV_FILE:-}" "$root/shared/.env" "$root/infra/production/.env" "$here/.env"; do
+  if [ -n "$candidate" ] && [ -f "$candidate" ]; then ENV_FILE="$candidate"; break; fi
+done
+DC=(docker compose ${ENV_FILE:+--env-file "$ENV_FILE"})
 
 cmd="${1:-errors}"; shift || true
 case "$cmd" in

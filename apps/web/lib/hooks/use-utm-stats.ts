@@ -9,9 +9,11 @@ import type { UtmSourceStat } from "@/lib/types";
  * and revenue (`GET /leads/utm-stats`). Powers the channel table on the
  * forecast page.
  */
-export function useUtmStats() {
+/** Только руководителю и админу: менеджеру сервер отвечает 403. */
+export function useUtmStats(options: { enabled?: boolean } = {}) {
   return useQuery<UtmSourceStat[]>({
     queryKey: ["utm-stats"],
+    enabled: options.enabled ?? true,
     queryFn: () => api.get<UtmSourceStat[]>("/leads/utm-stats"),
     staleTime: 60_000,
   });

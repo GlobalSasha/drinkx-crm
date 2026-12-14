@@ -12,6 +12,16 @@ const nextConfig = {
   experimental: {
     typedRoutes: true,
   },
+  // Браузер должен сверять service worker с сервером при каждой проверке,
+  // иначе после выкладки телефоны долго живут со старым /sw.js.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -406,7 +406,8 @@ async def test_processor_dispatches_auto_create_on_unmatched():
     payload = call_kwargs["args"]
     assert len(payload) == 7
     assert payload[0] == str(workspace_id)
-    assert payload[1] == str(user_id)
+    # Общий ящик без владельца: None, а не строка "None" (BUG-42).
+    assert payload[1] == (str(user_id) if user_id is not None else None)
     assert payload[2] == "ceo@unknown-corp.example"
     assert payload[3] == "Hi"
     assert payload[4] == "hello"

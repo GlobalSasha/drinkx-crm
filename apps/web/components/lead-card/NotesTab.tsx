@@ -16,6 +16,8 @@ import type { NoteOut } from "@/lib/types";
 
 interface Props {
   leadId: string;
+  /** Участник лида заметки только читает: сервер на запись отвечает 403. */
+  readOnly?: boolean;
 }
 
 function formatAuthorDate(note: NoteOut): string {
@@ -30,7 +32,7 @@ function formatAuthorDate(note: NoteOut): string {
 
 // Free-form client notes. Not tasks (no due/checkbox), not activities
 // (never in the feed). Edit/delete restricted to author or admin.
-export function NotesTab({ leadId }: Props) {
+export function NotesTab({ leadId, readOnly = false }: Props) {
   const { data: notes, isLoading, isError } = useNotes(leadId);
   const me = useMe().data;
   const createNote = useCreateNote(leadId);
@@ -43,7 +45,7 @@ export function NotesTab({ leadId }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   function canManage(note: NoteOut): boolean {
-    if (!me) return false;
+    if (!me || readOnly) return false;
     return note.author_id === me.id || me.role === "admin";
   }
 
@@ -74,30 +76,37 @@ export function NotesTab({ leadId }: Props) {
       </CardHeader>
 
       {/* New note */}
-      <div className="mb-5">
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Написать заметку…"
-          rows={3}
-          maxLength={2000}
-          className={`w-full bg-white border border-brand-border rounded-card px-4 py-2.5 text-sm text-brand-primary outline-none focus:border-brand-accent transition-colors resize-y`}
-        />
-        <div className="flex justify-end mt-2">
-          <button
-            type="button"
-            onClick={handleCreate}
-            disabled={!draft.trim() || createNote.isPending}
-            className={`${C.button.primary} type-body px-4 py-2 disabled:opacity-40`}
-          >
-            {createNote.isPending ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              "Сохранить"
-            )}
-          </button>
+      {!readOnly && (
+        <div className="mb-5">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Написать заметку…"
+            rows={3}
+            maxLength={2000}
+            className={`w-full bg-white border border-brand-border rounded-card px-4 py-2.5 text-sm text-brand-primary outline-none focus:border-brand-accent transition-colors resize-y`}
+          />
+          <div className="flex justify-end mt-2">
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={!draft.trim() || createNote.isPending}
+              className={`${C.button.primary} type-body px-4 py-2 disabled:opacity-40`}
+            >
+              {createNote.isPending ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                "Сохранить"
+              )}
+            </button>
+          </div>
+          {createNote.isError && (
+            <p role="alert" className="type-caption text-rose mt-2">
+              Не удалось сохранить заметку. Попробуйте ещё раз.
+            </p>
+          )}
         </div>
-      </div>
+      )}
 
       {isLoading && (
         <div className="flex items-center gap-2 py-6 justify-center text-brand-muted">
@@ -112,7 +121,9 @@ export function NotesTab({ leadId }: Props) {
 
       {!isLoading && !isError && (notes?.length ?? 0) === 0 && (
         <p className={`type-body ${C.color.mutedLight} py-6 text-center`}>
-          Заметок пока нет. Добавьте наблюдение о клиенте.
+          {readOnly
+            ? "Заметок пока нет."
+            : "Заметок пока нет. Добавьте наблюдение о клиенте."}
         </p>
       )}
 

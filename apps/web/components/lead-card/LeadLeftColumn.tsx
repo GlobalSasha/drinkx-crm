@@ -70,7 +70,7 @@ export function LeadLeftColumn({
       <SourceSection lead={lead} />
 
       {/* Custom fields (renders only when the workspace has any) */}
-      <CustomFieldsPanel leadId={lead.id} />
+      <CustomFieldsPanel leadId={lead.id} readOnly={readOnly} />
     </div>
   );
 }

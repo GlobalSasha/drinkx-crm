@@ -26,6 +26,10 @@ from app.audit.audit import log as log_audit_event
 from app.auth.dependencies import current_user, require_admin_or_head
 from app.auth.models import User
 from app.automation_builder import services as svc
+from app.automation_builder.dispatch import (
+    collect_pending_email_dispatches,
+    flush_pending_email_dispatches,
+)
 from app.automation_builder.schemas import (
     AutomationCreate,
     AutomationOut,
@@ -294,35 +298,42 @@ async def test_fire_automation_endpoint(
     """Fire an automation's chain against a chosen lead — plan 015
     author/debug loop. Runs through the same dispatch path as a real
     trigger; see `svc.test_fire` for the dry-run contract."""
-    try:
-        run = await svc.test_fire(
+    # BUG-43: без сборщика письмо шага «Отправить шаблон» молча терялось
+    # (`no_collector_in_scope`). Письма копятся здесь и уходят после commit —
+    # так же, как при живом срабатывании.
+    async with collect_pending_email_dispatches() as pending_emails:
+        try:
+            run = await svc.test_fire(
+                db,
+                workspace_id=user.workspace_id,
+                automation_id=automation_id,
+                lead_id=payload.lead_id,
+            )
+        except svc.AutomationNotFound as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="automation not found",
+            ) from exc
+        except svc.LeadNotFound as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="lead not found",
+            ) from exc
+
+        await log_audit_event(
             db,
             workspace_id=user.workspace_id,
-            automation_id=automation_id,
-            lead_id=payload.lead_id,
+            user_id=user.id,
+            action="automation.test_fire",
+            entity_type="automation",
+            entity_id=automation_id,
+            delta={"lead_id": str(payload.lead_id), "run_status": run.status},
         )
-    except svc.AutomationNotFound as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="automation not found",
-        ) from exc
-    except svc.LeadNotFound as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="lead not found",
-        ) from exc
+        await db.commit()
+        out = AutomationRunOut.model_validate(run)
 
-    await log_audit_event(
-        db,
-        workspace_id=user.workspace_id,
-        user_id=user.id,
-        action="automation.test_fire",
-        entity_type="automation",
-        entity_id=automation_id,
-        delta={"lead_id": str(payload.lead_id), "run_status": run.status},
-    )
-    await db.commit()
-    return AutomationRunOut.model_validate(run)
+    await flush_pending_email_dispatches(pending_emails)
+    return out
 
 
 @router.post(

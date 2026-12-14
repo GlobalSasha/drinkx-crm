@@ -77,7 +77,7 @@ def gmail_incremental_sync() -> dict:
 @celery_app.task(name="app.scheduled.jobs.auto_create_lead_from_email")
 def auto_create_lead_from_email(
     workspace_id: str,
-    channel_user_id: str,
+    channel_user_id: str | None,
     from_email: str,
     subject: str,
     body_preview: str,
@@ -93,7 +93,13 @@ def auto_create_lead_from_email(
     return asyncio.run(
         _run_auto_create_or_ignore(
             workspace_id=UUID(workspace_id),
-            channel_user_id=UUID(channel_user_id),
+            # Общий ящик воркспейса владельца не имеет. Старые задачи в
+            # очереди могли прийти со строкой "None" (BUG-42).
+            channel_user_id=(
+                UUID(channel_user_id)
+                if channel_user_id and channel_user_id != "None"
+                else None
+            ),
             from_email=from_email,
             subject=subject,
             body_preview=body_preview,
@@ -525,7 +531,7 @@ _AUTO_CREATE_CONFIDENCE_THRESHOLD = 0.85
 async def _run_auto_create_or_ignore(
     *,
     workspace_id: UUID,
-    channel_user_id: UUID,
+    channel_user_id: UUID | None,
     from_email: str,
     subject: str,
     body_preview: str,
@@ -638,7 +644,7 @@ async def _run_auto_create_or_ignore(
 async def _create_lead_from_email_payload(
     *,
     workspace_id: UUID,
-    channel_user_id: UUID,
+    channel_user_id: UUID | None,
     company_name: str,
     contact_name: str,
     from_email: str,

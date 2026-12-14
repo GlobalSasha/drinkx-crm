@@ -7,14 +7,17 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Install uv (fast Python package manager)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Pinned: `latest` let two builds of one commit get different uv versions.
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
 
 # Build context is the repo root (see infra/production/docker-compose.yml).
 # All source paths are repo-relative; image layout under /app stays the same.
 
 # Install deps first for caching
 COPY apps/api/pyproject.toml apps/api/uv.lock* ./
-RUN uv sync --frozen --no-dev || uv sync --no-dev
+# No fallback: a uv.lock out of step with pyproject.toml must fail the build,
+# not silently resolve fresh versions.
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Copy source
 COPY apps/api/app ./app
@@ -61,4 +64,9 @@ EXPOSE 8000
 
 # Run migrations on startup, then boot the API.
 # In multi-replica deployments only one replica should run migrations — fine for now (single replica).
-CMD ["sh", "-c", "uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# --proxy-headers: trust X-Forwarded-Proto from host nginx, so redirects the
+# app builds (e.g. /mcp -> /mcp/) keep https. The port is published on the
+# host's 127.0.0.1 only, and nginx reaches the container from the docker
+# bridge gateway (not 127.0.0.1), hence "*". Client IP for rate limits is
+# still taken from X-Real-IP (app/forms/public_routers.py).
+CMD ["sh", "-c", "uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"]

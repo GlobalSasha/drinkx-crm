@@ -149,7 +149,8 @@ fi
 fail() {
   echo "✗ $1" >&2
   echo "--- container state at failure ---" >&2
-  docker compose ps >&2 || true
+  # ENV_FILE may still be empty if fail() runs before it is resolved.
+  docker compose ${ENV_FILE:+--env-file "$ENV_FILE"} ps >&2 || true
   echo "DEPLOY_RESULT=failed"
   exit 1
 }
@@ -368,7 +369,7 @@ docker image prune -f >/dev/null 2>&1 || echo "⚠ image prune failed"
 df -h / | tail -1 || true
 
 echo "==> Done"
-docker compose ps || true
+docker compose --env-file "$ENV_FILE" ps || true
 
 if [ "$VERIFY_VERSION" -eq 1 ]; then
   echo "DEPLOY_RESULT=success"

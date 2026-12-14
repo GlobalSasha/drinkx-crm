@@ -58,7 +58,11 @@ BACKFILL_SQL = """
 
 def downgrade() -> None:
     # Сводка в старых колонках уже лежит, её и оставляем; обрезаем до 50.
-    op.execute("UPDATE leads SET deal_equipment = left(deal_equipment, 50)")
+    # Только длинные строки — без WHERE переписывалась бы вся таблица.
+    op.execute(
+        "UPDATE leads SET deal_equipment = left(deal_equipment, 50) "
+        "WHERE length(deal_equipment) > 50"
+    )
     op.alter_column(
         "leads", "deal_equipment",
         type_=sa.String(50), existing_type=sa.Text(), existing_nullable=True,

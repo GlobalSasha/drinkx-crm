@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { useForecast } from "@/lib/hooks/use-forecast";
 import { useUtmStats } from "@/lib/hooks/use-utm-stats";
 import { useStageDwell } from "@/lib/hooks/use-stage-dwell";
+import { useMe } from "@/lib/hooks/use-me";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/Empty";
@@ -26,8 +27,13 @@ export default function ForecastPage() {
   // агрегатом: страница ничего не пересчитывает из списка лидов и потому не
   // зависит от того, сколько строк поместилось в одну страницу.
   const { data: forecast, isLoading, isError } = useForecast();
-  const { data: utmStats, isLoading: utmLoading } = useUtmStats();
-  const { data: dwell, isLoading: dwellLoading } = useStageDwell();
+  // Каналы и «где застревают» — только руководителю и админу. Менеджеру
+  // запрос не шлём: сервер всё равно ответит 403 (BUG-50). Таблицы у него
+  // остаются пустыми, как и описано в /guide.
+  const me = useMe().data;
+  const isPrivileged = me?.role === "admin" || me?.role === "head";
+  const { data: utmStats, isLoading: utmLoading } = useUtmStats({ enabled: isPrivileged });
+  const { data: dwell, isLoading: dwellLoading } = useStageDwell({ enabled: isPrivileged });
 
   const pipelineTotal = forecast?.pipeline_total ?? 0;
   const weightedTotal = forecast?.weighted_total ?? 0;

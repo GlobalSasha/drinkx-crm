@@ -45,7 +45,11 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     logging: *default-logging
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    # noeviction: при нехватке памяти Redis отвечает ошибкой на запись, а не
+    # молча выбрасывает ключи. Под allkeys-lru он мог выкинуть очереди Celery
+    # (задачи пропадали бы без следа) и счётчики AI-бюджета (лимит
+    # расходов обнулялся бы). Результаты задач живут час (result_expires).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - drinkx_redis:/data
     ports:
@@ -119,6 +123,37 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@drinkx.tech}
+      # Every other Settings field from apps/api/app/config.py. Compose passes
+      # a container only what is listed here (there is no env_file:), so a key
+      # missing from this block is silently ignored even if it is in .env.
+      # Defaults mirror config.py; tests/test_config_compose_parity.py keeps
+      # the list complete.
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      WORKSPACE_NAME: ${WORKSPACE_NAME:-DrinkX}
+      BOOTSTRAP_ADMIN_EMAILS: ${BOOTSTRAP_ADMIN_EMAILS:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-lead-files}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash-exp}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      AI_MAX_PARALLEL_JOBS: ${AI_MAX_PARALLEL_JOBS:-5}
+      AI_MAX_ENRICHMENTS_PER_LEAD_PER_DAY: ${AI_MAX_ENRICHMENTS_PER_LEAD_PER_DAY:-1}
+      GMAIL_SCOPES: ${GMAIL_SCOPES:-https://www.googleapis.com/auth/gmail.readonly}
+      GMAIL_HISTORY_MONTHS: ${GMAIL_HISTORY_MONTHS:-6}
+      GMAIL_SYNC_INTERVAL_MINUTES: ${GMAIL_SYNC_INTERVAL_MINUTES:-5}
+      GMAIL_MAX_BODY_CHARS: ${GMAIL_MAX_BODY_CHARS:-10000}
+      LEAD_AGENT_AUTO_SUGGESTIONS_ENABLED: ${LEAD_AGENT_AUTO_SUGGESTIONS_ENABLED:-false}
+      IMPORT_MAX_UPLOAD_MB: ${IMPORT_MAX_UPLOAD_MB:-10}
+      FORM_RATE_LIMIT_PER_MINUTE: ${FORM_RATE_LIMIT_PER_MINUTE:-10}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      DEFAULT_WORKSPACE_ID: ${DEFAULT_WORKSPACE_ID:-}
+      MANGO_API_KEY: ${MANGO_API_KEY:-}
+      MANGO_API_SALT: ${MANGO_API_SALT:-}
+      MANGO_API_BASE: ${MANGO_API_BASE:-https://app.mango-office.ru}
+      STT_PROVIDER: ${STT_PROVIDER:-salute}
+      SALUTE_CLIENT_ID: ${SALUTE_CLIENT_ID:-}
+      SALUTE_CLIENT_SECRET: ${SALUTE_CLIENT_SECRET:-}
+      SALUTE_SCOPE: ${SALUTE_SCOPE:-SALUTE_SPEECH_PERS}
+      AUTOMATION_HTTP_SIGNING_SECRET: ${AUTOMATION_HTTP_SIGNING_SECRET:-}
       # Structured JSON logs → /app/logs/app-<SERVICE_NAME>.log, read back by
       # GET /admin/logs. SERVICE_NAME is overridden per service below.
       LOG_DIR: /app/logs
@@ -165,6 +200,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      # api runs `alembic upgrade head` before it turns healthy: without this
+      # a worker could hit a column the new release has not created yet.
+      api:
+        condition: service_healthy
 
   beat:
     image: drinkx-beat
@@ -191,6 +230,10 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      # api runs `alembic upgrade head` before it turns healthy: without this
+      # a worker could hit a column the new release has not created yet.
+      api:
         condition: service_healthy
 
   web:
@@ -219,6 +262,9 @@ services:
       NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
       NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN_WEB}
+      # Server-side calls from web to api inside the compose network
+      # (app/kp/route.ts asks /auth/me before serving the КП configurator).
+      INTERNAL_API_URL: http://api:8000
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

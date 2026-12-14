@@ -15,7 +15,11 @@ This check closes that gap:
   5. a second `upgrade head` succeeds, re-applies no revision AND performs no
      bootstrap DDL of its own. The absence of "Running upgrade" alone would
      only show that no revision file ran again; the env bootstrap used to emit
-     CREATE and ALTER on every invocation regardless (review finding R3).
+     CREATE and ALTER on every invocation regardless (review finding R3);
+  6. `alembic check`: the migrated schema matches the ORM models, with the
+     known, deliberate differences filtered by scripts/alembic_drift_policy.py.
+     Otherwise a column type changed in a model but not in a migration (or the
+     reverse) only shows up on production.
 
 Not covered here, on purpose: migrating an existing database from an older
 revision and checking data survives. That belongs with a pull request that
@@ -133,9 +137,15 @@ def main() -> int:
     if bootstrapped:
         die(f"the second run still performed bootstrap DDL: {bootstrapped}")
 
+    # 5. The migrated schema and the ORM models agree.
+    check = run_alembic("check")
+    show("alembic check", check)
+    if check.returncode != 0:
+        die("the migrated schema differs from the ORM models (see alembic check above)")
+
     print()
     print(f"OK: chain applies cleanly to head {head}; one head; the second run")
-    print("    re-applied no revision and issued no bootstrap DDL")
+    print("    re-applied no revision and issued no bootstrap DDL; alembic check is clean")
     return 0
 
 

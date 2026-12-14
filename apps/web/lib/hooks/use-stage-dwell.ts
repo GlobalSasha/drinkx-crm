@@ -9,9 +9,11 @@ import type { StageDwellStat } from "@/lib/types";
  * stuck-now count), bottlenecks first (`GET /leads/stage-dwell`). Powers the
  * stage-speed table on the forecast page.
  */
-export function useStageDwell() {
+/** Только руководителю и админу: менеджеру сервер отвечает 403. */
+export function useStageDwell(options: { enabled?: boolean } = {}) {
   return useQuery<StageDwellStat[]>({
     queryKey: ["stage-dwell"],
+    enabled: options.enabled ?? true,
     queryFn: () => api.get<StageDwellStat[]>("/leads/stage-dwell"),
     staleTime: 60_000,
   });

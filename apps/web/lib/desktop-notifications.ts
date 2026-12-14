@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api-client";
 import type { NotificationListOut, NotificationOut } from "@/lib/types";
-import { pushFlagOn } from "@/lib/push";
+import { PUSH_CHANGE_EVENT, PUSH_ON_KEY, pushFlagOn } from "@/lib/push";
 
 /** Kinds worth a system pop-up: a new lead and a new inbound email. */
 export const DESKTOP_KINDS: ReadonlySet<string> = new Set([
@@ -60,6 +60,24 @@ export function useDesktopPermission() {
   return { permission, request };
 }
 
+function subscribePushFlag(onChange: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === PUSH_ON_KEY) onChange();
+  };
+  window.addEventListener(PUSH_CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PUSH_CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** Whether push is on for this device — re-renders when it is switched in
+ *  the bell drawer (this tab) or in another tab. */
+export function usePushFlag(): boolean {
+  return useSyncExternalStore(subscribePushFlag, pushFlagOn, () => false);
+}
+
 /** Shows a system pop-up for each NEW lead / inbound email while the tab
  *  is hidden. The first load only remembers what is already there, so
  *  opening the CRM never fires a burst of old items. */
@@ -68,7 +86,8 @@ export function useDesktopNotifications(): void {
   const { permission } = useDesktopPermission();
   // With push on this device the service worker already shows these —
   // in-tab pop-ups would make every lead pop up twice.
-  const enabled = permission === "granted" && !pushFlagOn();
+  const pushOn = usePushFlag();
+  const enabled = permission === "granted" && !pushOn;
   const seen = useRef<Set<string> | null>(null);
 
   const { data } = useQuery({

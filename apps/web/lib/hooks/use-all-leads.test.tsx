@@ -29,3 +29,37 @@ describe("useAllLeads — доска воронки", () => {
     expect(result.current.data?.total).toBe(202);
   });
 });
+
+describe("useAllLeads — без лишних запросов (BUG-49)", () => {
+  function wrapper() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return function Wrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    };
+  }
+
+  it("выключенный запрос ничего не отправляет", async () => {
+    getMock.mockReset();
+    renderHook(() => useAllLeads({ pipeline_id: "p1" }, { enabled: false }), {
+      wrapper: wrapper(),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it("каждая страница получает сигнал отмены", async () => {
+    getMock.mockReset();
+    getMock.mockImplementation(async (url: string) => {
+      const page = Number(new URLSearchParams(url.split("?")[1]).get("page"));
+      return { items: [lead(`p${page}`)], total: 201, page, page_size: 200 };
+    });
+    const { result } = renderHook(() => useAllLeads({ pipeline_id: "p1" }), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(getMock).toHaveBeenCalledTimes(2);
+    for (const [, opts] of getMock.mock.calls) {
+      expect((opts as { signal?: AbortSignal }).signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+});
