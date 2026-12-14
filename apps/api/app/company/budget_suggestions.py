@@ -13,6 +13,7 @@ from decimal import Decimal
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.leads.deal_items import items_from_legacy, set_deal_items
 from app.company.budget import tier_base
 from app.insights.models import BudgetSuggestion
 from app.insights.schemas import BudgetSuggestionIn
@@ -241,8 +242,13 @@ async def decide(
             lead.deal_amount = sug.amount
         if sug.close_month and lead.expected_close_month is None:
             lead.expected_close_month = sug.close_month
-        if sug.quantity and not lead.deal_quantity:
-            lead.deal_quantity = sug.quantity
+        if sug.quantity and not lead.deal_quantity and len(lead.deal_items or []) <= 1:
+            # Количество из подсказки ложится в единственную позицию
+            # (или создаёт её), сводка пересчитывается.
+            first = (lead.deal_items or [{}])[0]
+            set_deal_items(
+                lead, items_from_legacy(first.get("equipment"), sug.quantity)
+            )
     sug.status = "accepted" if accept else "dismissed"
     sug.decided_at = datetime.now(timezone.utc)
     sug.decided_by = user_id

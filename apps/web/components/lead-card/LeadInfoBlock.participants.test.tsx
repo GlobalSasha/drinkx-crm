@@ -5,6 +5,7 @@ import { LeadInfoBlock } from "./LeadInfoBlock";
 
 const { meMock } = vi.hoisted(() => ({ meMock: vi.fn() }));
 
+vi.mock("@/lib/hooks/use-products", () => ({ useProducts: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-lead-v2", () => ({
   useUpdateDealFields: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));

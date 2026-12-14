@@ -18,6 +18,14 @@ from app.leads.models import (  # noqa: F401 — imported for OpenAPI clarity
 )
 
 
+class DealItem(BaseModel):
+    """Позиция поставки: оборудование и количество штук. Оба поля
+    необязательны — пустые строки сервер выкидывает."""
+
+    equipment: str | None = Field(default=None, max_length=50)
+    quantity: int | None = Field(default=None, ge=0, le=100_000)
+
+
 class LeadBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -139,6 +147,9 @@ class LeadOut(LeadBase):
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
     expected_close_month: date | None = None
+    # Позиции поставки — источник правды; deal_quantity / deal_equipment —
+    # сводка по ним (сумма штук, оборудование через запятую).
+    deal_items: list[DealItem] = Field(default_factory=list)
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
@@ -394,6 +405,10 @@ class DealPatchIn(BaseModel):
     commercial_model: CommercialModel | None = None
     deal_amount: Decimal | None = None
     expected_close_month: date | None = None
+    # Список позиций целиком заменяет прежний. Старая пара
+    # deal_quantity / deal_equipment ещё принимается для старых клиентов,
+    # но только пока у лида не больше одной позиции.
+    deal_items: list[DealItem] | None = Field(default=None, max_length=20)
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None

@@ -159,8 +159,18 @@ class Lead(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     deal_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     # В каком месяце клиент может подписать/купить; всегда 1-е число месяца.
     expected_close_month: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Позиции поставки: [{"equipment": "S400", "quantity": 2}, ...] —
+    # источник правды. deal_quantity / deal_equipment ниже — сводка
+    # (сумма штук и оборудование через запятую), её пишет только
+    # app.leads.deal_items.set_deal_items (migration 0070).
+    deal_items: Mapped[list] = mapped_column(
+        JSON,
+        default=list,
+        nullable=False,
+        server_default=sa.text("'[]'::jsonb"),
+    )
     deal_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    deal_equipment: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    deal_equipment: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Бренд (AeroMilk / DrinkX) отдельно от модели аппарата в deal_equipment:
     # по нему руководство считает, сколько лидов на каком направлении.
     deal_brand: Mapped[str | None] = mapped_column(String(20), nullable=True)
