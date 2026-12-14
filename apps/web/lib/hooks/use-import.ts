@@ -27,7 +27,15 @@ export function useImportJob(jobId: string | null) {
 // Upload — multipart, can't reuse the JSON api-client wrapper
 // ---------------------------------------------------------------------------
 
-async function uploadImport(file: File): Promise<ImportJobOut> {
+/** Тело ответа, когда пришёл не JSON: страницу ошибки nginx (413 — файл
+ *  больше лимита прокси, 502/504 — API не ответил) показываем словами, а
+ *  не падаем на JSON.parse с SyntaxError (BUG-50). */
+function nonJsonBody(status: number): { detail: string } {
+  if (status === 413) return { detail: "Файл слишком большой для сервера." };
+  return { detail: `Сервер не ответил (ошибка ${status}). Попробуйте ещё раз.` };
+}
+
+export async function uploadImport(file: File): Promise<ImportJobOut> {
   const supabase = getSupabaseBrowserClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -45,7 +53,14 @@ async function uploadImport(file: File): Promise<ImportJobOut> {
     body: form,
   });
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new ApiError(res.status, nonJsonBody(res.status));
+    }
+  }
   if (!res.ok) throw new ApiError(res.status, body);
   return body as ImportJobOut;
 }

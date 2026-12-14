@@ -36,9 +36,14 @@ export function BaseUpdateSection() {
 
   async function handleUpload() {
     if (picked.length === 0 || create.isPending) return;
-    const result = await create.mutateAsync(picked);
-    setActiveJobId(result.id);
-    setPicked([]);
+    try {
+      const result = await create.mutateAsync(picked);
+      setActiveJobId(result.id);
+      setPicked([]);
+    } catch {
+      // Текст ошибки показывает блок `create.isError` ниже; файлы остаются
+      // выбранными, чтобы можно было повторить.
+    }
   }
 
   function reset() {
@@ -129,6 +134,23 @@ export function BaseUpdateSection() {
     );
   }
 
+  // ----- failed: разбор упал, применять нечего -----
+  // Раньше упавшая задача попадала в ветку «готово к применению»: «Всё
+  // решено. Можно применить», а кнопка отвечала 409 (BUG-50).
+  if (status === "failed") {
+    return (
+      <section className="space-y-4">
+        <h2 className="type-section-title text-brand-primary">Не удалось разобрать файлы</h2>
+        <p className="type-body text-rose">
+          {job.data?.error || "Обработка остановилась с ошибкой."}
+        </p>
+        <Button type="button" onClick={reset}>
+          Попробовать снова
+        </Button>
+      </section>
+    );
+  }
+
   // ----- ready / resolving / done -----
   const done = status === "done";
   return (
@@ -177,6 +199,11 @@ export function BaseUpdateSection() {
             {apply.isPending && <Loader2 size={14} className="animate-spin" />}
             Применить решения
           </Button>
+          {apply.isError && (
+            <p className="type-caption text-rose">
+              Не удалось применить решения: {(apply.error as Error).message}
+            </p>
+          )}
         </div>
       )}
     </section>

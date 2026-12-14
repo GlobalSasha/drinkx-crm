@@ -404,10 +404,12 @@ function DescriptionField({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function startEdit() {
     if (readOnly) return;
     setDraft(value);
+    setError(null);
     setEditing(true);
   }
 
@@ -416,6 +418,9 @@ function DescriptionField({
     try {
       await onSave(draft.trim() === "" ? null : draft.trim());
       setEditing(false);
+    } catch (e) {
+      // Не сохранилось — текст остаётся в поле, причина видна (BUG-50).
+      setError(apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
@@ -423,19 +428,29 @@ function DescriptionField({
 
   if (editing) {
     return (
-      <textarea
-        autoFocus
-        rows={3}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setEditing(false);
-        }}
-        disabled={busy}
-        placeholder="Кто этот клиент, чем занимается, масштаб…"
-        className="w-full type-body leading-relaxed bg-brand-bg border border-brand-accent/40 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-accent resize-y"
-      />
+      <div>
+        <textarea
+          autoFocus
+          rows={3}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(null);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+          }}
+          disabled={busy}
+          placeholder="Кто этот клиент, чем занимается, масштаб…"
+          className="w-full type-body leading-relaxed bg-brand-bg border border-brand-accent/40 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-accent resize-y"
+        />
+        {error && (
+          <p role="alert" className="type-hint text-rose mt-1">
+            {error}
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -522,6 +537,7 @@ function Row({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const editable = !readOnly && (!!onSave || !!onOpen);
 
@@ -532,6 +548,7 @@ function Row({
       return;
     }
     setDraft(rawValue ?? value ?? "");
+    setError(null);
     setEditing(true);
   }
 
@@ -547,9 +564,17 @@ function Row({
     try {
       await onSave(draft.trim() === "" ? null : draft.trim());
       setEditing(false);
+    } catch (e) {
+      // Не сохранилось — значение остаётся в поле, причина видна (BUG-50).
+      setError(apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeDraft(next: string) {
+    setDraft(next);
+    setError(null);
   }
 
   return (
@@ -568,13 +593,14 @@ function Row({
       </div>
 
       {/* Value */}
+      <div className="min-w-0">
       <div className="flex items-start gap-2 min-w-0">
         {editing ? (
           inputType === "select" ? (
             <select
               autoFocus
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => changeDraft(e.target.value)}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setEditing(false);
@@ -595,7 +621,7 @@ function Row({
               autoFocus
               type={inputType}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => changeDraft(e.target.value)}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setEditing(false);
@@ -626,6 +652,12 @@ function Row({
             )}
           </>
         )}
+      </div>
+      {error && (
+        <p role="alert" className="type-hint text-rose mt-1">
+          {error}
+        </p>
+      )}
       </div>
     </div>
   );

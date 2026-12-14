@@ -1,11 +1,14 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { clsx } from "clsx";
 
 import { Button } from "@/components/ui/Button";
 import { useImportJob } from "@/lib/hooks/use-import";
+import { POOL_FACETS_KEY } from "@/lib/hooks/use-leads";
 import type { ImportJobOut } from "@/lib/types";
 
 interface Props {
@@ -26,6 +29,18 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
   const isRunning = job.status === "running";
   const isSucceeded = job.status === "succeeded";
   const isFailed = job.status === "failed";
+
+  // Новые карточки легли в базу — списки и счётчики фильтров должны их
+  // увидеть сразу, а не после истечения кэша (BUG-50). Импорт «с ошибками»
+  // тоже успевает создать часть карточек, поэтому сбрасываем и после него.
+  const finished = isSucceeded || isFailed;
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!finished) return;
+    qc.invalidateQueries({ queryKey: ["leads"] });
+    qc.invalidateQueries({ queryKey: ["leads-pool"] });
+    qc.invalidateQueries({ queryKey: POOL_FACETS_KEY });
+  }, [finished, qc]);
 
   function goToPool() {
     router.push("/leads-pool");
