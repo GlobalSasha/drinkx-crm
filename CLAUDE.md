@@ -116,9 +116,9 @@ CLAUDE.md      # this file
 `apps/api/.env`: `pydantic-settings` подхватывает файл ровно с этим именем
 (`app/config.py`), и `.env.local` рядом с ним молча не читается — настройки
 тогда остаются дефолтными, без единого предупреждения. Production env vars
-live on the bare-metal server in `/opt/drinkx-crm/.env` and on GitHub Actions
-secrets — see
-`infra/production/`. NEVER commit real keys.
+live on the bare-metal server in `/opt/drinkx-crm/infra/production/.env`
+(`shared/.env` пока нет — см. «Deployment» ниже) and in GitHub Actions
+secrets — see `infra/production/`. NEVER commit real keys.
 
 ## Deployment
 
