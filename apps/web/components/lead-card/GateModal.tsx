@@ -3,7 +3,7 @@ import { useState } from "react";
 import { X, AlertTriangle, CheckSquare, Square } from "lucide-react";
 import { useMoveStage } from "@/lib/hooks/use-leads";
 import type { Stage, GateViolationOut } from "@/lib/types";
-import { DEFAULT_GATE_CRITERIA } from "@/lib/types";
+import { DEFAULT_GATE_CRITERIA, gateBlockDetail } from "@/lib/types";
 import { ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/Modal";
 
@@ -64,7 +64,7 @@ export function GateModal({ leadId, targetStage, fallbackCriteria, onClose, onSu
         },
         onError: (err) => {
           if (err instanceof ApiError && err.status === 409) {
-            const detail = err.body as { message?: string; violations?: GateViolationOut[] };
+            const detail = gateBlockDetail(err.body);
             if (detail?.violations) {
               setViolations(detail.violations);
             }
