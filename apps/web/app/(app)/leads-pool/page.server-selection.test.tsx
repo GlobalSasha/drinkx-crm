@@ -280,7 +280,11 @@ describe("База лидов — страница не остаётся пус�
         <LeadsPoolPage />
       </QueryClientProvider>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Вперёд" }));
+    await screen.findByRole("button", { name: "Вперёд" });
+    // Отложенный поиск при открытии сам ставит первую страницу — даём ему
+    // отработать, чтобы возврат ниже был заслугой именно проверяемой правки.
+    await new Promise((r) => setTimeout(r, 600));
+    await userEvent.click(screen.getByRole("button", { name: "Вперёд" }));
     await waitFor(() => expect(screen.getByText(/Компания страница 2/)).toBeInTheDocument());
 
     // Последнюю карточку забрали: на сервере их стало 50.
