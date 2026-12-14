@@ -119,10 +119,17 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
       await updateLead.mutateAsync({ [key]: v ?? null } as Parameters<typeof updateLead.mutateAsync>[0]);
     };
 
-  const onDealAmount = async (v: string | null) =>
-    updateDeal.mutateAsync({
-      deal_amount: v == null || v === "" ? null : Number(v),
-    });
+  const onDealAmount = async (v: string | null) => {
+    if (v == null || v.trim() === "") {
+      return updateDeal.mutateAsync({ deal_amount: null });
+    }
+    // Не число — не сохраняем вовсе. Раньше сюда попадала отформатированная
+    // строка «2 400 000 ₽», Number() давал NaN, а JSON превращал его в null:
+    // сумма сделки стиралась от одного щелчка по полю (BUG-12).
+    const num = Number(v.replace(/\s+/g, "").replace(",", "."));
+    if (!Number.isFinite(num) || num < 0) return;
+    return updateDeal.mutateAsync({ deal_amount: num });
+  };
 
   const onCommercialModel = async (v: string | null) =>
     updateDeal.mutateAsync({
@@ -230,6 +237,7 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
                 : "сначала выберите модель сделки"
           }
           onSave={onDealAmount}
+          rawValue={dealAmountRaw(lead.deal_amount)}
           inputType="number"
           inputProps={{ min: 0, step: "1", placeholder: "2400000" }}
         />
@@ -471,6 +479,14 @@ interface RowProps {
   onOpen?: () => void;
 }
 
+/** Сумма сделки для поля ввода: голое число без пробелов и знака рубля.
+ *  API отдаёт её то числом, то строкой вида «2400000.00». */
+export function dealAmountRaw(amount: number | string | null | undefined): string {
+  if (amount == null || amount === "") return "";
+  const num = Number(amount);
+  return Number.isFinite(num) ? String(num) : "";
+}
+
 /** «март 2027» for a YYYY-MM-01 date. */
 export function closeMonthLabel(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
@@ -521,6 +537,12 @@ function Row({
 
   async function commit() {
     if (!onSave) return;
+    // Ничего не меняли — ничего не шлём: щелчок по полю и уход с него не
+    // должны переписывать значение.
+    if (draft.trim() === (rawValue ?? value ?? "").trim()) {
+      setEditing(false);
+      return;
+    }
     setBusy(true);
     try {
       await onSave(draft.trim() === "" ? null : draft.trim());

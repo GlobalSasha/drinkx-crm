@@ -658,6 +658,21 @@ export interface MoveStageBlockedDetail {
   violations: GateViolationOut[];
 }
 
+/**
+ * Тело ответа 409 на смену этапа. FastAPI заворачивает его в `detail`:
+ * `{ detail: { message, violations } }`. Экраны читали `message` и
+ * `violations` с верхнего уровня и не находили — список невыполненных
+ * условий не показывался никогда (BUG-16).
+ */
+export function gateBlockDetail(body: unknown): Partial<MoveStageBlockedDetail> | null {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Partial<MoveStageBlockedDetail> & { detail?: unknown };
+  if (raw.detail && typeof raw.detail === "object") {
+    return raw.detail as Partial<MoveStageBlockedDetail>;
+  }
+  return raw;
+}
+
 // LeadUpdate extended with pilot and next_action_at
 export interface LeadUpdateExtended extends LeadUpdate {
   next_action_at?: string | null;

@@ -101,17 +101,25 @@ function CustomFieldRow({
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
 
-  // Auto-focus when entering edit mode.
+  // Auto-focus when entering edit mode. Зависит от самого факта правки, а
+  // не от текста: иначе эффект срабатывал на каждую букву и уводил курсор
+  // в конец строки.
+  const isEditing = draft !== null;
   useEffect(() => {
-    if (draft !== null && inputRef.current) {
-      inputRef.current.focus();
-      // Cursor at end for text inputs — avoids selecting all on click
-      if (inputRef.current instanceof HTMLInputElement) {
-        const v = inputRef.current.value;
-        inputRef.current.setSelectionRange(v.length, v.length);
+    const el = inputRef.current;
+    if (!isEditing || !el) return;
+    el.focus();
+    // Cursor at end for text inputs — avoids selecting all on click.
+    // Только для text: у number и date setSelectionRange бросает
+    // InvalidStateError, и поле не открывалось вовсе (BUG-13).
+    if (el instanceof HTMLInputElement && el.type === "text") {
+      try {
+        el.setSelectionRange(el.value.length, el.value.length);
+      } catch {
+        /* курсор останется там, где его поставил браузер */
       }
     }
-  }, [draft]);
+  }, [isEditing]);
 
   function startEdit() {
     // Pre-fill the input with the existing value as a string. For

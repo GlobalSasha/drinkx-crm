@@ -173,8 +173,12 @@ export function useCreateLead() {
   const qc = useQueryClient();
   return useMutation<LeadOut, ApiError, LeadCreate>({
     mutationFn: (body) => api.post<LeadOut>("/leads", body),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["leads"] });
+      // Лид, созданный со страницы компании, должен появиться в её списке.
+      if (vars.company_id) {
+        qc.invalidateQueries({ queryKey: ["company", vars.company_id] });
+      }
     },
   });
 }
@@ -215,8 +219,16 @@ export function useMoveStage() {
         qc.setQueryData(key as unknown[], data);
       });
     },
-    onSettled: () => {
+    onSuccess: (data, { leadId }) => {
+      // Карточка лида читает свой кэш, а не списки: без этого после смены
+      // этапа она оставалась на старом до перезагрузки страницы (BUG-15).
+      qc.setQueryData(["lead", leadId], data);
+    },
+    onSettled: (_data, _err, { leadId }) => {
       qc.invalidateQueries({ queryKey: ["leads"] });
+      qc.invalidateQueries({ queryKey: ["lead", leadId] });
+      qc.invalidateQueries({ queryKey: ["stage-durations", leadId] });
+      qc.invalidateQueries({ queryKey: ["feed", leadId] });
     },
   });
 }

@@ -90,6 +90,19 @@ class LeadUpdate(BaseModel):
     company_profile: str | None = None
     # Sprint 3.7 G4 — auto-created lead dismissal
     assignment_status: str | None = None
+    # «Подтвердить» на лиде, которого AI создал из письма. Поля здесь не
+    # было, pydantic молча его отбрасывал, и кнопка отвечала 200, ничего не
+    # меняя (BUG-14).
+    needs_review: bool | None = None
+
+    @field_validator("needs_review")
+    @classmethod
+    def _needs_review_not_null(cls, value: bool | None) -> bool | None:
+        """Колонка NOT NULL: явный null — ошибка запроса, а не падение базы.
+        Пропущенное поле сюда не попадает — валидатор не зовут для умолчаний."""
+        if value is None:
+            raise ValueError("needs_review не может быть пустым")
+        return value
 
     @field_validator("assignment_status")
     @classmethod

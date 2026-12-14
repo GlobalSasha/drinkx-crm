@@ -107,7 +107,7 @@ export default function CompanyCardPage({ params }: Props) {
   function handleCreateLead() {
     if (!company) return;
     createLead.mutate(
-      { company_name: company.name } as Parameters<typeof createLead.mutate>[0],
+      { company_name: company.name, company_id: company.id },
       {
         onSuccess: () => showToast("Лид создан"),
         onError: () => showToast("Не удалось создать лид"),
