@@ -11,7 +11,6 @@ import { usePipelines } from "@/lib/hooks/use-pipelines";
 interface Props {
   leadId: string;
   currentPipelineId: string | null;
-  currentStageId: string | null;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -19,15 +18,17 @@ interface Props {
 export function PipelineMoveModal({
   leadId,
   currentPipelineId,
-  currentStageId,
   onClose,
   onSuccess,
 }: Props) {
   const pipelinesQuery = usePipelines();
   const changePipeline = useChangeLeadPipeline(leadId);
 
-  const [pipelineId, setPipelineId] = useState<string | null>(currentPipelineId);
-  const [stageId, setStageId] = useState<string | null>(currentStageId);
+  // Своя воронка в выборе не участвует: этап внутри неё меняют на доске,
+  // а сервер на перенос «в ту же воронку» отвечает отказом. Поэтому окно
+  // открывается без выбранной воронки.
+  const [pipelineId, setPipelineId] = useState<string | null>(null);
+  const [stageId, setStageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pipelines = pipelinesQuery.data ?? [];
@@ -41,10 +42,12 @@ export function PipelineMoveModal({
         .sort((a, b) => a.position - b.position)
     : [];
 
-  const isSameTarget =
-    pipelineId === currentPipelineId && stageId === currentStageId;
+  const otherPipelines = pipelines.filter((p) => p.id !== currentPipelineId);
   const canSubmit =
-    Boolean(pipelineId) && Boolean(stageId) && !isSameTarget && !changePipeline.isPending;
+    Boolean(pipelineId) &&
+    Boolean(stageId) &&
+    pipelineId !== currentPipelineId &&
+    !changePipeline.isPending;
 
   const handlePipelineChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const nextPipelineId = event.target.value;
@@ -109,8 +112,14 @@ export function PipelineMoveModal({
                     Выберите воронку
                   </option>
                   {pipelines.map((pipeline) => (
-                    <option key={pipeline.id} value={pipeline.id}>
-                      {pipeline.name}
+                    <option
+                      key={pipeline.id}
+                      value={pipeline.id}
+                      disabled={pipeline.id === currentPipelineId}
+                    >
+                      {pipeline.id === currentPipelineId
+                        ? `${pipeline.name} — лид уже здесь`
+                        : pipeline.name}
                     </option>
                   ))}
                 </select>
@@ -141,6 +150,12 @@ export function PipelineMoveModal({
                   )}
                 </select>
               </div>
+
+              {otherPipelines.length === 0 && (
+                <p className="mb-3 text-xs text-brand-muted">
+                  Других воронок нет — переносить некуда. Этап меняется на доске воронки.
+                </p>
+              )}
 
               {selectedPipeline && stages.length === 0 && (
                 <p className="mb-3 text-xs text-brand-muted">В этой воронке нет подходящих этапов</p>

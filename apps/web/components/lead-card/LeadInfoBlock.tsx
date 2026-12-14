@@ -382,7 +382,6 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
         <PipelineMoveModal
           leadId={lead.id}
           currentPipelineId={lead.pipeline_id}
-          currentStageId={lead.stage_id}
           onClose={() => setPipelineMoveOpen(false)}
         />
       )}
