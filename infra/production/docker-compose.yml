@@ -45,7 +45,11 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     logging: *default-logging
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    # noeviction: при нехватке памяти Redis отвечает ошибкой на запись, а не
+    # молча выбрасывает ключи. Под allkeys-lru он мог выкинуть очереди Celery
+    # (задачи пропадали бы без следа) и счётчики AI-бюджета (лимит
+    # расходов обнулялся бы). Результаты задач живут час (result_expires).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - drinkx_redis:/data
     ports:
