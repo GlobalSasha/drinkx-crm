@@ -158,6 +158,15 @@ function LeadsPoolPageInner() {
   const total = poolQuery.data?.total ?? 0;
   const pageSize = poolQuery.data?.page_size ?? POOL_PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+
+  // Выдали или забрали последнюю карточку на последней странице — выборка
+  // стала короче, и страница `page` опустела («51–50 из 50»), а листалка
+  // при одной странице скрыта. Возвращаем на последнюю существующую. Ждём
+  // свежего ответа: пока на экране прежние данные, `total` ещё старый.
+  const poolFresh = !!poolQuery.data && !poolQuery.isPlaceholderData;
+  useEffect(() => {
+    if (poolFresh && page > pageCount) setPage(pageCount);
+  }, [poolFresh, page, pageCount]);
   const facets = facetsQuery.data;
 
   // Значения для выпадающих списков и числа рядом с ними — из ответа

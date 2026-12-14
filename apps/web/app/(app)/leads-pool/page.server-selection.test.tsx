@@ -253,3 +253,41 @@ describe("старая схема не должна вернуться", () => {
     expect(pageSource).not.toMatch(/cityFilters\.length === 1/);
   });
 });
+
+describe("База лидов — страница не остаётся пустой (BUG-47)", () => {
+  it("выборка сократилась с 51 до 50 — со второй страницы возвращает на первую", async () => {
+    let total = 51;
+    apiGet.mockImplementation((url: string) => {
+      if (url.startsWith("/leads/pool/facets")) return Promise.resolve(FACETS);
+      if (url.startsWith("/leads/pool")) {
+        const page = Number(new URL(url, "http://test").searchParams.get("page") ?? 1);
+        const onPage = Math.max(0, Math.min(50, total - (page - 1) * 50));
+        return Promise.resolve({
+          items: Array.from({ length: Math.min(onPage, 1) }, () =>
+            lead(`lead-p${page}`, `Компания страница ${page}`),
+          ),
+          total,
+          page,
+          page_size: 50,
+        });
+      }
+      return Promise.resolve({ items: [], total: 0 });
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LeadsPoolPage />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Вперёд" }));
+    await waitFor(() => expect(screen.getByText(/Компания страница 2/)).toBeInTheDocument());
+
+    // Последнюю карточку забрали: на сервере их стало 50.
+    total = 50;
+    await qc.invalidateQueries({ queryKey: ["leads-pool"] });
+
+    await waitFor(() => expect(lastList().searchParams.get("page")).toBe("1"));
+    await waitFor(() => expect(screen.getByText(/Компания страница 1/)).toBeInTheDocument());
+  });
+});
