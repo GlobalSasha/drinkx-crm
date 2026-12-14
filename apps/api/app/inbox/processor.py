@@ -323,7 +323,13 @@ async def _find_company_lead(
 
     res = await session.execute(
         select(Lead.id)
-        .where(Lead.company_id == company_id, Lead.workspace_id == workspace_id)
+        .where(
+            Lead.company_id == company_id,
+            Lead.workspace_id == workspace_id,
+            # Лид в корзине или архиве письмо не получает (BUG-42).
+            Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
+        )
         .limit(2)
     )
     lead_rows = [r[0] for r in res.all()]
@@ -377,8 +383,18 @@ async def process_message(
     raw_message: dict[str, Any],
     user_id: UUID | None,
     workspace_id: UUID,
+    backfill: bool = False,
 ) -> bool:
     """Parse → dedup → route → store. Never raises.
+
+    `backfill=True` — письмо из исторической загрузки ящика (до полугода
+    назад). Оно прикрепляется к известному лиду для контекста, но живых
+    последствий нет: ни уведомлений, ни автоматизаций «Письмо от клиента»
+    (они шлют настоящие письма), ни пересчёта подсказки ИИ, ни новых лидов
+    (BUG-42).
+
+    Исходящее письмо (метка SENT) разбирается по внешним получателям из
+    `To`, а не по `From`: отправитель здесь — сам менеджер.
 
     Flow:
       1. Parse Gmail dict into headers + body.
@@ -420,15 +436,32 @@ async def process_message(
         body_preview = body[:500] if body else None
 
         # ---- Routing decision -------------------------------------------------
-        sender_domain = _domain_of(from_email)
-        has_known_company = await _company_domain_match(
-            session, domain=sender_domain, workspace_id=workspace_id
-        )
-        has_known_contact = await _contact_email_match(
-            session, email=from_email, workspace_id=workspace_id
-        )
+        # BUG-42: у исходящего письма `From` — сам менеджер. Разбирали его
+        # по этому адресу и заводили лид или контакт на менеджера. Теперь
+        # «собеседник» — внешний получатель; у входящего это отправитель.
+        if direction == "outbound":
+            counterpart_emails = [e for e in to_emails if e]
+        else:
+            counterpart_emails = [from_email] if from_email else []
+        counterpart = counterpart_emails[0] if counterpart_emails else ""
+        has_known_company = False
+        has_known_contact = False
+        # Из нескольких получателей берём первого, кого CRM уже знает.
+        for candidate in counterpart_emails[:10]:
+            known_company = await _company_domain_match(
+                session, domain=_domain_of(candidate), workspace_id=workspace_id
+            )
+            known_contact = await _contact_email_match(
+                session, email=candidate, workspace_id=workspace_id
+            )
+            if known_company or known_contact:
+                counterpart = candidate
+                has_known_company = known_company
+                has_known_contact = known_contact
+                break
+        sender_domain = _domain_of(counterpart)
         decision = route_email(
-            from_email=from_email,
+            from_email=counterpart,
             subject=subject,
             body_preview=body_preview,
             has_known_company=has_known_company,
@@ -448,8 +481,13 @@ async def process_message(
         if decision.route == "attach_to_lead":
             match = await match_email(
                 session,
-                from_email=from_email,
-                to_emails=to_emails,
+                from_email=counterpart,
+                # Адрес менеджера в сопоставлении не участвует.
+                to_emails=(
+                    [e for e in counterpart_emails if e != counterpart]
+                    if direction == "outbound"
+                    else to_emails
+                ),
                 workspace_id=workspace_id,
             )
             target_lead_id: UUID | None = (
@@ -490,7 +528,7 @@ async def process_message(
                 if match.match_type != "contact_email":
                     await _ensure_contact_for_email(
                         session,
-                        email=from_email,
+                        email=counterpart,
                         lead_id=target_lead_id,
                         workspace_id=workspace_id,
                         company_id=target_company_id,
@@ -516,7 +554,7 @@ async def process_message(
                 matched_lead = lead_res.scalar_one_or_none()
 
                 async with collect_pending_email_dispatches() as pending:
-                    if matched_lead is not None:
+                    if matched_lead is not None and not backfill:
                         await safe_evaluate_trigger(
                             session,
                             workspace_id=workspace_id,
@@ -534,6 +572,7 @@ async def process_message(
                     # manager's own action. Subject only — no body text.
                     if (
                         direction == "inbound"
+                        and not backfill
                         and matched_lead is not None
                         and matched_lead.assigned_to is not None
                     ):
@@ -573,7 +612,7 @@ async def process_message(
                 # refresh just produces a fresh suggestion that reflects
                 # the updated activity timeline. Outbound messages don't
                 # trigger — those are the manager's own actions.
-                if direction == "inbound":
+                if direction == "inbound" and not backfill:
                     try:
                         from app.scheduled.jobs import lead_agent_refresh_suggestion
 
@@ -605,6 +644,20 @@ async def process_message(
         # carries the payload directly and decides drop-vs-auto-create
         # from the AI verdict. Manager triage happens in /leads-pool
         # via the needs_review pill, not on a separate /inbox page.
+        #
+        # BUG-42: лид из письма заводим только по живому входящему. Исходящее
+        # письмо менеджера — не заявка, а историческая загрузка не должна
+        # разом наплодить сотни лидов из полугодовой переписки.
+        if direction == "outbound" or backfill:
+            bound_log.info(
+                "inbox.process_message.auto_create_skipped",
+                gmail_message_id=gmail_message_id,
+                direction=direction,
+                backfill=backfill,
+                route_reason=decision.reason,
+            )
+            return True
+
         try:
             from app.scheduled.celery_app import celery_app
 
@@ -612,7 +665,9 @@ async def process_message(
                 "app.scheduled.jobs.auto_create_lead_from_email",
                 args=[
                     str(workspace_id),
-                    str(user_id),
+                    # У общего ящика воркспейса владельца нет: строка "None"
+                    # роняла UUID(...) в задаче (BUG-42).
+                    str(user_id) if user_id is not None else None,
                     from_email or "",
                     subject or "",
                     body_preview or "",

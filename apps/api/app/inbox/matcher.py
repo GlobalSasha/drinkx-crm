@@ -57,6 +57,12 @@ class MatchResult:
         return self.lead_id is not None and self.confidence >= CONFIDENCE_THRESHOLD
 
 
+def _live_lead() -> tuple:
+    """Условия «лид жив»: не в корзине и не в архиве (сюда же попадают
+    поглощённые при слиянии). Письмо к такому лиду никто не увидит."""
+    return (Lead.deleted_at.is_(None), Lead.archived_at.is_(None))
+
+
 def _domain_of(addr: str) -> str:
     """Lowercased domain part of an email, '' if malformed."""
     if not addr or "@" not in addr:
@@ -91,6 +97,7 @@ async def match_email(
         .join(Lead, Lead.id == Contact.lead_id)
         .where(Contact.email.in_(candidates))
         .where(Lead.workspace_id == workspace_id)
+        .where(*_live_lead())
         .limit(1)
     )
     row = res.first()
@@ -105,6 +112,7 @@ async def match_email(
         select(Lead.id)
         .where(Lead.email.in_(candidates))
         .where(Lead.workspace_id == workspace_id)
+        .where(*_live_lead())
         .limit(1)
     )
     lead_id = res.scalar_one_or_none()
@@ -119,6 +127,7 @@ async def match_email(
         res = await session.execute(
             select(Lead.id)
             .where(Lead.workspace_id == workspace_id)
+            .where(*_live_lead())
             .where(Lead.website.ilike(f"%{domain}%"))
             .limit(2)
         )

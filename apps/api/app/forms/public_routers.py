@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db import get_db
 from app.forms import repositories as repo
-from app.forms.embed import generate_embed_js
+from app.forms.embed import EMBED_MARKER_KEY, generate_embed_js
 from app.forms.lead_factory import create_lead_from_submission
 from app.forms.models import FormSubmission
 from app.forms.rate_limit import check_rate_limit
@@ -114,6 +114,21 @@ def _ingest_key_ok(*, form_token: str | None, provided: str | None) -> bool:
     if not provided:
         return False
     return hmac.compare_digest(provided, form_token)
+
+
+def _missing_required_labels(form, payload: dict[str, Any]) -> list[str]:
+    """Подписи обязательных полей формы (`required: true` в fields_json),
+    которые пришли пустыми."""
+    missing: list[str] = []
+    for field in form.fields_json or []:
+        if not isinstance(field, dict) or field.get("required") is not True:
+            continue
+        key = field.get("key")
+        if not key:
+            continue
+        if not str(payload.get(key) or "").strip():
+            missing.append(str(field.get("label") or key))
+    return missing
 
 
 def _collect_email_recipients(
@@ -312,6 +327,20 @@ async def submit_form(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверный или отсутствующий ключ формы",
         )
+
+    # BUG-44: обязательные поля проверяем только у заявки из нашей
+    # встроенной формы (метку ставит embed.js). Заявки с сервера сайта
+    # приходят в свободном виде, их ключи не обязаны совпадать с полями
+    # формы — такие принимаем как раньше. Метку в базу не пишем.
+    payload = dict(payload)
+    from_embed = payload.pop(EMBED_MARKER_KEY, None) is not None
+    if from_embed:
+        missing = _missing_required_labels(form, payload)
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Заполните обязательные поля: " + ", ".join(missing),
+            )
 
     src_domain = _source_domain(request)
     utm = _extract_utm(payload)

@@ -156,6 +156,9 @@ def _make_lead_factory_env():
         # B3: default to "no duplicate found" so existing tests keep the
         # new-lead path; dedup-hit tests override this patch.
         patch.object(lf_mod, "_find_existing_lead", new=AsyncMock(return_value=None)),
+        # BUG-44: на повторной заявке фабрика ищет такой же контакт у лида.
+        # Без базы считаем, что его нет.
+        patch.object(lf_mod, "_lead_has_contact", new=AsyncMock(return_value=False)),
         patch(
             "app.pipelines.repositories.get_default_first_stage",
             new=fake_get_default_first_stage,
