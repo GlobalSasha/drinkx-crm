@@ -5,15 +5,23 @@ FROM node:22-alpine AS base
 RUN corepack enable
 
 # ---- Deps (cache layer) ----
+# Версии библиотек — строго из pnpm-lock.yaml. Он лежит в корне репозитория
+# (одна рабочая область на корень и apps/web), а контекст этого образа —
+# apps/web, поэтому корневые файлы приходят отдельным контекстом `workspace`
+# (docker-compose.yml, additional_contexts). Раньше lockfile сюда не попадал,
+# `--frozen-lockfile` падал и `|| pnpm install` молча ставил самые свежие
+# версии — так выкладка 13.12.2026 упала на только что вышедшем rollup.
+# Запасного пути больше нет: lockfile не совпал с package.json — сборка падает.
 FROM base AS deps
-WORKDIR /app
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+WORKDIR /ws
+COPY --from=workspace package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json apps/web/package.json
+RUN pnpm install --frozen-lockfile
 
 # ---- Build ----
 FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /ws /ws
+WORKDIR /ws/apps/web
 COPY . .
 
 # NEXT_PUBLIC_* must be present at build time — Next.js inlines them into the
@@ -43,10 +51,12 @@ ENV NODE_ENV=production \
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
-# Copy standalone build (next.config standalone output)
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# Copy standalone build (next.config standalone output). Корень трассировки —
+# рабочая область (next.config outputFileTracingRoot), поэтому сервер лежит в
+# standalone/apps/web, а общие node_modules — в standalone/node_modules.
+COPY --from=builder --chown=nextjs:nodejs /ws/apps/web/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /ws/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=nextjs:nodejs /ws/apps/web/public ./apps/web/public
 
 # Build-time version stamp — see the note in apps/api/Dockerfile. ARG scope is
 # per-stage, so it is re-declared here rather than inherited from the builder.
@@ -60,4 +70,4 @@ LABEL org.opencontainers.image.revision=${GIT_SHA}
 USER nextjs
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+CMD ["node", "apps/web/server.js"]
