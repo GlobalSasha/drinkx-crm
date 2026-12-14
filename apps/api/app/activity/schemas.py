@@ -31,8 +31,26 @@ class ActivityBase(BaseModel):
     gmail_message_id: str | None = None
 
 
-class ActivityCreate(ActivityBase):
-    pass
+class ActivityCreate(BaseModel):
+    """Тело POST /leads/{id}/activities — только то, что вправе задать клиент.
+
+    `file_url`, `file_kind` и `gmail_message_id` сюда не входят: их пишет
+    сервер (загрузка файла, синхронизация почты). Раньше они наследовались
+    из `ActivityBase`, и подставленный `file_url` превращался в ключ
+    хранилища, по которому выдавалась ссылка на чужой файл (BUG-01).
+    """
+
+    type: str
+    payload_json: dict = Field(default_factory=dict)
+    task_due_at: datetime | None = None
+    assignee_user_id: UUID | None = None
+    reminder_trigger_at: datetime | None = None
+    channel: str | None = None
+    direction: str | None = None
+    subject: str | None = None
+    body: str | None = None
+    from_identifier: str | None = None
+    to_identifier: str | None = None
 
 
 class TaskUpdateIn(BaseModel):

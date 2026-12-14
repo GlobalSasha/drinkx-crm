@@ -20,6 +20,7 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.models import User
 from app.leads.deal_items import set_deal_items
 from app.leads.models import Lead
 
@@ -73,6 +74,10 @@ class MergeError(Exception):
     """Raised when a merge request is invalid (no master / no valid duplicates)."""
 
 
+class MergeForbidden(Exception):
+    """Среди дублей есть лид, которым вызывающий не вправе распоряжаться."""
+
+
 async def merge_leads(
     db: AsyncSession,
     *,
@@ -80,6 +85,7 @@ async def merge_leads(
     master_id: uuid.UUID,
     duplicate_ids: list[uuid.UUID],
     user_id: uuid.UUID | None = None,
+    actor: User | None = None,
 ) -> Lead:
     """Merge duplicate leads into `master_id` — Odoo `_merge_opportunity` pattern.
 
@@ -121,6 +127,14 @@ async def merge_leads(
     )
     if not dups:
         raise MergeError("no valid duplicates to merge")
+    # Страж роутера проверил только основной лид из пути. Дубли приходят в
+    # теле запроса, и без этой проверки менеджер вливал в свою карточку
+    # чужие лиды и лиды из общей базы — с контактами и перепиской (BUG-03).
+    if actor is not None and actor.role not in ("admin", "head"):
+        from app.leads.access import may_manage_lead
+
+        if not all(may_manage_lead(actor, d) for d in dups):
+            raise MergeForbidden("duplicate lead is not yours to merge")
 
     real_dup_ids = [d.id for d in dups]
 

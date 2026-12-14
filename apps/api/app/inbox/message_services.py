@@ -35,7 +35,7 @@ from app.inbox.schemas import (
     OutboundMessage,
     WebhookPayload,
 )
-from app.auth.models import Workspace
+from app.auth.models import User, Workspace
 from app.leads.models import Lead
 
 log = structlog.get_logger()
@@ -43,6 +43,10 @@ log = structlog.get_logger()
 
 class InboxMessageNotFound(Exception):
     pass
+
+
+class InboxMessageForbidden(Exception):
+    """Сообщение или лид не принадлежат вызывающему."""
 
 
 class InboxMessageBadRequest(Exception):
@@ -590,6 +594,7 @@ async def assign(
     workspace_id: UUID,
     message_id: UUID,
     lead_id: UUID,
+    user: User,
 ) -> InboxMessage:
     res = await session.execute(
         select(InboxMessage)
@@ -601,12 +606,25 @@ async def assign(
         raise InboxMessageNotFound(str(message_id))
 
     lead_res = await session.execute(
-        select(Lead.id)
+        select(Lead)
         .where(Lead.id == lead_id)
         .where(Lead.workspace_id == workspace_id)
+        .where(Lead.deleted_at.is_(None))
+        .where(Lead.archived_at.is_(None))
     )
-    if lead_res.scalar_one_or_none() is None:
+    target_lead = lead_res.scalar_one_or_none()
+    if target_lead is None:
         raise InboxMessageBadRequest(f"lead {lead_id} not in workspace")
+
+    # Раньше сверялось только рабочее пространство, и менеджер переносил
+    # чужое сообщение с расшифровкой звонка на свой лид (BUG-04). Менеджер
+    # привязывает только ничьи сообщения и только к своему лиду; перенос
+    # уже привязанного — за руководителем и админом.
+    if user.role not in ("admin", "head"):
+        from app.leads.access import may_manage_lead
+
+        if msg.lead_id is not None or not may_manage_lead(user, target_lead):
+            raise InboxMessageForbidden(str(message_id))
 
     msg.lead_id = lead_id
     await session.commit()

@@ -114,28 +114,30 @@ async def test_create_reminder_activity(db, workspace, user):
 
 
 @skip_no_pg
-async def test_create_file_activity(db, workspace, user):
+async def test_file_activity_cannot_be_created_directly(db, workspace, user):
+    """Файл появляется только через загрузку: `file_url` — ключ хранилища,
+    и принятый от клиента он открывал чужие файлы (план 028, BUG-01)."""
     lead = await _make_lead(db, workspace.id)
     from app.activity import services
 
-    activity = await services.create_activity(
-        db, workspace.id, lead.id, user,
-        {"type": "file", "payload_json": {}, "file_url": "https://s3/file.pdf", "file_kind": "pdf"},
-    )
-    assert activity.type == "file"
-    assert activity.file_url == "https://s3/file.pdf"
+    with pytest.raises(ValueError, match="cannot be created directly"):
+        await services.create_activity(
+            db, workspace.id, lead.id, user,
+            {"type": "file", "payload_json": {}, "file_url": "https://s3/file.pdf", "file_kind": "pdf"},
+        )
 
 
 @skip_no_pg
-async def test_create_system_activity(db, workspace, user):
+async def test_system_activity_cannot_be_created_directly(db, workspace, user):
+    """Системные строки пишет сервер, а не клиент (план 028, BUG-01)."""
     lead = await _make_lead(db, workspace.id)
     from app.activity import services
 
-    activity = await services.create_activity(
-        db, workspace.id, lead.id, user,
-        {"type": "system", "payload_json": {"event": "lead_created"}},
-    )
-    assert activity.type == "system"
+    with pytest.raises(ValueError, match="cannot be created directly"):
+        await services.create_activity(
+            db, workspace.id, lead.id, user,
+            {"type": "system", "payload_json": {"event": "lead_created"}},
+        )
 
 
 @skip_no_pg

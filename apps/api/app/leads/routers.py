@@ -442,7 +442,14 @@ async def lead_duplicates(
     lead = await get_by_id(db, lead_id, user.workspace_id)
     if lead is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
-    return await find_duplicates(db, lead)  # type: ignore[return-value]
+    candidates = await find_duplicates(db, lead)
+    if user.role not in ("admin", "head"):
+        # Менеджеру — только свои: карточки коллег и общей базы ему не видны
+        # нигде, и подсказка о дублях не должна их раскрывать (BUG-03).
+        from app.leads.access import may_manage_lead
+
+        candidates = [c for c in candidates if may_manage_lead(user, c)]
+    return candidates  # type: ignore[return-value]
 
 
 @router.post("/{lead_id}/merge", response_model=LeadOut)
@@ -458,7 +465,7 @@ async def merge_lead_duplicates(
     master's empty fields, archives the duplicates with merged_into_id set —
     soft and reversible. Never auto-runs.
     """
-    from app.leads.dedup import MergeError, merge_leads
+    from app.leads.dedup import MergeError, MergeForbidden, merge_leads
 
     try:
         master = await merge_leads(
@@ -467,6 +474,12 @@ async def merge_lead_duplicates(
             master_id=lead_id,
             duplicate_ids=payload.duplicate_ids,
             user_id=user.id,
+            actor=user,
+        )
+    except MergeForbidden:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Объединять можно только свои лиды",
         )
     except MergeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

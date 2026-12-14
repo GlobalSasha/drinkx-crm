@@ -323,7 +323,10 @@ async def download(
     )
     if activity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="file not found")
-    url = await svc.signed_download_url(activity)
+    try:
+        url = await svc.signed_download_url(activity, workspace_id=user.workspace_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="file not found")
     return DownloadOut(url=url, expires_in=300)
 
 
@@ -341,5 +344,8 @@ async def delete(
     )
     if activity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="file not found")
-    await svc.delete_file_activity(db, activity)
+    try:
+        await svc.delete_file_activity(db, activity, workspace_id=user.workspace_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="file not found")
     await db.commit()

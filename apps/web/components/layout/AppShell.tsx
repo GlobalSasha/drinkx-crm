@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { clsx } from "clsx";
 import { Bell, CheckSquare, Home, Menu, Users, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutEverywhere } from "@/lib/sign-out";
 import type { User } from "@supabase/supabase-js";
 import { NotificationsDrawer } from "@/components/notifications/NotificationsDrawer";
 import {
@@ -21,7 +23,7 @@ import { useDesktopNotifications } from "@/lib/desktop-notifications";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -48,9 +50,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   async function handleSignOut() {
-    const supabase = getSupabaseBrowserClient();
-    await supabase.auth.signOut();
-    router.push("/sign-in");
+    try {
+      await signOutEverywhere(queryClient);
+    } finally {
+      // Полная перезагрузка, а не router.push: вместе со страницей уходят
+      // и клиентские сторы с данными прежнего пользователя.
+      window.location.assign("/sign-in");
+    }
   }
 
   // Stable ref so SidebarNavContainer's items useMemo doesn't rebuild
