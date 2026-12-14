@@ -19,6 +19,7 @@ import json
 import re
 import zipfile
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Iterable
 
 import yaml
@@ -61,6 +62,16 @@ def _join_tags(tags: Any) -> str:
     return str(tags)
 
 
+def _number(value: Any) -> Any:
+    """Decimal → float, пусто → "". `Numeric`-колонки приходят из базы как
+    `Decimal`, а его не умеют ни `json.dumps`, ни `yaml.safe_dump`."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, Decimal):
+        return float(value)
+    return value
+
+
 def _isoformat(value: Any) -> str:
     if value is None:
         return ""
@@ -101,7 +112,7 @@ def leads_to_rows(
             "phone": getattr(lead, "phone", "") or "",
             "website": getattr(lead, "website", "") or "",
             "inn": getattr(lead, "inn", "") or "",
-            "deal_amount": getattr(lead, "deal_amount", "") or "",
+            "deal_amount": _number(getattr(lead, "deal_amount", None)),
             "priority": getattr(lead, "priority", "") or "",
             "deal_type": getattr(lead, "deal_type", "") or "",
             "source": getattr(lead, "source", "") or "",

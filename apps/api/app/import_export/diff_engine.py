@@ -82,7 +82,12 @@ async def _batch_load_candidates(
 
     base = (
         lambda: select(Lead)
-        .where(Lead.workspace_id == workspace_id)
+        .where(
+            Lead.workspace_id == workspace_id,
+            # В корзине и поглощённые слиянием — не цель для обновления.
+            Lead.deleted_at.is_(None),
+            Lead.archived_at.is_(None),
+        )
         .options(selectinload(Lead.contacts))
     )
 
@@ -504,8 +509,24 @@ async def apply_diff_item(
     # action == 'update'
     if item.lead_id is None:
         return False
-    lead = await session.get(Lead, UUID(item.lead_id))
-    if lead is None or lead.workspace_id != workspace_id:
+    # `contacts` грузим сразу: ниже по нему идут `contacts.add` и
+    # `contacts.update_by_email`, а ленивая подгрузка в async-сессии падает
+    # с MissingGreenlet. `populate_existing` — карточка могла уже лежать в
+    # сессии без контактов (её читает проверка доступа в worker'е).
+    lead = (
+        await session.execute(
+            select(Lead)
+            .options(selectinload(Lead.contacts))
+            .where(
+                Lead.id == UUID(item.lead_id),
+                Lead.workspace_id == workspace_id,
+                Lead.deleted_at.is_(None),
+                Lead.archived_at.is_(None),
+            )
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if lead is None:
         return False
 
     # ai_data + tags first (cheap, in-memory mutations)

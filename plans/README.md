@@ -384,7 +384,7 @@ Plans **`028`–`037`**. Unified English spec for Claude Code: `plans/CLAUDE_COD
 | 028 | Close storage `file_url` forgery, `/kp` auth bypass, merge/inbox IDOR, logout push/cache leak & redirects | security | P0 | M | LOW | — | TODO |
 | 030 | Fix Lead Card silent `deal_amount` wipe, custom-field crash, `needs_review` no-op, frozen `useMoveStage`, 409 gate envelope & `company_id` | bug | P0 | S | LOW | — | TODO |
 | 031 | Fix КП permanent lockout, multi-LPR 500, `DealPatchIn` bricking, webform truncation lead loss, stage bypasses & feed sort/cursor 500s | bug | P1 | M | MED | coord. 030 (`leads/schemas.py`) | TODO |
-| 032 | Fix Celery closed-loop Redis/DB crashes, enrichment/import `MissingGreenlet`, `diff_engine` lazy-load, JSON/YAML `Decimal` export & `base_update` kwargs | bug | P1 | M | MED | — | TODO |
+| 032 | Fix Celery closed-loop Redis/DB crashes, enrichment/import `MissingGreenlet`, `diff_engine` lazy-load, JSON/YAML `Decimal` export & `base_update` kwargs | bug | P1 | M | MED | — | DONE (branch `fix/032-celery-async-enrichment-import-export`, PR open on top of #290 — not merged) |
 | 033 | Exclude trashed/merged leads everywhere, complete `merge_leads` child migration + `commercial_model`, user-delete pool filter & claim/transfer races | bug | P1 | M | MED | coord. 028 (`leads/dedup.py`) | TODO |
 | 029 | Enforce company/forms access control, escape form email HTML, fix Plan 014 prompt-fence bypass, SSRF/ZipSlip/JWKS throttling | security | P1 | M | MED | — | TODO |
 | 034 | Split sale vs rental in Potential Budget & Lead Card header, fix `stage-dwell` `rot_days`, budget suggestion expiry, blank-comment queue starvation & digest overwrite | bug | P1 | M | LOW | — | TODO |

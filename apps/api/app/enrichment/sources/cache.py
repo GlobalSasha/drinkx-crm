@@ -1,9 +1,10 @@
 """Tiny async Redis cache for source results."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
-from functools import lru_cache
+import weakref
 from typing import Any
 
 import redis.asyncio as redis_asyncio
@@ -17,10 +18,36 @@ _CACHE_TTL_SECONDS = 24 * 60 * 60  # 24h, per ARCHITECTURE.md
 _CACHE_PREFIX = "enrich"
 
 
-@lru_cache(maxsize=1)
+# One client per event loop, not one per process. A Celery task runs in its
+# own `asyncio.run(...)`; a client cached for the whole process keeps
+# connections bound to the first task's loop, and every later task in the same
+# worker child dies with "Event loop is closed" — which the fail-closed AI
+# budget guard then reads as "no budget".
+_CLIENTS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, redis_asyncio.Redis]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
 def get_redis() -> redis_asyncio.Redis:
-    """Module-level Redis client. Reused across requests."""
-    return redis_asyncio.from_url(get_settings().redis_url, decode_responses=True)
+    """Redis client of the running event loop. Reused across requests."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # No loop yet (sync caller): nothing to key on, hand out a fresh one.
+        return redis_asyncio.from_url(get_settings().redis_url, decode_responses=True)
+    # The client's connections reference their loop, so a closed loop would
+    # never be garbage-collected out of the weak dict on its own.
+    for dead in [lp for lp in _CLIENTS if lp.is_closed()]:
+        _CLIENTS.pop(dead, None)
+    client = _CLIENTS.get(loop)
+    if client is None:
+        client = redis_asyncio.from_url(get_settings().redis_url, decode_responses=True)
+        _CLIENTS[loop] = client
+    return client
+
+
+# Kept from the `lru_cache` days so callers and tests can still reset it.
+get_redis.cache_clear = _CLIENTS.clear  # type: ignore[attr-defined]
 
 
 def _cache_key(source: str, query: str) -> str:

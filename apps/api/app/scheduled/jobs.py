@@ -458,6 +458,19 @@ def extract_task_file_content(activity_id: str) -> dict:
     return asyncio.run(_core())
 
 
+async def _reload_after_failure(session, model, pk):
+    """Roll back what the failed work left open and re-read one row by id.
+
+    Two traps this closes, both of which left jobs stuck at `running`:
+    a commit on a transaction the database already aborted raises
+    PendingRollbackError, and `rollback()` expires every ORM object, so
+    touching the old `job` afterwards raises MissingGreenlet.
+    Returns None if the row is gone.
+    """
+    await session.rollback()
+    return await session.get(model, pk)
+
+
 def _build_task_engine_and_factory():
     """Each Celery task needs its own engine because asyncio.run() creates a
     fresh event loop per invocation, while asyncpg connections are bound to
@@ -905,6 +918,10 @@ async def _run_bulk_update(job_id: UUID) -> dict:
                             workspace_id=workspace_id,
                             user_id=user_id,
                         )
+                        # Flush here so a bad row fails inside its own
+                        # `try`, not in the `finally` commit below, where
+                        # it would abort the whole job.
+                        await session.flush()
                         if ok:
                             job.succeeded += 1
                         else:
@@ -919,9 +936,9 @@ async def _run_bulk_update(job_id: UUID) -> dict:
                             ))
                             job.failed += 1
                 except Exception as exc:
-                    await session.rollback()
+                    job = await _reload_after_failure(session, ImportJob, job_id)
                     session.add(ImportError(
-                        job_id=job.id,
+                        job_id=job_id,
                         row_number=idx,
                         field="",
                         message=f"{type(exc).__name__}: {exc}"[:1000],
@@ -951,6 +968,7 @@ async def _run_bulk_update(job_id: UUID) -> dict:
             }
     except Exception as exc:
         log.exception("run_bulk_update.failed", job_id=str(job_id))
+        await _fail_import_job(factory, job_id, exc)
         return {"job": "run_bulk_update", "error": f"{type(exc).__name__}: {exc}"}
     finally:
         await engine.dispose()
@@ -1004,6 +1022,8 @@ async def _run_export(job_id: UUID) -> dict:
 
             job.status = ExportJobStatus.running.value
             await session.commit()
+            export_workspace_id = job.workspace_id
+            export_format = job.format
 
             try:
                 filters = dict(job.filters_json or {})
@@ -1029,7 +1049,7 @@ async def _run_export(job_id: UUID) -> dict:
                 selection = LeadSelection.from_json(filters)
                 try:
                     conds = await selection_conditions(
-                        session, selection, job.workspace_id
+                        session, selection, export_workspace_id
                     )
                     stmt = (
                         select(Lead).where(*conds).order_by(*selection_order_by())
@@ -1055,7 +1075,7 @@ async def _run_export(job_id: UUID) -> dict:
                     )
                     user_email_lookup = {uid: email for uid, email in u_res.all()}
 
-                fmt = job.format
+                fmt = export_format
                 if fmt == ExportJobFormat.md_zip.value:
                     payload = export_md_zip(
                         leads,
@@ -1094,10 +1114,12 @@ async def _run_export(job_id: UUID) -> dict:
                 }
             except Exception as exc:
                 log.exception("run_export.failed", job_id=str(job_id))
-                job.status = ExportJobStatus.failed.value
-                job.error = f"{type(exc).__name__}: {exc}"[:1000]
-                job.finished_at = datetime.now(tz=_tz.utc)
-                await session.commit()
+                job = await _reload_after_failure(session, ExportJob, job_id)
+                if job is not None:
+                    job.status = ExportJobStatus.failed.value
+                    job.error = f"{type(exc).__name__}: {exc}"[:1000]
+                    job.finished_at = datetime.now(tz=_tz.utc)
+                    await session.commit()
                 return {
                     "job": "run_export",
                     "error": f"{type(exc).__name__}: {exc}",
@@ -1315,13 +1337,17 @@ async def _run_bulk_import(job_id: UUID) -> dict:
                             )
                         )
 
+                    # Flush here so a bad row fails inside its own `try`,
+                    # not in the `finally` commit below, where it would
+                    # abort the whole job.
+                    await session.flush()
                     job.succeeded += 1
                 except Exception as exc:
                     # Roll back this row only, don't poison subsequent rows.
-                    await session.rollback()
+                    job = await _reload_after_failure(session, ImportJob, job_id)
                     session.add(
                         ImportError(
-                            job_id=job.id,
+                            job_id=job_id,
                             row_number=i,
                             field="",
                             message=f"{type(exc).__name__}: {exc}"[:1000],
@@ -1352,9 +1378,31 @@ async def _run_bulk_import(job_id: UUID) -> dict:
             }
     except Exception as exc:
         log.exception("bulk_import_run.failed", job_id=str(job_id))
+        await _fail_import_job(factory, job_id, exc)
         return {"job": "bulk_import_run", "error": f"{type(exc).__name__}: {exc}"}
     finally:
         await engine.dispose()
+
+
+async def _fail_import_job(factory, job_id: UUID, exc: Exception) -> None:
+    """Mark an ImportJob failed after its run died outside the per-row
+    handling. A fresh session: the one the run used may be unusable, and
+    without this the job stays `running` forever. Never raises."""
+    from datetime import datetime as _dt, timezone as _tz
+
+    from app.import_export.models import ImportJob, ImportJobStatus
+
+    try:
+        async with factory() as session:
+            job = await session.get(ImportJob, job_id)
+            if job is None or job.status != ImportJobStatus.running.value:
+                return
+            job.status = ImportJobStatus.failed.value
+            job.error_summary = f"{type(exc).__name__}: {exc}"[:1000]
+            job.finished_at = _dt.now(tz=_tz.utc)
+            await session.commit()
+    except Exception:
+        log.exception("import_job.mark_failed_failed", job_id=str(job_id))
 
 
 async def _run_gmail_history_sync(user_id: UUID) -> dict:
@@ -1376,19 +1424,23 @@ async def _run_gmail_history_sync(user_id: UUID) -> dict:
             )
             session.add(audit)
             await session.commit()
+            audit_id = audit.id
 
             try:
                 affected = await history_sync_for_user(session, user_id=user_id)
                 audit.status = "succeeded"
             except Exception as e:
                 error = f"{type(e).__name__}: {e}"
-                audit.status = "failed"
-                audit.error = error[:2000]
                 log.exception("gmail_history_sync.failed", user_id=str(user_id))
+                audit = await _reload_after_failure(session, ScheduledJob, audit_id)
+                if audit is not None:
+                    audit.status = "failed"
+                    audit.error = error[:2000]
             finally:
-                audit.affected_count = affected
-                audit.finished_at = datetime.now(timezone.utc)
-                await session.commit()
+                if audit is not None:
+                    audit.affected_count = affected
+                    audit.finished_at = datetime.now(timezone.utc)
+                    await session.commit()
     finally:
         await engine.dispose()
 
@@ -1461,19 +1513,23 @@ async def _run(job_name: str, async_core) -> dict:
             )
             session.add(audit)
             await session.commit()
+            audit_id = audit.id
 
             try:
                 affected = await async_core(session)
                 audit.status = "succeeded"
             except Exception as e:
                 error = f"{type(e).__name__}: {e}"
-                audit.status = "failed"
-                audit.error = error[:2000]
                 log.exception("scheduled.failed", job=job_name)
+                audit = await _reload_after_failure(session, ScheduledJob, audit_id)
+                if audit is not None:
+                    audit.status = "failed"
+                    audit.error = error[:2000]
             finally:
-                audit.affected_count = affected
-                audit.finished_at = datetime.now(timezone.utc)
-                await session.commit()
+                if audit is not None:
+                    audit.affected_count = affected
+                    audit.finished_at = datetime.now(timezone.utc)
+                    await session.commit()
     finally:
         await engine.dispose()
 
