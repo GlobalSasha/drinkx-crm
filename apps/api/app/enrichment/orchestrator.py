@@ -530,6 +530,12 @@ async def _materialise_found_contacts(
     return created
 
 
+NO_SOURCES_ERROR = (
+    "Не нашлось сведений о компании: поиск, вакансии и сайт ничего не дали. "
+    "Сведения карточки сохранены."
+)
+
+
 def _collect_sources_used(
     brave_results: list[SourceResult],
     hh_result: SourceResult,
@@ -739,6 +745,12 @@ async def run_enrichment(
                 web_result = r
 
         sources_used = _collect_sources_used(brave_results, hh_result, web_result)
+        # Без единого источника о самой компании (поиск, вакансии, сайт) ИИ
+        # писал справку из одного названия — по сути выдумывал. Останавливаемся
+        # до вызова модели: карточка не трогается, деньги не тратятся.
+        # Отраслевые новости (RSS) — про сегмент, не про компанию, не считаются.
+        if not sources_used:
+            raise ValueError(NO_SOURCES_ERROR)
         if rss_items and "rss" not in sources_used:
             sources_used.append("rss")
 
@@ -798,19 +810,19 @@ async def run_enrichment(
         if research_output == ResearchOutput():
             raise ValueError("AI вернул пустой результат. Сведения карточки сохранены; повторите обогащение.")
 
-        # Merge sources_used from LLM output with our observed list
-        if research_output.sources_used:
-            for s in research_output.sources_used:
-                if s not in sources_used:
-                    sources_used.append(s)
-        else:
-            research_output = research_output.model_copy(update={"sources_used": sources_used})
+        # Источники — только те, что CRM действительно получила. Свой список
+        # модель пишет сама и может приписать то, чего не было (например,
+        # «hh», когда HH.ru отказал), поэтому его не подмешиваем.
+        research_output = research_output.model_copy(update={"sources_used": sources_used})
 
         # --- Step 6: Persist ---
         duration_ms = int((time.perf_counter() - wall_start) * 1000)
 
         new_dump = research_output.model_dump()
-        if mode == "append" and lead.ai_data:
+        # Ночное «освежение» (lightweight) тоже только дополняет пустое: у него
+        # меньше источников, чем у ручного запуска, и затирать им прежнюю
+        # справку нельзя.
+        if mode in ("append", "lightweight") and lead.ai_data:
             lead.ai_data = _merge_append_only(lead.ai_data, new_dump)
             bound_log.info(
                 "enrichment.merged_append",
@@ -820,7 +832,7 @@ async def run_enrichment(
             lead.ai_data = new_dump
         if research_output.fit_score and research_output.fit_score > 0:
             # Append mode: only fill if column is null/zero — matches semantics.
-            if mode != "append" or not lead.fit_score:
+            if mode not in ("append", "lightweight") or not lead.fit_score:
                 lead.fit_score = research_output.fit_score
 
         # Focused second LLM call — extract named people from the raw sources.

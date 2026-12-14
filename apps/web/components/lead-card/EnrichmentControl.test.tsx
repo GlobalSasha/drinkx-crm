@@ -29,6 +29,12 @@ describe("AI в карточке", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Прежние сведения сохранены");
     expect(screen.getByRole("button", { name: "Дополнить через AI" })).toBeEnabled();
   });
+  it("если ничего не нашлось, прямо говорит об этом и советует вписать сайт", () => {
+    latest.mockReturnValue({ data: { status: "failed", error: "ValueError: Не нашлось сведений о компании: поиск, вакансии и сайт ничего не дали." } });
+    render(<EnrichmentControl leadId="lead-1" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("AI не нашёл о компании ничего");
+    expect(screen.getByRole("alert")).toHaveTextContent("Впишите сайт компании");
+  });
   it("при недоступном статусе сначала предлагает проверить его", () => {
     const refetch = vi.fn();
     latest.mockReturnValue({ isError: true, refetch });

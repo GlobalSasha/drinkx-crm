@@ -233,6 +233,9 @@ def _valid_research_json(**overrides) -> str:
     return json.dumps(data)
 
 
+_BRAVE_ITEM = [{"title": "X", "url": "u", "description": "d"}]
+
+
 def _sr(source: str, items: list | None = None) -> SourceResult:
     return SourceResult(source=source, query="q", items=items or [], error="")
 
@@ -280,7 +283,7 @@ async def test_run_enrichment_preserves_card_on_unusable_json(monkeypatch, respo
     db = _make_db(run, lead)
 
     completion = CompletionResult(text=response, model="m", provider="mimo", prompt_tokens=1, completion_tokens=1, cost_usd=0.0)
-    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave")))
+    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave", _BRAVE_ITEM)))
     monkeypatch.setattr("app.enrichment.orchestrator.HHRu.fetch", AsyncMock(return_value=_sr("hh")))
     monkeypatch.setattr("app.enrichment.orchestrator.complete_with_fallback", AsyncMock(return_value=completion))
 
@@ -299,7 +302,7 @@ async def test_run_enrichment_marks_failed_when_provider_chain_exhausted(monkeyp
     lead = _make_lead()
     db = _make_db(run, lead)
 
-    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave")))
+    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave", _BRAVE_ITEM)))
     monkeypatch.setattr("app.enrichment.orchestrator.HHRu.fetch", AsyncMock(return_value=_sr("hh")))
     monkeypatch.setattr(
         "app.enrichment.orchestrator.complete_with_fallback",
@@ -373,6 +376,72 @@ async def test_run_enrichment_aggregates_sources_used(monkeypatch):
     assert "brave" in run.sources_used
     assert "hh" in run.sources_used
     assert "web_fetch" in run.sources_used
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["append", "lightweight", "full"])
+async def test_no_sources_keeps_card_and_skips_llm(monkeypatch, mode):
+    """Поиск, вакансии и сайт пусты → модель не вызывается, справка не пишется."""
+    run = _make_run()
+    lead = _make_lead(website=None)
+    previous = {"company_profile": "Исходное описание"}
+    lead.ai_data = previous.copy()
+    lead.fit_score = 6.0
+    db = _make_db(run, lead)
+    llm = AsyncMock()
+
+    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave")))
+    monkeypatch.setattr("app.enrichment.orchestrator.HHRu.fetch", AsyncMock(return_value=SourceResult(source="hh", query="q", error="403")))
+    monkeypatch.setattr("app.enrichment.orchestrator.complete_with_fallback", llm)
+
+    await run_enrichment(db=db, run_id=run.id, mode=mode)
+
+    llm.assert_not_called()
+    assert run.status == "failed"
+    assert "Не нашлось сведений о компании" in run.error
+    assert lead.ai_data == previous
+    assert lead.fit_score == 6.0
+
+
+@pytest.mark.asyncio
+async def test_sources_used_ignores_what_the_model_claims(monkeypatch):
+    """Модель пишет «hh», хотя HH.ru отказал, — в источники это не попадает."""
+    run = _make_run()
+    lead = _make_lead()
+    db = _make_db(run, lead)
+    completion = CompletionResult(text=_valid_research_json(**{"sources_used": ["brave", "hh", "web"]}), model="m", provider="mimo", prompt_tokens=1, completion_tokens=1, cost_usd=0.0)
+
+    monkeypatch.setattr("app.enrichment.orchestrator.BraveSearch.fetch", AsyncMock(return_value=_sr("brave", _BRAVE_ITEM)))
+    monkeypatch.setattr("app.enrichment.orchestrator.HHRu.fetch", AsyncMock(return_value=SourceResult(source="hh", query="q", error="403")))
+    monkeypatch.setattr("app.enrichment.orchestrator.complete_with_fallback", AsyncMock(return_value=completion))
+
+    await run_enrichment(db=db, run_id=run.id, mode="append")
+
+    assert run.status == "succeeded"
+    assert run.sources_used == ["brave"]
+    assert lead.ai_data["sources_used"] == ["brave"]
+
+
+@pytest.mark.asyncio
+async def test_lightweight_only_fills_empty_fields(monkeypatch):
+    """Ночное освежение не затирает уже записанную справку и оценку."""
+    run = _make_run()
+    lead = _make_lead(website="https://example.com")
+    lead.ai_data = {"company_profile": "Справка менеджера", "network_scale": ""}
+    lead.fit_score = 8.0
+    db = _make_db(run, lead)
+    completion = CompletionResult(text=_valid_research_json(), model="m", provider="mimo", prompt_tokens=1, completion_tokens=1, cost_usd=0.0)
+
+    monkeypatch.setattr("app.enrichment.orchestrator.HHRu.fetch", AsyncMock(return_value=_sr("hh")))
+    monkeypatch.setattr("app.enrichment.orchestrator.WebFetch.fetch", AsyncMock(return_value=_sr("web_fetch", [{"url": "https://example.com", "title": "E", "text": "t", "status": 200, "content_type": "text/html"}])))
+    monkeypatch.setattr("app.enrichment.orchestrator.complete_with_fallback", AsyncMock(return_value=completion))
+
+    await run_enrichment(db=db, run_id=run.id, mode="lightweight")
+
+    assert run.status == "succeeded"
+    assert lead.ai_data["company_profile"] == "Справка менеджера"
+    assert lead.ai_data["network_scale"] == "50-200"
+    assert lead.fit_score == 8.0
 
 
 # ---------------------------------------------------------------------------
