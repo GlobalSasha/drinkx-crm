@@ -328,6 +328,8 @@ export interface BudgetSuggestion {
   quantity: number | null;
   close_month: string | null;
   quote: string;
+  /** Когда написан комментарий с цитатой; у старых подсказок нет. */
+  quote_at?: string | null;
 }
 
 export interface CompanyDigest {

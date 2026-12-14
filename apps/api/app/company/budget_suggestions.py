@@ -150,11 +150,17 @@ async def store_suggestions(
             dropped += 1
             continue
         q = _collapse(quote)
-        # the worker saw scrubbed text, so a quote may match either form
-        if not any(
-            q in _collapse(c["raw"]) or q in _collapse(scrub(c["raw"]))
-            for c in comments.get(item.lead_id, [])
-        ):
+        # the worker saw scrubbed text, so a quote may match either form;
+        # comments are newest first, so this is the latest one that says it
+        source = next(
+            (
+                c
+                for c in comments.get(item.lead_id, [])
+                if q in _collapse(c["raw"]) or q in _collapse(scrub(c["raw"]))
+            ),
+            None,
+        )
+        if source is None:
             dropped += 1
             continue
 
@@ -170,9 +176,14 @@ async def store_suggestions(
             m = item.close_month.replace(day=1)
             if m >= this_month:
                 close_month = m
+        # Количество — только если в карточке его ещё нет (как и сумма, и
+        # месяц): иначе подсказка спорит с карточкой, а «Принять» всё равно
+        # ничего не запишет.
         quantity = (
             item.quantity
-            if item.quantity is not None and 1 <= item.quantity <= MAX_QUANTITY
+            if item.quantity is not None
+            and 1 <= item.quantity <= MAX_QUANTITY
+            and not lead.deal_quantity
             else None
         )
         if amount is None and close_month is None and quantity is None:
@@ -194,6 +205,7 @@ async def store_suggestions(
                 quantity=quantity,
                 close_month=close_month,
                 quote=quote,
+                quote_at=source["at"],
             )
         )
         seen.add(item.lead_id)

@@ -229,6 +229,22 @@ export function suggestionFacts(sg: BudgetSuggestion, now = new Date()): string 
   return parts.join(" · ");
 }
 
+/** Комментарий старше этого — повод проверить, не поменялось ли всё с тех пор. */
+const STALE_QUOTE_DAYS = 60;
+
+/** «из комментария 8 июля 2026» + давно ли. Без даты (старые подсказки) — null. */
+export function quoteAge(iso: string | null | undefined, now = new Date()): { text: string; stale: boolean } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+  const days = Math.floor((now.getTime() - d.getTime()) / 86_400_000);
+  return { text: `из комментария ${date}`, stale: days > STALE_QUOTE_DAYS };
+}
+
 function Suggestions({ data }: { data: CompanyBudget }) {
   const items = data.suggestions ?? [];
   const decide = useDecideBudgetSuggestion();
@@ -262,6 +278,16 @@ function Suggestions({ data }: { data: CompanyBudget }) {
               <div className="min-w-0">
                 <p className="type-body text-brand-primary tabular-nums">{suggestionFacts(sg)}</p>
                 <p className="type-caption text-brand-muted mt-1">«{sg.quote}»</p>
+                {(() => {
+                  const age = quoteAge(sg.quote_at);
+                  if (!age) return null;
+                  return (
+                    <p className={`type-caption mt-1 ${age.stale ? "text-brand-muted-strong font-semibold" : "text-brand-muted"}`}>
+                      {age.text}
+                      {age.stale && " — давно, проверьте, актуально ли"}
+                    </p>
+                  );
+                })()}
               </div>
               <div className="flex items-start gap-2">
                 <Button

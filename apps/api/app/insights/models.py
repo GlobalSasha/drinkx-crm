@@ -95,6 +95,8 @@ class BudgetSuggestion(Base, UUIDPrimaryKeyMixin):
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     close_month: Mapped[date | None] = mapped_column(Date, nullable=True)
     quote: Mapped[str] = mapped_column(Text, nullable=False)
+    # Когда написан комментарий с цитатой: по нему видно, свежая ли подсказка.
+    quote_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # "pending" | "accepted" | "dismissed"
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="pending", server_default="pending"

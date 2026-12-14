@@ -252,6 +252,8 @@ class BudgetSuggestionOut(BaseModel):
     quantity: int | None = None
     close_month: date | None = None
     quote: str = ""
+    # Когда написан комментарий с цитатой; у старых подсказок пусто.
+    quote_at: datetime | None = None
 
 
 class BudgetSuggestionDecisionOut(BaseModel):
