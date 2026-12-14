@@ -11,6 +11,7 @@ vi.mock("@/lib/hooks/use-lead-v2", () => ({
 vi.mock("@/lib/hooks/use-lead", () => ({
   useUpdateLead: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/hooks/use-products", () => ({ useProducts: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/use-pipelines", () => ({ usePipelines: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-users", () => ({ useUsers: () => ({ data: undefined }) }));

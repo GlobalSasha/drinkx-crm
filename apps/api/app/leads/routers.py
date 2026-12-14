@@ -921,7 +921,8 @@ async def patch_deal(
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> LeadOut:
     """Partial update of the deal-value strip (commercial model, sum,
-    quantity, equipment, brand). Empty `deal_equipment` normalises to NULL."""
+    equipment items, brand). `deal_items` replaces the whole list; the old
+    deal_quantity / deal_equipment pair still edits a single item."""
     try:
         lead = await services.patch_deal_fields(
             db,
@@ -934,9 +935,15 @@ async def patch_deal(
             deal_quantity=payload.deal_quantity,
             deal_equipment=payload.deal_equipment,
             deal_brand=payload.deal_brand,
+            deal_items=payload.deal_items,
         )
     except LeadNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+    except services.DealItemsAmbiguous:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="У лида несколько позиций — передайте deal_items целиком",
+        )
     return lead  # type: ignore[return-value]
 
 

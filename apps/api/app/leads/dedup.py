@@ -20,6 +20,7 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.leads.deal_items import set_deal_items
 from app.leads.models import Lead
 
 # Odoo SEARCH_RESULT_LIMIT.
@@ -63,7 +64,7 @@ async def find_duplicates(db: AsyncSession, lead: Lead, *, limit: int = DUP_LIMI
 # normalized dedup keys via the model @validates hooks.
 _MERGE_FILL_FIELDS = (
     "email", "phone", "website", "inn", "city", "segment",
-    "deal_type", "deal_amount", "deal_quantity", "deal_equipment", "deal_brand",
+    "deal_type", "deal_amount", "deal_brand",
     "next_step", "blocker",
 )
 
@@ -131,6 +132,14 @@ async def merge_leads(
             val = getattr(d, field, None)
             if val:
                 setattr(master, field, val)
+                break
+
+    # Позиции поставки берём целиком у первого, у кого они есть, —
+    # смешивать оборудование одного дубля с количеством другого нельзя.
+    if not master.deal_items:
+        for d in dups:
+            if d.deal_items:
+                set_deal_items(master, d.deal_items)
                 break
 
     # 2. Union tags.

@@ -4,9 +4,7 @@ import { useState } from "react";
 import {
   CalendarClock,
   CircleDollarSign,
-  Package,
   Bookmark,
-  Hash,
   Tag,
   TrendingUp,
   Layers,
@@ -25,9 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { DEAL_BRANDS, type CommercialModel, type DealBrand, type LeadOut } from "@/lib/types";
+import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut } from "@/lib/types";
 import { useUpdateDealFields } from "@/lib/hooks/use-lead-v2";
 import { useUpdateLead } from "@/lib/hooks/use-lead";
+import { useProducts } from "@/lib/hooks/use-products";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useUsers } from "@/lib/hooks/use-users";
@@ -50,6 +49,7 @@ import { C } from "@/lib/design-system";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
+import { DealItemsRow } from "./DealItemsRow";
 
 interface Props {
   lead: LeadOut;
@@ -129,13 +129,13 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
       commercial_model: (v || null) as CommercialModel | null,
     });
 
-  const onDealQuantity = async (v: string | null) =>
-    updateDeal.mutateAsync({
-      deal_quantity: v == null || v === "" ? null : Number(v),
-    });
+  const onDealItems = async (items: DealItem[]) =>
+    updateDeal.mutateAsync({ deal_items: items });
 
-  const onDealEquipment = async (v: string | null) =>
-    updateDeal.mutateAsync({ deal_equipment: v ?? null });
+  const productsQuery = useProducts();
+  const equipmentSuggestions = (productsQuery.data ?? [])
+    .filter((p) => p.category === "station")
+    .map((p) => p.name);
 
   const onCloseMonth = async (v: string | null) =>
     updateDeal.mutateAsync({ expected_close_month: v || null });
@@ -246,24 +246,11 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           options={monthOptions}
           optionLabel={closeMonthLabel}
         />
-        <Row
+        <DealItemsRow
+          lead={lead}
           readOnly={readOnly}
-          icon={<Hash size={15} className={C.color.muted} />}
-          label="Количество"
-          value={lead.deal_quantity?.toString() ?? null}
-          placeholder="Не указано"
-          onSave={onDealQuantity}
-          inputType="number"
-          inputProps={{ min: 0, step: "1", placeholder: "3" }}
-        />
-        <Row
-          readOnly={readOnly}
-          icon={<Package size={15} className={C.color.muted} />}
-          label="Оборудование"
-          value={lead.deal_equipment ?? null}
-          placeholder="Не указано"
-          onSave={onDealEquipment}
-          inputProps={{ maxLength: 50, placeholder: "S100" }}
+          suggestions={equipmentSuggestions}
+          onSave={onDealItems}
         />
         <Row
           readOnly={readOnly}

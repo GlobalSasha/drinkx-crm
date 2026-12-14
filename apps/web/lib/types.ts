@@ -142,6 +142,9 @@ export interface LeadOut {
   // Deal-value strip (Sprint Lead Card v2).
   commercial_model: CommercialModel | null;
   deal_amount: number | string | null;
+  /** Позиции поставки — источник правды. deal_quantity / deal_equipment —
+   *  сводка по ним (сумма штук, оборудование через запятую). */
+  deal_items?: DealItem[];
   deal_quantity: number | null;
   deal_equipment: string | null;
   deal_brand: DealBrand | null;
@@ -1349,9 +1352,17 @@ export interface ScoreBreakdownOut {
   criteria: ScoreCriterionOut[];
 }
 
+/** Позиция поставки: оборудование и количество штук. */
+export interface DealItem {
+  equipment: string | null;
+  quantity: number | null;
+}
+
 export interface DealPatchIn {
   commercial_model?: CommercialModel | null;
   deal_amount?: number | null;
+  /** Заменяет весь список позиций. */
+  deal_items?: DealItem[];
   deal_quantity?: number | null;
   deal_equipment?: string | null;
   deal_brand?: DealBrand | null;

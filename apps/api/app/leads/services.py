@@ -15,6 +15,7 @@ from app.automation.stage_change import (
     move_stage as automation_move_stage,
 )
 from app.leads import repositories as repo
+from app.leads.deal_items import items_from_legacy, set_deal_items
 from app.leads.models import DealType, Lead, Priority
 from app.leads.selection import LeadSelection  # noqa: F401
 from app.leads.schemas import LeadCreate, LeadUpdate
@@ -31,6 +32,11 @@ from app.pipelines.models import Stage
 
 class LeadNotFound(Exception):
     pass
+
+
+class DealItemsAmbiguous(Exception):
+    """Старая пара «оборудование + количество» прислана лиду, у которого
+    несколько позиций: непонятно, какую править."""
 
 
 class LeadAlreadyClaimed(Exception):
@@ -687,6 +693,7 @@ async def patch_deal_fields(
     deal_equipment: object,
     deal_brand: object = None,
     expected_close_month: date | None = None,
+    deal_items: list | None = None,
 ) -> Lead:
     """Partial update of deal commercial model, amount, quantity, equipment and brand.
 
@@ -708,13 +715,22 @@ async def patch_deal_fields(
         lead.expected_close_month = (  # type: ignore[assignment]
             expected_close_month.replace(day=1) if expected_close_month else None
         )
-    if "deal_quantity" in fields_set:
-        lead.deal_quantity = deal_quantity  # type: ignore[assignment]
-    if "deal_equipment" in fields_set:
-        # Empty string normalises to NULL so an «erased» input doesn't
-        # leave a sentinel empty string in the column.
-        val = deal_equipment if deal_equipment else None
-        lead.deal_equipment = val  # type: ignore[assignment]
+    if "deal_items" in fields_set:
+        set_deal_items(lead, deal_items)
+    elif fields_set & {"deal_quantity", "deal_equipment"}:
+        # Старый клиент правит одну пару полей: это одна позиция. При
+        # нескольких позициях пара неоднозначна — отказываем, не теряя их.
+        current = lead.deal_items or []
+        if len(current) > 1:
+            raise DealItemsAmbiguous(lead_id)
+        first = current[0] if current else {}
+        equipment = (
+            deal_equipment if "deal_equipment" in fields_set else first.get("equipment")
+        )
+        quantity = (
+            deal_quantity if "deal_quantity" in fields_set else first.get("quantity")
+        )
+        set_deal_items(lead, items_from_legacy(equipment, quantity))  # type: ignore[arg-type]
     if "deal_brand" in fields_set:
         lead.deal_brand = deal_brand  # type: ignore[assignment]
 

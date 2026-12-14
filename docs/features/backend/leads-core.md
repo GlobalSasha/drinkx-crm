@@ -23,7 +23,7 @@
 **Модели.**
 - `Lead` — основное: `company_name` (снимок!), `email`, `phone`, `website`, `inn`, `source`,
   `tags_json`; B2B: `deal_type`, `priority`, `score` (0–100), `fit_score` (0–10, от AI),
-  `deal_amount/quantity/equipment`; управление: `assignment_status`, `assigned_to`,
+  `deal_amount`, `deal_items` (позиции «оборудование × количество»; `deal_quantity`/`deal_equipment` — сводка по ним, пишет только `leads/deal_items.py`); управление: `assignment_status`, `assigned_to`,
   `transferred_from`, `needs_review`; rotting: `next_action_at`, `last_activity_at`,
   `is_rotting_stage`, `is_rotting_next_step`; lifecycle: `blocker`, `next_step`,
   `archived_at`, `won_at`, `lost_at`, `lost_reason`; AI: `agent_state` (JSON), `ai_data` (JSON);
