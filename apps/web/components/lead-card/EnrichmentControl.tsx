@@ -39,7 +39,11 @@ export function EnrichmentControl({ leadId }: { leadId: string }) {
       </p>
       {trigger.error && <p role="alert" className="text-xs text-rose">{triggerError(trigger.error)}</p>}
       {!running && latest.data?.status === "failed" && (
-        <p role="alert" className="text-xs text-rose">AI не смог дополнить карточку. Прежние сведения сохранены; можно повторить запуск.</p>
+        <p role="alert" className="text-xs text-rose">
+          {latest.data.error?.includes("Не нашлось сведений о компании")
+            ? "AI не нашёл о компании ничего: ни в поиске, ни на сайте. Справку он не писал, прежние сведения сохранены. Впишите сайт компании и запустите снова."
+            : "AI не смог дополнить карточку. Прежние сведения сохранены; можно повторить запуск."}
+        </p>
       )}
       {latest.isError && (
         <p role="alert" className="text-xs text-rose">
