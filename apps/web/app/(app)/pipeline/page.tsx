@@ -7,7 +7,10 @@ import { PipelineBoard } from "@/components/pipeline/PipelineBoard";
 import { PipelineList } from "@/components/pipeline/PipelineList";
 import { SprintModal } from "@/components/pipeline/SprintModal";
 import { CreateLeadModal } from "@/components/pipeline/CreateLeadModal";
-import { OwnerScopeDropdown } from "@/components/pipeline/OwnerScopeDropdown";
+import {
+  OwnerScopeDropdown,
+  PARTICIPATING_SCOPE,
+} from "@/components/pipeline/OwnerScopeDropdown";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useAllLeads } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
@@ -114,10 +117,21 @@ function PipelinePageInner() {
       pipeline_id: activePipelineId ?? undefined,
       q: searchQ || undefined,
       assigned_to:
-        isPrivileged && ownerScope && ownerScope !== "all"
+        isPrivileged &&
+        ownerScope &&
+        ownerScope !== "all" &&
+        ownerScope !== PARTICIPATING_SCOPE
           ? ownerScope
           : undefined,
       all_assignees: isPrivileged && ownerScope === "all" ? true : undefined,
+      // «Мои» — только где я ответственный: переданный лид отсюда уходит
+      // и лежит в «Я участник» (просьба 15.12).
+      participation:
+        ownerScope === ""
+          ? "owned"
+          : ownerScope === PARTICIPATING_SCOPE
+            ? "participating"
+            : undefined,
     },
     { enabled: Boolean(meQuery.data && activePipelineId) },
   );
@@ -175,14 +189,15 @@ function PipelinePageInner() {
         totalCount={allLeads.length}
       />
 
-      {/* Owner scope — admin/head only. «Мои» = self (default), «Все» =
-          whole workspace, otherwise a specific manager's leads. Deep-linked
-          to from the /team workload table via ?assigned_to=<id>. */}
-      {!meQuery.isLoading && isPrivileged && (
+      {/* Owner scope. «Мои» = где я ответственный (default), «Я участник» —
+          чужие лиды, куда меня позвали; это видят все. Руководству ещё
+          «Все» и любой менеджер — deep-link из /team через ?assigned_to=<id>. */}
+      {!meQuery.isLoading && meQuery.data && (
         <div className="flex items-center gap-2 px-4 sm:px-6 py-2 bg-white border-b border-brand-border">
           <OwnerScopeDropdown
             value={ownerScope}
             onChange={changeOwnerScope}
+            showTeam={isPrivileged}
             me={
               meQuery.data
                 ? {

@@ -45,6 +45,10 @@ export interface LeadFilters {
   // The kanban search box deliberately does NOT set this, so a regular
   // user's q stays scoped to their own leads.
   workspace_search?: boolean;
+  // Доска: «Мои» = только где я ответственный (owned), «Я участник» =
+  // только чужие лиды, куда меня позвали (participating). Без параметра
+  // сервер отдаёт свои + участия — так ищут лид поиск и окна выбора.
+  participation?: "owned" | "participating";
   page?: number;
   page_size?: number;
 }
@@ -62,6 +66,7 @@ function buildQuery(filters: LeadFilters): string {
   if (filters.assigned_to) p.set("assigned_to", filters.assigned_to);
   if (filters.all_assignees) p.set("all_assignees", "true");
   if (filters.workspace_search) p.set("workspace_search", "true");
+  if (filters.participation) p.set("participation", filters.participation);
   if (filters.page) p.set("page", String(filters.page));
   p.set("page_size", String(filters.page_size ?? 200));
   const qs = p.toString();
