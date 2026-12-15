@@ -15,7 +15,7 @@ from app.automation.stage_change import (
     move_stage as automation_move_stage,
 )
 from app.leads import repositories as repo
-from app.leads.deal_items import items_from_legacy, set_deal_items
+from app.leads.deal_items import items_from_legacy, items_total, set_deal_items
 from app.leads.models import DealType, Lead, Priority
 from app.leads.selection import LeadSelection  # noqa: F401
 from app.leads.schemas import LeadCreate, LeadUpdate
@@ -32,6 +32,10 @@ from app.pipelines.models import Stage
 
 class LeadNotFound(Exception):
     pass
+
+
+class DealAmountFromItems(Exception):
+    """Сумму сделки задают суммы позиций — общую руками не правят."""
 
 
 class DealItemsAmbiguous(Exception):
@@ -795,6 +799,10 @@ async def patch_deal_fields(
     if "commercial_model" in fields_set:
         lead.commercial_model = commercial_model  # type: ignore[assignment]
     if "deal_amount" in fields_set:
+        # Когда у позиций есть суммы, общая — их сложение. Ручная правка
+        # без новых позиций разошлась бы с ними, поэтому отказываем.
+        if "deal_items" not in fields_set and items_total(lead.deal_items):
+            raise DealAmountFromItems(lead_id)
         lead.deal_amount = deal_amount  # type: ignore[assignment]
     if "expected_close_month" in fields_set:
         # Всегда 1-е число месяца; null очищает.
@@ -816,7 +824,9 @@ async def patch_deal_fields(
         quantity = (
             deal_quantity if "deal_quantity" in fields_set else first.get("quantity")
         )
-        set_deal_items(lead, items_from_legacy(equipment, quantity))  # type: ignore[arg-type]
+        set_deal_items(
+            lead, items_from_legacy(equipment, quantity, first.get("amount"))  # type: ignore[arg-type]
+        )
     if "deal_brand" in fields_set:
         lead.deal_brand = deal_brand  # type: ignore[assignment]
 

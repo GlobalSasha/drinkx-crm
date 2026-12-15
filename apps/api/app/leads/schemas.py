@@ -19,11 +19,15 @@ from app.leads.models import (  # noqa: F401 — imported for OpenAPI clarity
 
 
 class DealItem(BaseModel):
-    """Позиция поставки: оборудование и количество штук. Оба поля
-    необязательны — пустые строки сервер выкидывает."""
+    """Позиция поставки: оборудование, количество штук и сумма в рублях.
+    Все поля необязательны — пустые строки сервер выкидывает. Суммы
+    позиций складываются в `deal_amount` лида."""
 
     equipment: str | None = Field(default=None, max_length=50)
     quantity: int | None = Field(default=None, ge=0, le=100_000)
+    amount: float | None = Field(
+        default=None, ge=0, le=9_999_999_999.99, allow_inf_nan=False
+    )
 
 
 class LeadBase(BaseModel):

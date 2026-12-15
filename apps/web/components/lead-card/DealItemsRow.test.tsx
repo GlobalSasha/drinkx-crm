@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { LeadOut } from "@/lib/types";
-import { DealItemsRow, dealItemsOf } from "./DealItemsRow";
+import { brandOfItems, DealItemsRow, dealItemsOf } from "./DealItemsRow";
 
 function lead(overrides: Partial<LeadOut>): LeadOut {
   return {
@@ -47,8 +47,8 @@ describe("DealItemsRow — позиции поставки", () => {
     fireEvent.click(screen.getByText("Сохранить"));
     await vi.waitFor(() =>
       expect(onSave).toHaveBeenCalledWith([
-        { equipment: "S400", quantity: 2 },
-        { equipment: "S100", quantity: 1 },
+        { equipment: "S400", quantity: 2, amount: null },
+        { equipment: "S100", quantity: 1, amount: null },
       ]),
     );
   });
@@ -64,7 +64,46 @@ describe("DealItemsRow — позиции поставки", () => {
     fireEvent.click(screen.getByText("Оборудование"));
     fireEvent.click(screen.getByLabelText("Удалить позицию 1"));
     fireEvent.click(screen.getByText("Сохранить"));
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith([{ equipment: "S100", quantity: 1 }]));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith([{ equipment: "S100", quantity: 1, amount: null }]));
+  });
+
+  it("у каждой позиции своя сумма; итог складывает и штуки, и рубли", async () => {
+    const onSave = vi.fn().mockResolvedValue({});
+    render(
+      <DealItemsRow
+        lead={lead({
+          deal_items: [
+            { equipment: "S400", quantity: 2, amount: 1000000 },
+            { equipment: "AeroMilk", quantity: 3, amount: 450000 },
+          ],
+        })}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByText(/^S400 × 2 · 1\s000\s000 ₽$/)).toBeTruthy();
+    expect(screen.getByText(/^всего 5 шт · 1\s450\s000 ₽$/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Оборудование"));
+    fireEvent.change(screen.getByLabelText("Сумма, позиция 2"), { target: { value: "500 000" } });
+    fireEvent.click(screen.getByText("Сохранить"));
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith([
+        { equipment: "S400", quantity: 2, amount: 1000000 },
+        { equipment: "AeroMilk", quantity: 3, amount: 500000 },
+      ]),
+    );
+  });
+
+  it("бренд по оборудованию: AeroMilk, DrinkX или оба", () => {
+    expect(brandOfItems([{ equipment: "AeroMilk", quantity: 1 }])).toBe("AeroMilk");
+    expect(brandOfItems([{ equipment: "S400", quantity: 1 }])).toBe("DrinkX");
+    expect(
+      brandOfItems([
+        { equipment: "S400", quantity: 1 },
+        { equipment: "aeromilk pro", quantity: 2 },
+      ]),
+    ).toBe("both");
+    expect(brandOfItems([{ equipment: null, quantity: 2 }])).toBeNull();
   });
 
   it("участник лида только видит позиции", () => {

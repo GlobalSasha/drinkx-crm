@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Package, Pencil, Plus, X } from "lucide-react";
-import type { DealItem, LeadOut } from "@/lib/types";
+import type { DealBrand, DealItem, LeadOut } from "@/lib/types";
 import { C } from "@/lib/design-system";
 
 /** Позиции лида; у старых данных без списка — одна позиция из пары полей. */
@@ -14,15 +14,37 @@ export function dealItemsOf(lead: Pick<LeadOut, "deal_items" | "deal_equipment" 
   return [];
 }
 
-/** «S400 × 2»; без названия — «Не указано × 2», без количества — просто название. */
+const rub = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+/** «S400 × 2 · 1 000 000 ₽»; без названия — «Не указано × 2», без количества
+ *  — просто название, без суммы — без хвоста с рублями. */
 export function dealItemLabel(it: DealItem): string {
   const name = it.equipment || "Не указано";
-  return it.quantity ? `${name} × ${it.quantity}` : name;
+  const base = it.quantity ? `${name} × ${it.quantity}` : name;
+  return it.amount ? `${base} · ${rub.format(it.amount)} ₽` : base;
+}
+
+/** Есть ли у позиций суммы — тогда сумма сделки считается из них. */
+export function itemsHaveAmounts(items: DealItem[]): boolean {
+  return items.some((it) => !!it.amount);
+}
+
+/** Бренд по оборудованию: в названии есть AeroMilk — AeroMilk, иначе
+ *  DrinkX; разные позиции — «оба». Без названий — null. */
+export function brandOfItems(items: DealItem[]): DealBrand | "both" | null {
+  const brands = new Set(
+    items
+      .filter((it) => it.equipment)
+      .map((it) => (/aeromilk/i.test(it.equipment!) ? "AeroMilk" : "DrinkX") as DealBrand),
+  );
+  if (brands.size === 0) return null;
+  return brands.size > 1 ? "both" : [...brands][0]!;
 }
 
 interface DraftRow {
   equipment: string;
   quantity: string;
+  amount: string;
 }
 
 interface Props {
@@ -53,8 +75,12 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
     if (!editable || editing) return;
     setDraft(
       items.length > 0
-        ? items.map((it) => ({ equipment: it.equipment ?? "", quantity: it.quantity?.toString() ?? "" }))
-        : [{ equipment: "", quantity: "1" }],
+        ? items.map((it) => ({
+            equipment: it.equipment ?? "",
+            quantity: it.quantity?.toString() ?? "",
+            amount: it.amount ? String(it.amount) : "",
+          }))
+        : [{ equipment: "", quantity: "1", amount: "" }],
     );
     setError(null);
     setEditing(true);
@@ -66,11 +92,16 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
 
   async function save() {
     const out: DealItem[] = draft
-      .map((r) => ({
-        equipment: r.equipment.trim() || null,
-        quantity: r.quantity.trim() === "" ? null : Math.max(0, Math.floor(Number(r.quantity))) || null,
-      }))
-      .filter((r) => r.equipment || r.quantity);
+      .map((r) => {
+        // «1 000 000» и «1000,50» — тоже числа; мусор и ноль — без суммы.
+        const amount = Number(r.amount.replace(/\s+/g, "").replace(",", "."));
+        return {
+          equipment: r.equipment.trim() || null,
+          quantity: r.quantity.trim() === "" ? null : Math.max(0, Math.floor(Number(r.quantity))) || null,
+          amount: Number.isFinite(amount) && amount > 0 ? amount : null,
+        };
+      })
+      .filter((r) => r.equipment || r.quantity || r.amount);
     setBusy(true);
     setError(null);
     try {
@@ -107,7 +138,7 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
             ))}
           </datalist>
           {draft.map((row, i) => (
-            <div key={i} className="flex items-center gap-2 min-w-0">
+            <div key={i} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
               <input
                 aria-label={`Оборудование, позиция ${i + 1}`}
                 autoFocus={i === draft.length - 1}
@@ -140,6 +171,19 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
                 disabled={busy}
                 className={`${inputCls} w-16 shrink-0 tabular-nums`}
               />
+              <input
+                aria-label={`Сумма, позиция ${i + 1}`}
+                inputMode="decimal"
+                placeholder="Сумма, ₽"
+                value={row.amount}
+                onChange={(e) => update(i, { amount: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setEditing(false);
+                  if (e.key === "Enter") void save();
+                }}
+                disabled={busy}
+                className={`${inputCls} order-last sm:order-none basis-full sm:basis-auto sm:w-32 shrink-0 tabular-nums`}
+              />
               <button
                 type="button"
                 aria-label={`Удалить позицию ${i + 1}`}
@@ -154,7 +198,7 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setDraft((rows) => [...rows, { equipment: "", quantity: "1" }])}
+              onClick={() => setDraft((rows) => [...rows, { equipment: "", quantity: "1", amount: "" }])}
               disabled={busy || draft.length >= 20}
               className="inline-flex items-center gap-1 type-caption text-brand-accent hover:underline disabled:opacity-50"
             >
@@ -198,6 +242,8 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
             {items.length > 1 && (
               <span className={`block type-hint ${C.color.muted} mt-0.5`}>
                 всего {items.reduce((n, it) => n + (it.quantity ?? 0), 0)} шт
+                {itemsHaveAmounts(items) &&
+                  ` · ${rub.format(items.reduce((n, it) => n + (it.amount ?? 0), 0))} ₽`}
               </span>
             )}
           </div>
