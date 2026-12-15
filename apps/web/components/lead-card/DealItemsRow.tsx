@@ -131,14 +131,16 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
       </div>
 
       {editing ? (
-        <div className="flex flex-col gap-2 min-w-0">
+        // Правка — на всю ширину блока: в колонке значения (~126px даже на
+        // широком экране) поле аппарата сжималось в ноль рядом с суммой.
+        <div className="flex flex-col gap-2 min-w-0 sm:col-span-2">
           <datalist id={listId}>
             {suggestions.map((s) => (
               <option key={s} value={s} />
             ))}
           </datalist>
           {draft.map((row, i) => (
-            <div key={i} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+            <div key={i} className="flex flex-wrap items-center gap-2 min-w-0">
               <input
                 aria-label={`Оборудование, позиция ${i + 1}`}
                 autoFocus={i === draft.length - 1}
@@ -182,7 +184,7 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
                   if (e.key === "Enter") void save();
                 }}
                 disabled={busy}
-                className={`${inputCls} order-last sm:order-none basis-full sm:basis-auto sm:w-32 shrink-0 tabular-nums`}
+                className={`${inputCls} order-last basis-full tabular-nums`}
               />
               <button
                 type="button"
