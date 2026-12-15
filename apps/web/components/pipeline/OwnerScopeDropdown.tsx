@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Users } from "lucide-react";
+import { Check, ChevronDown, UserPlus, Users } from "lucide-react";
+
+/** Значение «Я участник»: чужие лиды, куда меня позвали. */
+export const PARTICIPATING_SCOPE = "participating";
 
 export interface OwnerOption {
   id: string;
@@ -9,11 +12,13 @@ export interface OwnerOption {
 }
 
 interface Props {
-  /** "" = мои лиды, "all" = все, иначе id менеджера. */
+  /** "" = мои лиды, "participating" = я участник, "all" = все, иначе id менеджера. */
   value: string;
   onChange: (next: string) => void;
   me: OwnerOption | null;
   users: OwnerOption[];
+  /** Руководству — ещё «Все» и список менеджеров. */
+  showTeam: boolean;
 }
 
 function initials(name: string): string {
@@ -40,7 +45,7 @@ function Avatar({ name, url }: { name: string; url?: string | null }) {
 
 /** Выбор «Ответственный» на /pipeline — в том же виде, что фильтры
  *  Сегмент/Страна/Город, но один вариант и с аватарками. */
-export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
+export function OwnerScopeDropdown({ value, onChange, me, users, showTeam }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -62,7 +67,13 @@ export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
 
   const selectedUser = users.find((u) => u.id === value);
   const currentLabel =
-    value === "" ? "Мои" : value === "all" ? "Все" : selectedUser?.name ?? "—";
+    value === ""
+      ? "Мои"
+      : value === PARTICIPATING_SCOPE
+        ? "Я участник"
+        : value === "all"
+          ? "Все"
+          : selectedUser?.name ?? "—";
   const isActive = value !== "";
 
   function pick(next: string) {
@@ -77,20 +88,35 @@ export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
       icon: <Avatar name={me?.name ?? "Я"} url={me?.avatarUrl} />,
     },
     {
-      key: "all",
-      label: "Все",
+      key: PARTICIPATING_SCOPE,
+      label: "Я участник",
       icon: (
         <span className="w-6 h-6 shrink-0 rounded-full bg-brand-bg border border-brand-border text-brand-muted flex items-center justify-center">
-          <Users size={13} />
+          <UserPlus size={13} />
         </span>
       ),
     },
-    ...users.map((u) => ({
-      key: u.id,
-      label: u.name,
-      icon: <Avatar name={u.name} url={u.avatarUrl} />,
-    })),
+    ...(showTeam
+      ? [
+          {
+            key: "all",
+            label: "Все",
+            icon: (
+              <span className="w-6 h-6 shrink-0 rounded-full bg-brand-bg border border-brand-border text-brand-muted flex items-center justify-center">
+                <Users size={13} />
+              </span>
+            ),
+          },
+          ...users.map((u) => ({
+            key: u.id,
+            label: u.name,
+            icon: <Avatar name={u.name} url={u.avatarUrl} />,
+          })),
+        ]
+      : []),
   ];
+  // Черта отделяет конкретных менеджеров от «Мои / Я участник / Все».
+  const firstUserRow = 3;
 
   return (
     <div className="relative" ref={rootRef}>
@@ -119,7 +145,7 @@ export function OwnerScopeDropdown({ value, onChange, me, users }: Props) {
               const checked = row.key === value;
               return (
                 <li key={row.key || "me"}>
-                  {i === 2 && <div className="my-1 border-t border-brand-border" />}
+                  {i === firstUserRow && <div className="my-1 border-t border-brand-border" />}
                   <button
                     type="button"
                     role="option"

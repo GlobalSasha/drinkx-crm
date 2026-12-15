@@ -165,6 +165,18 @@ async def test_transfer_keeps_previous_owner_as_participant(db, team):
     people = await _call(db, anton, "GET", f"/leads/{lead.id}/participants")
     assert [p["name"] for p in people.json()] == ["Дмитрий"]
 
+    # Доска: переданный лид уходит из «Мои» и лежит в «Я участник» (15.12).
+    async def board(who, participation):
+        r = await _call(db, who, "GET", "/leads", params={"participation": participation})
+        assert r.status_code == 200, r.text
+        return str(lead.id) in [i["id"] for i in r.json()["items"]]
+
+    assert not await board(dmitry, "owned")
+    assert await board(dmitry, "participating")
+    assert await board(anton, "owned")
+    assert not await board(anton, "participating")
+    assert not await board(vlada, "participating")
+
     # Без галочки — как раньше: лид уходит целиком.
     r = await _call(db, anton, "POST", f"/leads/{lead.id}/transfer",
                     json={"to_user_id": str(vlada.id), "keep_as_participant": False})
