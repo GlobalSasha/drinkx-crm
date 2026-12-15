@@ -1,7 +1,7 @@
 """Leads REST endpoints."""
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -115,6 +115,7 @@ async def list_leads(
     q: str | None = None,
     all_assignees: bool = False,
     workspace_search: bool = False,
+    participation: Literal["owned", "participating"] | None = None,
     form_id: UUID | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
@@ -129,6 +130,11 @@ async def list_leads(
         role=user.role,
         workspace_search=workspace_search,
     )
+    # Доска передаёт `participation`: «Мои» = только где я ответственный
+    # (owned), «Я участник» = только чужие лиды, куда меня позвали
+    # (participating). Без параметра — свои + участия: так ищут лид
+    # поиск и окна задач и сообщений.
+    participating = participation == "participating"
     filters = dict(
         stage_id=stage_id,
         pipeline_id=pipeline_id,
@@ -136,11 +142,12 @@ async def list_leads(
         city=city,
         priority=priority,
         deal_type=deal_type,
-        assigned_to=scope,
-        # «Мои» — это и свои лиды, и те, где я участник. Когда руководитель
-        # смотрит конкретного менеджера, показываем только его лиды, чтобы
-        # один лид не считался у двоих.
-        with_participating=scope == user.id,
+        assigned_to=None if participating else scope,
+        # Без `participation` «Мои» — это и свои лиды, и те, где я участник.
+        # Когда руководитель смотрит конкретного менеджера, показываем только
+        # его лиды, чтобы один лид не считался у двоих.
+        with_participating=scope == user.id and participation is None,
+        participant_of=user.id if participating else None,
         q=q,
         form_id=form_id,
         page=page,

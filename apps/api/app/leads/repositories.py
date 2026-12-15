@@ -332,6 +332,7 @@ async def list_leads(
     deal_type: str | None = None,
     assigned_to: uuid.UUID | None = None,
     with_participating: bool = False,
+    participant_of: uuid.UUID | None = None,
     q: str | None = None,
     form_id: uuid.UUID | None = None,
     page: int = 1,
@@ -342,6 +343,9 @@ async def list_leads(
     `with_participating`: к лидам `assigned_to` добавить те, где он
     участник (`lead_participants`) — так человек видит у себя и чужие
     лиды, куда его позвали.
+
+    `participant_of`: только лиды, где этот человек участник, а не
+    ответственный — пункт «Я участник» на доске.
 
     Sprint 2.3 G2: pipeline_id filter scopes the result set to one
     voronka. The /pipeline switcher passes the user-selected pipeline
@@ -387,6 +391,17 @@ async def list_leads(
         )
     elif assigned_to is not None:
         base = base.where(Lead.assigned_to == assigned_to)
+    if participant_of is not None:
+        from app.leads.models import LeadParticipant
+
+        base = base.where(
+            Lead.assigned_to.is_distinct_from(participant_of),
+            Lead.id.in_(
+                select(LeadParticipant.lead_id).where(
+                    LeadParticipant.user_id == participant_of
+                )
+            ),
+        )
     if q is not None:
         base = base.where(Lead.company_name.ilike(f"%{q}%"))
 

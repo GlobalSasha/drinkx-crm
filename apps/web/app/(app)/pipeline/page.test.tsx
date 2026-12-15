@@ -99,6 +99,12 @@ describe("/pipeline — запросы и счётчики", () => {
     expect(last.filters.pipeline_id).toBe("p1");
   });
 
+  it("«Мои» — только где я ответственный, без лидов-участий", () => {
+    ready();
+    render(<PipelinePage />);
+    expect(h.allLeadsCalls.at(-1)!.filters.participation).toBe("owned");
+  });
+
   it("проигранные не попадают в счётчики фильтров", () => {
     ready();
     h.leads = [lead("a", "s-open"), lead("b", "s-lost")];
