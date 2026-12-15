@@ -278,7 +278,8 @@ async def decide(
             # (или создаёт её), сводка пересчитывается.
             first = (lead.deal_items or [{}])[0]
             set_deal_items(
-                lead, items_from_legacy(first.get("equipment"), sug.quantity)
+                lead,
+                items_from_legacy(first.get("equipment"), sug.quantity, first.get("amount")),
             )
     sug.status = "accepted" if accept else "dismissed"
     sug.decided_at = datetime.now(timezone.utc)

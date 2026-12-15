@@ -57,7 +57,8 @@ async def test_two_items_saved_and_reread(db, workspace):
     assert r.status_code == 200, r.text
 
     reread = (await _request(db, actor, "GET", f"/leads/{lead.id}")).json()
-    assert reread["deal_items"] == body["deal_items"]
+    # Сумма позиции не задана — в ответе она null (поле с 15.12.2026).
+    assert reread["deal_items"] == [{**i, "amount": None} for i in body["deal_items"]]
     assert reread["deal_equipment"] == "S400, S100"
     assert reread["deal_quantity"] == 3
 
@@ -77,7 +78,7 @@ async def test_legacy_pair_edits_single_item_and_refuses_on_many(db, workspace):
 
     r = await _request(db, actor, "PATCH", path, json={"deal_equipment": "S400"})
     r = await _request(db, actor, "PATCH", path, json={"deal_quantity": 4})
-    assert r.json()["deal_items"] == [{"equipment": "S400", "quantity": 4}]
+    assert r.json()["deal_items"] == [{"equipment": "S400", "quantity": 4, "amount": None}]
 
     await _request(db, actor, "PATCH", path, json={"deal_items": [
         {"equipment": "S400", "quantity": 1}, {"equipment": "S100", "quantity": 1},
@@ -133,3 +134,65 @@ async def test_migration_backfill_keeps_old_values(db, workspace):
     assert got[only_eq.id] == [{"equipment": "S100", "quantity": None}]
     assert got[empty.id] == []
     assert got[nothing.id] == []
+
+
+# ── Суммы позиций (15.12.2026) ─────────────────────────────────────────────
+
+
+def test_amount_kept_only_when_positive_and_total_is_their_sum():
+    from decimal import Decimal
+
+    from app.leads.deal_items import items_total
+
+    items = normalize_items([
+        {"equipment": "S400", "quantity": 2, "amount": "1 000".replace(" ", "")},
+        {"equipment": "AeroMilk", "quantity": 3, "amount": 250.5},
+        {"equipment": "S100", "quantity": 1, "amount": 0},
+        {"equipment": None, "quantity": None, "amount": -5},
+    ])
+    assert items == [
+        {"equipment": "S400", "quantity": 2, "amount": 1000.0},
+        {"equipment": "AeroMilk", "quantity": 3, "amount": 250.5},
+        {"equipment": "S100", "quantity": 1},
+    ]
+    assert items_total(items) == Decimal("1250.5")
+    assert items_total([{"equipment": "S400", "quantity": 1}]) is None
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_item_amounts_set_deal_amount_and_block_manual_total(db, workspace):
+    actor = await _admin(db, workspace.id)
+    lead = await _lead(db, workspace.id)
+    path = f"/leads/{lead.id}/deal"
+
+    # Без сумм у позиций общая сумма — ручная, как раньше.
+    r = await _request(db, actor, "PATCH", path, json={"deal_amount": "700"})
+    assert r.status_code == 200, r.text
+    r = await _request(db, actor, "PATCH", path, json={"deal_items": [
+        {"equipment": "S400", "quantity": 2},
+    ]})
+    assert float(r.json()["deal_amount"]) == 700
+
+    # С суммами — общая сумма их сложение.
+    r = await _request(db, actor, "PATCH", path, json={"deal_items": [
+        {"equipment": "S400", "quantity": 2, "amount": 1000000},
+        {"equipment": "AeroMilk", "quantity": 3, "amount": 450000},
+    ]})
+    assert r.status_code == 200, r.text
+    assert float(r.json()["deal_amount"]) == 1450000
+    reread = (await _request(db, actor, "GET", f"/leads/{lead.id}")).json()
+    assert [i["amount"] for i in reread["deal_items"]] == [1000000, 450000]
+
+    # Руками общую сумму уже не поправить — только через позиции.
+    r = await _request(db, actor, "PATCH", path, json={"deal_amount": "5"})
+    assert r.status_code == 409, r.text
+
+    # Старая пара полей правит количество, но сумму позиции не теряет.
+    r = await _request(db, actor, "PATCH", path, json={"deal_items": [
+        {"equipment": "S400", "quantity": 2, "amount": 1000000},
+    ]})
+    r = await _request(db, actor, "PATCH", path, json={"deal_quantity": 4})
+    assert r.status_code == 200, r.text
+    assert r.json()["deal_items"][0]["amount"] == 1000000
+    assert float(r.json()["deal_amount"]) == 1000000

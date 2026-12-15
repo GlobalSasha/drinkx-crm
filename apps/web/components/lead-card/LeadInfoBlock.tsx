@@ -49,7 +49,7 @@ import { C } from "@/lib/design-system";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
-import { DealItemsRow } from "./DealItemsRow";
+import { brandOfItems, DealItemsRow, dealItemsOf, itemsHaveAmounts } from "./DealItemsRow";
 
 interface Props {
   lead: LeadOut;
@@ -136,13 +136,32 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
       commercial_model: (v || null) as CommercialModel | null,
     });
 
-  const onDealItems = async (items: DealItem[]) =>
-    updateDeal.mutateAsync({ deal_items: items });
+  // Бренд следует за оборудованием: только AeroMilk — AeroMilk, только
+  // станции — DrinkX. Если в сделке и то и другое, сохранённый бренд не
+  // трогаем, а в строке «Бренд» пишем оба.
+  const onDealItems = async (items: DealItem[]) => {
+    const brand = brandOfItems(items);
+    const deal_brand = brand && brand !== "both" && brand !== lead.deal_brand ? brand : undefined;
+    return updateDeal.mutateAsync(
+      deal_brand ? { deal_items: items, deal_brand } : { deal_items: items },
+    );
+  };
+
+  const currentItems = dealItemsOf(lead);
+  // Суммы есть у позиций — сумма сделки их сложение, руками не правится.
+  const amountFromItems = itemsHaveAmounts(currentItems);
+  const itemsBrand = brandOfItems(currentItems);
 
   const productsQuery = useProducts();
-  const equipmentSuggestions = (productsQuery.data ?? [])
-    .filter((p) => p.category === "station")
-    .map((p) => p.name);
+  // Станции из каталога КП и AeroMilk (просьба 15.12), без повторов.
+  const equipmentSuggestions = Array.from(
+    new Set([
+      ...(productsQuery.data ?? [])
+        .filter((p) => p.category === "station" || /aeromilk/i.test(p.name))
+        .map((p) => p.name),
+      "AeroMilk",
+    ]),
+  );
 
   const onCloseMonth = async (v: string | null) =>
     updateDeal.mutateAsync({ expected_close_month: v || null });
@@ -218,7 +237,6 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           }
         />
         <Row
-          readOnly={readOnly}
           icon={<CircleDollarSign size={15} className={C.color.muted} />}
           label={
             lead.commercial_model === "rental"
@@ -229,12 +247,15 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           }
           value={lead.deal_amount != null ? formatRub(lead.deal_amount) : null}
           placeholder="Не указана"
+          readOnly={readOnly || amountFromItems}
           hint={
-            lead.commercial_model === "rental"
-              ? "₽ в месяц"
-              : lead.commercial_model === "sale"
-                ? "полная сумма, ₽"
-                : "сначала выберите модель сделки"
+            amountFromItems
+              ? "сумма позиций оборудования — правится в позициях"
+              : lead.commercial_model === "rental"
+                ? "₽ в месяц"
+                : lead.commercial_model === "sale"
+                  ? "полная сумма, ₽"
+                  : "сначала выберите модель сделки"
           }
           onSave={onDealAmount}
           rawValue={dealAmountRaw(lead.deal_amount)}
@@ -261,10 +282,11 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           onSave={onDealItems}
         />
         <Row
-          readOnly={readOnly}
+          readOnly={readOnly || itemsBrand === "both"}
           icon={<Bookmark size={15} className={C.color.muted} />}
           label="Бренд"
-          value={lead.deal_brand ?? null}
+          value={itemsBrand === "both" ? "AeroMilk и DrinkX" : lead.deal_brand ?? null}
+          hint={itemsBrand === "both" ? "по оборудованию в позициях" : undefined}
           placeholder="Не выбран"
           onSave={onDealBrand}
           inputType="select"

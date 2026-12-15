@@ -1379,10 +1379,12 @@ export interface ScoreBreakdownOut {
   criteria: ScoreCriterionOut[];
 }
 
-/** Позиция поставки: оборудование и количество штук. */
+/** Позиция поставки: оборудование, количество штук и сумма, ₽.
+ *  Суммы позиций сервер складывает в `deal_amount` лида. */
 export interface DealItem {
   equipment: string | null;
   quantity: number | null;
+  amount?: number | null;
 }
 
 export interface DealPatchIn {

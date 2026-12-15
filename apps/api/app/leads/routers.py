@@ -960,6 +960,11 @@ async def patch_deal(
             status_code=status.HTTP_409_CONFLICT,
             detail="У лида несколько позиций — передайте deal_items целиком",
         )
+    except services.DealAmountFromItems:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Сумма сделки считается из сумм позиций — правьте позиции",
+        )
     return lead  # type: ignore[return-value]
 
 
