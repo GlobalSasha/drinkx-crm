@@ -508,6 +508,32 @@ window.OFFER = {
     ],
   },
 
+  /* Партнёрские цены AeroMilk — дилерская матрица (бриф docs/dealer-matrix-crm.md,
+     модель согласована с владельцем 2026-12-17; сверено с dealer-matrix.html).
+     Действуют, когда КП адресовано мастеру или дилеру; станции и КП клиенту — по прайсу выше.
+     РРЦ — цена пресета aeromilk. Все цены и маржа без НДС.
+     buy        — закупка комплектующих без НДС; в маржу идёт с НДС поставщиков (Сколково,
+                  входящий НДС не вычитаем): 132 000 × 1,22 = 161 040 ₽
+     minMargin  — минимальная маржа DrinkX с устройства, ниже не продаём
+     steps      — пороги ступеней, шт за квартал (по количеству в строке)
+     master     — скидка мастеру от РРЦ по ступеням, %; цена не округляется до тысяч
+     dealer     — скидка дилеру от его базы по ступеням, %; цена вверх до 1 000 ₽
+     dealerCap  — сколько ступеней в шкале дилеров (3 → последняя 20–49 шт, крупнее — проектом)
+     stockPremium — надбавка мастеру, когда он берёт с нашего склада
+     stockCost  — наши затраты на хранение и отгрузку, ₽/шт
+     dealerIncome — доход дилера при продаже по РРЦ: база дилера = РРЦ − доход
+     Подтверждено владельцем: buy, −25% и −30% мастеру, minMargin. Остальное — допущения. */
+  partner: {
+    buy: 132000,
+    minMargin: 167960,
+    steps:  [1, 10, 20, 50, 100],
+    master: [25, 26, 27, 28, 30],
+    dealer: [0, 3, 5, 7, 9],
+    dealerCap: 3,
+    stockPremium: 24000,
+    stockCost: 10000,
+    dealerIncome: { batch: 75000, stock: 60000 },
+  },
   /* Услуги: объёмная скидка на них не действует. price — цена по умолчанию,
      null — «по согласованию», менеджер вписывает сам. */
   services: [
@@ -541,7 +567,7 @@ const DEFAULT_EXCL = 'Мебель, если её нет в комплектац
 
 function fresh(){
   return {
-    view:'calc', mode:'choice', vat:false,
+    view:'calc', mode:'choice', vat:false, who:'client', via:'batch',
     lines:[ newLine('s100') ],
     svc: Object.fromEntries(D.services.map(s => [s.id, {on:false, qty:1, price:s.price}])),
     kp:{ client:'', num:'', date:today(), req:'[Реквизиты: юрлицо, ИНН, адрес]',
@@ -554,6 +580,9 @@ function newLine(preset){ return {preset, qty:1, disc:0, extra:{}}; }
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch(e) {}
 if (!S || !S.lines || !S.kp) S = fresh();
+/* Черновики до партнёрских цен: КП клиенту */
+if (!S.who) S.who = 'client';
+if (!S.via) S.via = 'batch';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch(e) {} };
 
 /* ─── Расчёт ─── */
@@ -567,31 +596,66 @@ function presetPrice(p){
 const tiersOf = type => (D.tiersByType && D.tiersByType[type]) || D.tiers;
 const tierFor = (q, type) => tiersOf(type).reduce((t, x) => q >= x.from ? x : t, tiersOf(type)[0]);
 
+/* ─── Партнёрские цены AeroMilk (дилерская матрица) ─── */
+const PT = D.partner;
+const WHO = {client:'Клиенту', master:'Мастер-дистрибьютору', dealer:'Дилеру или субдистрибьютору'};
+const viaName = (who, via) => via === 'batch' ? 'выкуп партии на свой склад'
+  : who === 'master' ? 'берёт с нашего склада' : 'поштучно с нашего склада';
+const isPartner = p => S.who !== 'client' && p.type === 'aeromilk';
+const ceil1000 = x => Math.ceil(x/1000 - 1e-9) * 1000;
+const stepOf = q => PT.steps.reduce((a, v, i) => q >= v ? i : a, 0);
+/* Последняя ступень шкалы: у дилера она обрезана (крупнее — проектом) */
+const lastStep = who => who === 'dealer' ? PT.dealerCap - 1 : PT.steps.length - 1;
+const stepName = (t, who) => t < lastStep(who) ? PT.steps[t] + '–' + (PT.steps[t+1]-1) + ' шт' : 'от ' + PT.steps[t] + ' шт';
+/* Цена комплекта AeroMilk партнёру на ступени t, без опций сверх */
+function partnerPrice(rrp, t, who, via){
+  if (who === 'master') return Math.round(rrp * (1 - PT.master[t]/100)) + (via === 'stock' ? PT.stockPremium : 0);
+  return ceil1000((rrp - PT.dealerIncome[via]) * (1 - PT.dealer[Math.min(t, lastStep('dealer'))]/100));
+}
+/* Наша цена комплекта в марже: закупка с НДС поставщиков + затраты склада */
+const partnerCost = via => Math.round(PT.buy * (1 + D.vat)) + (via === 'stock' ? PT.stockCost : 0);
+
 function calc(l){
   const p = PRESET[l.preset];
   const comp = {...p.items};
-  let list = presetPrice(p);
+  let list = presetPrice(p), extras = 0;
   for (const [id,q] of Object.entries(l.extra)) if (q > 0 && !ITEM[id].lock && (!p.options || p.options.includes(id))){
     comp[id] = (comp[id]||0) + q;
-    list += addonPrice(id) * q;
+    extras += addonPrice(id) * q;
   }
   /* Позиции «auto» (Control Unit, MilkX) ставятся сами, если в составе есть MilkSwitch */
   D.items.forEach(it => {
-    if (it.auto && comp[it.auto] && !comp[it.id]){ comp[it.id] = 1; list += addonPrice(it.id); }
+    if (it.auto && comp[it.auto] && !comp[it.id]){ comp[it.id] = 1; extras += addonPrice(it.id); }
   });
-  const cost = costOf(comp);
+  list += extras;
   const qty = Math.max(1, l.qty|0);
-  const tier = tierFor(qty, p.type);
   const m = Math.min(Math.max(+l.disc||0, 0), 90) / 100;
-  const afterTier = list * (1 - tier.pct/100);
+  const partner = isPartner(p);
+  let cost, tier, afterTier, floor, step = null;
+  if (partner){
+    /* Комплект — по матрице, опции сверх — по своей цене, как в КП клиенту.
+       «Прайс» для партнёра — РРЦ: скидка в КП считается от неё. */
+    step = Math.min(stepOf(qty), lastStep(S.who));
+    const base = partnerPrice(p.price, step, S.who, S.via);
+    cost = partnerCost(S.via) + costOf(comp) - costOf(p.items);
+    afterTier = base + extras;
+    tier = {pct: Math.round((1 - afterTier/list) * 1000) / 10};
+    floor = PT.minMargin;
+  } else {
+    cost = costOf(comp);
+    tier = tierFor(qty, p.type);
+    afterTier = list * (1 - tier.pct/100);
+    floor = D.floor[p.type];
+  }
   const unit = Math.round(afterTier * (1 - m));
   const profit = unit - cost;
-  const floor = D.floor[p.type];
   const maxM = afterTier > 0 ? Math.max(0, 1 - (cost + floor) / afterTier) : 0;
   const discPct = list > 0 ? 1 - unit/list : 0;
-  return {p, comp, list, cost, qty, tier, m, unit, profit, floor, maxM, discPct,
+  return {p, comp, list, extras, cost, qty, tier, m, unit, profit, floor, maxM, discPct, partner, step,
           total: unit*qty, profitTotal: profit*qty, empty: Object.keys(comp).length === 0};
 }
+/* Что показать в поле «Объёмная скидка» */
+const tierText = c => c.partner ? 'ступень ' + stepName(c.step, S.who) : c.tier.pct + '%';
 const svcLines = () => D.services.filter(s => S.svc[s.id] && S.svc[s.id].on).map(s => {
   const v = S.svc[s.id], price = v.price === null || v.price === '' ? null : +v.price;
   return {s, qty: Math.max(1, v.qty|0), price, cost: s.cost};
@@ -623,7 +687,15 @@ function render(){
 }
 
 function renderEditor(){
-  let h = '';
+  const chips = (attr, opts, cur, aria) => '<div class="presets" role="group" aria-label="'+aria+'">' +
+    opts.map(([v, n]) => '<button class="chip" data-'+attr+'="'+v+'" aria-pressed="'+(cur===v)+'">'+esc(n)+'</button>').join('') + '</div>';
+  let h = '<div class="card"><div class="card-body">' +
+    '<div class="line-head"><span class="t-label">Кому КП</span></div>' +
+    chips('who', Object.entries(WHO), S.who, 'Кому КП') +
+    (S.who === 'client' ? '' :
+      chips('via', ['batch','stock'].map(v => { const n = viaName(S.who, v); return [v, n[0].toUpperCase() + n.slice(1)]; }), S.via, 'Как берёт') +
+      '<p class="t-micro" style="margin:8px 0 0">Цена AeroMilk — по дилерской матрице, ступень по количеству в строке. Станции — по прайсу клиента.</p>') +
+    '</div></div>';
   S.lines.forEach((l, i) => {
     const c = calc(l);
     h += '<div class="card"><div class="card-body">' +
@@ -637,7 +709,7 @@ function renderEditor(){
       '<div class="inl">' +
         '<label class="fl"><span class="t-label">Количество, шт</span><input class="field num num-in" type="number" min="1" step="1" data-line="'+i+'" data-f="qty" value="'+c.qty+'"></label>' +
         '<label class="fl"><span class="t-label">Доп. скидка, %</span><input class="field num num-in" type="number" min="0" max="90" step="0.5" data-line="'+i+'" data-f="disc" value="'+(+l.disc||0)+'"></label>' +
-        '<div class="fl"><span class="t-label">Объёмная скидка</span><div class="t-body num" style="height:34px;display:flex;align-items:center" data-tier="'+i+'">'+c.tier.pct+'%</div></div>' +
+        '<div class="fl"><span class="t-label">Объёмная скидка</span><div class="t-body num" style="height:34px;display:flex;align-items:center" data-tier="'+i+'">'+tierText(c)+'</div></div>' +
       '</div>' +
       itemsTable(l, i) +
       '</div></div>';
@@ -700,20 +772,25 @@ function renderSummary(){
   S.lines.forEach((l, i) => {
     const c = calc(l);
     tot += c.total; tp += c.profitTotal; cost += c.cost*c.qty;
-    const cls = c.profit < 0 ? 'bad' : c.profit < c.floor ? 'amber' : 'ok';
-    h += '<div class="sum-line"><b>'+esc(lineName(l,i))+'</b> <span class="t-micro">× '+c.qty+' шт</span>' +
+    /* Партнёру ниже минимальной маржи не продаём — сразу красным */
+    const cls = c.profit < 0 || (c.partner && c.profit < c.floor) ? 'bad' : c.profit < c.floor ? 'amber' : 'ok';
+    h += '<div class="sum-line"><b>'+esc(lineName(l,i))+'</b> <span class="t-micro">× '+c.qty+' шт' +
+        (c.partner ? ' · ' + (S.who === 'master' ? 'мастер' : 'дилер') + ', ' + viaName(S.who, S.via) + ', ступень ' + stepName(c.step, S.who) : '') + '</span>' +
       (c.empty ? '<div class="note a">Состав пустой — добавьте позиции.</div>' :
       '<dl class="kv num">' +
-        '<dt>Прайс за ед.</dt><dd>'+money(c.list)+'</dd>' +
+        '<dt>'+(c.partner ? 'РРЦ за ед.' : 'Прайс за ед.')+'</dt><dd>'+money(c.list)+'</dd>' +
         '<dt>Скидка всего</dt><dd>'+(c.discPct*100).toFixed(1).replace('.',',')+'%</dd>' +
-        '<dt>Цена клиенту за ед.</dt><dd class="big">'+money(c.unit)+'</dd>' +
-        '<dt>Себестоимость за ед.</dt><dd>'+money(c.cost)+'</dd>' +
-        '<dt>Прибыль за ед.</dt><dd class="big '+cls+'">'+money(c.profit)+'</dd>' +
+        '<dt>'+(c.partner ? 'Цена партнёру за ед.' : 'Цена клиенту за ед.')+'</dt><dd class="big">'+money(c.unit)+'</dd>' +
+        '<dt>'+(c.partner ? 'Закупка с НДС'+(S.via === 'stock' ? ' и склад' : '')+' за ед.' : 'Себестоимость за ед.')+'</dt><dd>'+money(c.cost)+'</dd>' +
+        '<dt>'+(c.partner ? 'Маржа DrinkX за ед.' : 'Прибыль за ед.')+'</dt><dd class="big '+cls+'">'+money(c.profit)+'</dd>' +
         '<dt>Наценка / маржа</dt><dd>'+pct(c.profit/c.cost)+' / '+pct(c.profit/c.unit)+'</dd>' +
       '</dl>' +
       (c.profit < 0 ? '<div class="note w">Цена ниже себестоимости на '+money(-c.profit)+' за единицу.</div>' :
+       c.partner && c.profit < c.floor ? '<div class="note w">Маржа ниже минимума '+money(c.floor)+'. Ниже минимальной маржи партнёрам не продаём.</div>' :
        c.profit < c.floor ? '<div class="note a">Прибыль ниже минимума '+money(c.floor)+'. Без согласования с руководителем не отправлять.</div>' :
-       '<div class="t-micro" style="margin-top:6px">Доп. скидка до минимальной прибыли: до '+(c.maxM*100).toFixed(1).replace('.',',')+'%</div>')) +
+       '<div class="t-micro" style="margin-top:6px">Доп. скидка до минимальной '+(c.partner ? 'маржи' : 'прибыли')+': до '+(c.maxM*100).toFixed(1).replace('.',',')+'%</div>') +
+      (c.partner && S.who === 'dealer' && c.qty >= PT.steps[PT.dealerCap] ?
+        '<div class="note a">От '+PT.steps[PT.dealerCap]+' шт под одного клиента — только проектом: дилер регистрирует сделку до КП, проектная цена считается отдельно.</div>' : '')) +
       '</div>';
   });
   const sv = svcLines();
@@ -729,7 +806,12 @@ function renderSummary(){
   }
   h += '</div></div>' +
     '<p class="t-micro" style="margin:10px 2px">Цена пресета = (себестоимость + прибыль AeroMilk '+money(D.profit.aeromilk)+' / станция '+money(D.profit.station)+') ÷ (1 − '+Math.round(D.headroom*100)+'%), вверх до 1&nbsp;000&nbsp;₽: при скидке '+Math.round(D.headroom*100)+'% прибыль не ниже минимума. ' +
-    'Объёмная скидка на станции: '+D.tiers.filter(t=>t.pct).map(t=>'от '+t.from+' шт — '+t.pct+'%').join(', ')+'; на AeroMilk: '+tiersOf('aeromilk').filter(t=>t.pct).map(t=>'от '+t.from+' шт — '+t.pct+'%').join(', ')+'.</p>';
+    'Объёмная скидка на станции: '+D.tiers.filter(t=>t.pct).map(t=>'от '+t.from+' шт — '+t.pct+'%').join(', ')+'; на AeroMilk: '+tiersOf('aeromilk').filter(t=>t.pct).map(t=>'от '+t.from+' шт — '+t.pct+'%').join(', ')+'.</p>' +
+    (S.who === 'client' ? '' : '<p class="t-micro" style="margin:10px 2px">Партнёрам AeroMilk — по дилерской матрице. ' +
+      (S.who === 'master'
+        ? 'Мастеру: РРЦ − '+PT.master.join(' / ')+'% по ступеням '+PT.steps.join(' / ')+' шт; с нашего склада +'+money(PT.stockPremium)+'.'
+        : 'Дилеру: база РРЦ − '+money(PT.dealerIncome.batch)+' (партия) или − '+money(PT.dealerIncome.stock)+' (поштучно), скидка '+PT.dealer.slice(0, PT.dealerCap).join(' / ')+'% по ступеням '+PT.steps.slice(0, PT.dealerCap).join(' / ')+' шт, вверх до 1&nbsp;000&nbsp;₽.') +
+      ' Маржа = цена − закупка '+money(partnerCost('batch'))+' (с НДС поставщиков)' + (S.via === 'stock' ? ' − склад '+money(PT.stockCost) : '') + '; минимум '+money(PT.minMargin)+'.</p>');
   el.innerHTML = h;
 }
 const pct = x => isFinite(x) ? (x*100).toFixed(1).replace('.',',') + '%' : '—';
@@ -742,7 +824,7 @@ function renderKpForm(){
         : '<input class="field" data-kp="'+key+'" placeholder="'+esc(ph||'')+'" value="'+esc(k[key])+'">') + '</label>';
   document.getElementById('kpf').innerHTML =
     '<div class="card"><div class="card-head"><h2 class="t-title">Шапка</h2></div><div class="card-body" style="padding-top:6px">' +
-      f('client','Клиент','Название сети или компании') +
+      f('client', S.who === 'client' ? 'Клиент' : 'Партнёр', S.who === 'client' ? 'Название сети или компании' : 'Название компании партнёра') +
       '<div class="inl">'+f('num','Номер КП','—')+f('date','Дата')+'</div>' +
       f('req','Реквизиты DrinkX','',true) +
       f('intro','Вступление','Пусто — текст соберётся сам',true) +
@@ -816,11 +898,23 @@ function docHtml(){
         : '<td class="r">'+fmt.format(Math.round(x.price*vk))+'</td><td class="r">'+fmt.format(Math.round(x.price*x.qty*vk))+'</td>') + '</tr>';
   });
   if (S.mode === 'order') h += '<tr class="tot"><td colspan="'+(cols+1)+'">Итого</td><td class="r">'+fmt.format(Math.round(tot*vk))+'</td></tr>';
-  h += '</tbody></table><p class="d-cap">'+vatTxt+(S.mode==='choice' && many ? ' Комплектации предлагаются на выбор, цены не суммируются.' : '')+'</p>';
+  const P = L.filter(x => x.c.partner);
+  const partnerTxt = P.length ? ' Цены на AeroMilk — для ' + (S.who === 'master' ? 'мастер-дистрибьютора' : 'дилера') + ', ' + viaName(S.who, S.via) +
+    '; «Цена по прайсу» — рекомендованная розничная цена (РРЦ).' : '';
+  h += '</tbody></table><p class="d-cap">'+vatTxt+partnerTxt+(S.mode==='choice' && many ? ' Комплектации предлагаются на выбор, цены не суммируются.' : '')+'</p>';
 
   /* Цены по объёму */
+  if (k.tiers && P.length){
+    const last = lastStep(S.who);
+    h += '<p style="margin-top:14px"><b>Цена AeroMilk за 1 шт. в зависимости от объёма закупки за квартал, ₽</b></p><table><thead><tr><th>Объём</th>' +
+      P.map(x => '<th class="r">'+esc(x.name)+'</th>').join('') + '</tr></thead><tbody>' +
+      PT.steps.slice(0, last+1).map((s, t) => '<tr><td>'+stepName(t, S.who).replace(' шт', ' шт.')+'</td>' +
+        P.map(x => '<td class="r">'+fmt.format(Math.round((partnerPrice(x.c.p.price, t, S.who, S.via) + x.c.extras)*vk))+'</td>').join('') + '</tr>').join('') +
+      '</tbody></table>' +
+      (S.who === 'dealer' ? '<p class="d-cap">Заказ от '+PT.steps[PT.dealerCap]+' шт. под одного клиента — по проектной цене после регистрации сделки.</p>' : '');
+  }
   if (k.tiers){
-    const T = L.filter(x => x.c.p.id !== 'custom' || x.c.list > 0);
+    const T = L.filter(x => !x.c.partner && (x.c.p.id !== 'custom' || x.c.list > 0));
     if (T.length){
       /* У AeroMilk своя шкала: если в КП разные шкалы, процент пишется в ячейке */
       const one = new Set(T.map(x => JSON.stringify(tiersOf(x.c.p.type)))).size === 1;
@@ -851,6 +945,8 @@ document.addEventListener('click', e => {
   if (t.dataset.v){ S.view = t.dataset.v; return render(); }
   if (t.dataset.m){ S.mode = t.dataset.m; return render(); }
   if (t.dataset.vat){ S.vat = t.dataset.vat === '1'; return render(); }
+  if (t.dataset.who){ S.who = t.dataset.who; return render(); }
+  if (t.dataset.via){ S.via = t.dataset.via; return render(); }
   if (t.dataset.preset){ const l = S.lines[+t.dataset.line]; l.preset = t.dataset.preset; l.extra = {}; return render(); }
   if (t.dataset.x){ const l = S.lines[+t.dataset.line]; const v = Math.max(0, (l.extra[t.dataset.x]||0) + (+t.dataset.d)); if (v) l.extra[t.dataset.x] = v; else delete l.extra[t.dataset.x]; return render(); }
   if (t.dataset.del){ S.lines.splice(+t.dataset.del, 1); return render(); }
@@ -870,7 +966,7 @@ document.addEventListener('input', e => {
   if (t.dataset.line !== undefined && t.dataset.f){
     S.lines[+t.dataset.line][t.dataset.f] = t.dataset.f === 'qty' ? Math.max(1, parseInt(t.value)||1) : (parseFloat(t.value)||0);
     const c = calc(S.lines[+t.dataset.line]);
-    const tierEl = document.querySelector('[data-tier="'+t.dataset.line+'"]'); if (tierEl) tierEl.textContent = c.tier.pct + '%';
+    const tierEl = document.querySelector('[data-tier="'+t.dataset.line+'"]'); if (tierEl) tierEl.textContent = tierText(c);
     renderSummary(); save(); return;
   }
   if (t.dataset.svc){
