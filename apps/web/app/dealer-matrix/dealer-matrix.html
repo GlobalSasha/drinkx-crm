@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Дилерская матрица AeroMilk</title>
+<meta name="claude:search" content="Интерактивная дилерская матрица цен на капучинатор: мастер-дистрибьютор, субдистрибьютор и дилер, выкуп партии на свой склад или поштучно со склада, скидки за объём по ступеням. Показывает маржу производителя на каждой ступени, раскладку цены по цепочке до клиента и калькулятор проектной цены с регистрацией сделки. Похоже на прайс-лист партнёров с калькулятором маржи.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#FFFFFF,#14120F);--sunk:light-dark(#F5F3EF,#1C1915);--line:light-dark(#E4E0D8,#302B25);
+  --ink:light-dark(#16130F,#F2EEE6);--ink2:light-dark(#5A544B,#BDB6AA);--ink3:light-dark(#8C867B,#8A8377);
+  --band:#16130F;--bandink:#F2EEE6;--brand:#FF4E00;--brandink:light-dark(#C93C00,#FF8A55);--brandbg:light-dark(#FFF1EA,#2A1C14);
+  --cost:light-dark(#CFC8BC,#4A443B);--mst:light-dark(#16130F,#F2EEE6);--dlr:light-dark(#8C867B,#8A8377);--bad:light-dark(#FCEFEE,#3A1714);--badink:light-dark(#C0362B,#FF8A80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Golos Text',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.scroll{overflow-x:auto}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.in{max-width:1240px;margin:0 auto;padding-inline:20px}
+header{background:var(--band);color:var(--bandink);padding-block:28px 30px}
+h1{margin:0 0 6px;font:700 clamp(30px,4.6vw,44px)/1.05 'Golos Text',sans-serif;letter-spacing:-.02em}
+.sub{margin:0;color:#BDB6AA;max-width:72ch}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+.kpi{border-top:2px solid #3A352E;padding-top:10px}
+.kpi span{display:block;font-size:13px;color:#BDB6AA}
+.kpi b{display:block;font:700 clamp(24px,3.4vw,34px)/1.1 'Golos Text',sans-serif;letter-spacing:-.02em;margin-top:4px}
+.kpi small{display:block;font-size:13px;color:#8A8377;margin-top:2px}
+.kpi.main{border-top-color:var(--brand)}.kpi.main b{color:#FF6A26}
+.kpi.bad b{color:#FF8A80}
+main{display:flex;flex-direction:column;gap:40px;padding-block:28px 56px}
+.top{display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
+.ctl{display:flex;flex-direction:column;gap:16px;background:var(--sunk);border-radius:12px;padding:18px}
+.ctl h3{margin:4px 0 -4px;font-size:14px;color:var(--ink2);font-weight:600}
+.f{display:flex;flex-direction:column;gap:6px}
+.f>label,.f>.lb{font-size:14px;font-weight:600}
+.f small{font-size:13px;color:var(--ink2)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}
+.tiers span{font-size:13px;color:var(--ink2)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{font:600 15px 'Golos Text',sans-serif;min-height:42px;border:0;border-radius:8px;background:transparent;color:var(--ink2);cursor:pointer;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:var(--brand)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:var(--brand)}}
+input{font:500 16px 'Golos Text',sans-serif;min-height:44px;width:100%;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.rst{font:600 15px 'Golos Text',sans-serif;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+h2{margin:0 0 4px;font:700 24px/1.2 'Golos Text',sans-serif;letter-spacing:-.01em}
+.note{margin:0 0 14px;color:var(--ink2);font-size:15px;max-width:78ch}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.bar .seg{min-width:260px}
+.hint{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.tag{font-size:14px;font-weight:600;color:var(--brandink);background:var(--brandbg);border-radius:8px;padding:6px 10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+thead th{font-size:13px;font-weight:600;color:var(--ink2);vertical-align:bottom}
+td small{display:block;font-size:12px;color:var(--ink3)}
+td small.sh{color:var(--ink2);font-weight:600}
+td.cap{color:var(--ink3)}
+td.bad{background:var(--bad);color:var(--badink);font-weight:600}
+td.floor{background:var(--brandbg);color:var(--brandink);font-weight:700}
+tr.grp td{font-weight:700;padding-top:16px;border-bottom:2px solid var(--ink)}
+.paths{display:flex;flex-direction:column;gap:14px}
+.path{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:6px 16px;align-items:center}
+.path p{margin:0;font-size:14px;font-weight:600}
+.path p small{display:block;font-weight:400;color:var(--ink2);font-size:13px}
+.stk{display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--sunk)}
+.stk i{display:flex;align-items:center;justify-content:center;font:600 12px 'Golos Text',sans-serif;font-style:normal;white-space:nowrap;overflow:hidden}
+.stk .c{background:var(--cost);color:var(--ink)}.stk .s{background:repeating-linear-gradient(45deg,var(--cost) 0 5px,var(--sunk) 5px 10px);color:var(--ink)}
+.stk .d{background:var(--brand);color:#fff}.stk .m{background:var(--mst);color:var(--bg)}.stk .r{background:var(--dlr);color:#fff}
+.stk .x{background:var(--bad);color:var(--badink)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--ink2);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.proj{display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{border-top:2px solid var(--line);padding-top:10px}
+.card h3{margin:0 0 8px;font-size:15px}
+.card dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0;font-size:14px}
+.card dt{color:var(--ink2)}.card dd{margin:0;text-align:right}
+.card dd.big{font:700 26px/1.1 'Golos Text',sans-serif;color:var(--brandink)}
+.card dd.ok{color:var(--ink)}.card dd.no{color:var(--badink);font-weight:700}
+ul.terms{margin:16px 0 0;padding-left:20px;color:var(--ink2);font-size:14px;max-width:90ch}
+.foot{font-size:13px;color:var(--ink3);border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:900px){.top,.proj{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}.path{grid-template-columns:1fr}.res{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="in">
+    <h1>Дилерская матрица AeroMilk</h1>
+    <p class="sub" id="sum">Цены партнёрам строятся от пола: закупка с НДС, который завод не возвращает, плюс минимальная маржа DrinkX. Все цены без НДС, завод на освобождении (Сколково).</p>
+    <div class="kpis">
+      <div class="kpi main"><span>Пол — ниже не продаём</span><b class="num" id="kFloor">—</b><small id="kFloorS">—</small></div>
+      <div class="kpi"><span>Запас канала до РРЦ</span><b class="num" id="kRoom">—</b><small id="kRoomS">—</small></div>
+      <div class="kpi" id="kMinBox"><span>Худшая маржа DrinkX</span><b class="num" id="kMin">—</b><small id="kMinS">—</small></div>
+      <div class="kpi"><span>Мастер от верхней ступени</span><b class="num" id="kMst">—</b><small id="kMstS">—</small></div>
+    </div>
+  </div>
+</header>
+
+<main class="in">
+  <div class="top">
+    <form class="ctl" id="ctl">
+      <div class="f"><span class="lb">Цены на странице</span>
+        <div class="seg" id="vatSeg"><button type="button" data-v="0">Без НДС</button><button type="button" data-v="1">С НДС</button></div>
+        <small>Цены и доходы в полях — в выбранном виде, под полем — в другом. Закупка с НДС — то, что платим поставщикам. Маржа DrinkX и наши затраты склада — всегда без НДС.</small></div>
+      <div class="two">
+        <div class="f"><label for="rrp">РРЦ без НДС, ₽</label><input id="rrp" type="number" inputmode="numeric" step="1000"><small class="hint" id="h_rrp"></small></div>
+        <div class="f"><label for="buy">Закупка без НДС, ₽</label><input id="buy" type="number" inputmode="numeric" step="500"><small class="hint" id="h_buy"></small></div>
+      </div>
+      <div class="two">
+        <div class="f"><label for="marg">Мин. маржа, ₽</label><input id="marg" type="number" inputmode="numeric" step="5000"></div>
+        <div class="f"><label for="vat">НДС, %</label><input id="vat" type="number" inputmode="numeric" step="1"></div>
+      </div>
+      <h3>Склад и доход партнёров</h3>
+      <div class="two">
+        <div class="f"><label for="prem">Надбавка мастеру за наш склад</label><input id="prem" type="number" inputmode="numeric" step="1000"><small class="hint" id="h_prem"></small></div>
+        <div class="f"><label for="stock">Наши затраты склада, ₽/шт</label><input id="stock" type="number" inputmode="numeric" step="1000"></div>
+      </div>
+      <div class="two">
+        <div class="f"><label for="incB">Доход дилера, выкуп партии</label><input id="incB" type="number" inputmode="numeric" step="1000"><small class="hint" id="h_incB"></small></div>
+        <div class="f"><label for="inc1">Доход дилера, поштучно</label><input id="inc1" type="number" inputmode="numeric" step="1000"><small class="hint" id="h_inc1"></small></div>
+      </div>
+      <h3>Ступени: от, шт · мастеру от РРЦ, % · дилеру от его базы, %</h3>
+      <div class="tiers" id="tiers"></div>
+      <div class="f"><span class="lb">Шкала дилеров в прайсе заканчивается на</span>
+        <div class="seg" id="capSeg"></div>
+        <small>Крупнее — проектом с регистрацией сделки.</small></div>
+      <button type="button" class="rst" id="reset">Вернуть исходные цифры</button>
+    </form>
+
+    <section>
+      <div class="bar">
+        <div><h2>Прайс партнёрам по ступеням</h2></div>
+        <span class="tag" id="vatTag"></span>
+      </div>
+      <p class="note">Ступень — регулярный объём партнёра за квартал, скидка на весь заказ. Под ценой — доля каждого звена в РРЦ: сколько получает партнёр, если продаст по РРЦ, и сколько остаётся DrinkX (или мастеру — в строках субдистрибьютора); ниже — та же доля в рублях. Оранжевая ячейка — цена упирается в пол, красная — маржа ниже минимума.</p>
+      <div class="scroll"><table><thead id="pH"></thead><tbody id="pB"></tbody></table></div>
+    </section>
+  </div>
+
+  <section>
+    <div class="bar">
+      <div><h2>Куда уходит РРЦ: семь путей до клиента</h2></div>
+      <div class="seg" id="tierSeg"></div>
+    </div>
+    <p class="note">Каждая полоса — РРЦ одного устройства без НДС, на полосе — доли звеньев в процентах от РРЦ. Выберите ступень объёма: она применяется ко всем участникам пути.</p>
+    <div class="paths" id="paths"></div>
+    <div class="legend"><span><i style="background:var(--cost)"></i>Закупка с НДС</span><span><i style="background:repeating-linear-gradient(45deg,var(--cost) 0 3px,var(--sunk) 3px 6px)"></i>Наш склад</span><span><i style="background:var(--brand)"></i>Маржа DrinkX</span><span><i style="background:var(--mst)"></i>Мастер</span><span><i style="background:var(--dlr)"></i>Субдистрибьютор или дилер</span></div>
+  </section>
+
+  <section>
+    <h2>Проект: крупный заказ одного клиента через дилера</h2>
+    <p class="note">Дилер регистрирует сделку. Цена проекта — наибольшая из трёх: цена дилера по полной шкале на этот объём, цена мастера на тот же объём, минимум DrinkX (пол + вознаграждение мастеру + наш склад, если отгружаем со своего).</p>
+    <div class="proj">
+      <form class="ctl" id="pctl">
+        <div class="f"><label for="pq">Количество в проекте, шт</label><input id="pq" type="number" inputmode="numeric" min="1" step="1"></div>
+        <div class="f"><span class="lb">Проект в регионе мастера</span>
+          <div class="seg" id="regSeg"><button type="button" data-v="1">Да</button><button type="button" data-v="0">Нет</button></div></div>
+        <div class="two">
+          <div class="f"><label for="fee">Мастеру, ₽/шт</label><input id="fee" type="number" inputmode="numeric" step="500"><small class="hint" id="h_fee"></small></div>
+          <div class="f"><label for="adv">Аванс, %</label><input id="adv" type="number" inputmode="numeric" step="5"></div>
+        </div>
+      </form>
+      <div>
+        <div class="res" id="res"></div>
+        <ul class="terms">
+          <li>Дилер регистрирует сделку до коммерческого предложения: клиент, количество, срок. Первый зарегистрировавший закрепляет клиента, регистрация действует 90 дней.</li>
+          <li>Цена проекта действует только для этого клиента и не повышает ступень дилера в прайсе.</li>
+          <li>Деньги — аванс при подтверждении, остаток перед каждой партией.</li>
+          <li>Проект в регионе мастера: мастер получает вознаграждение с каждой отгруженной штуки и сделку не перехватывает.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Исходные цифры: РРЦ 470 000 ₽ без НДС, закупка AeroMilk 132 000 ₽ без НДС (модуль, кран, планшет; файл себестоимости от 8.11.2026), НДС 22% заводу не возвращается, минимальная маржа 167 960 ₽ от закупки — мастеру от 100 шт РРЦ −30% (решение 2026-12-17). Промежуточные ступени мастера 26/27/28% — допущение. Не подтверждены: шкала скидок дилерам, надбавка за склад, затраты склада, доход дилера, вознаграждение мастеру и аванс. Цены округляются вверх до 1 000 ₽. Та же модель с формулами — DrinkX_дилерская_матрица.xlsx.</p>
+</main>
+
+<script>
+{
+const D={rrp:470000,buy:132000,marg:167960,rm:[25,26,27,28,30],vat:22,prem:24000,stock:10000,incB:75000,inc1:60000,
+  q:[1,10,20,50,100],d:[0,3,5,7,9],cap:2,showVat:0,tier:0,pq:100,reg:1,fee:7500,adv:30};
+let S=JSON.parse(JSON.stringify(D));
+const $=i=>document.getElementById(i);
+const rub=v=>Math.round(v).toLocaleString('ru-RU')+' ₽';
+const pc=v=>(v/S.rrp*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
+const pct=v=>(v*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
+const ceil=x=>Math.ceil(x/1000-1e-9)*1000;
+const labs=()=>S.q.map((q,i)=>i<S.q.length-1?`${q}–${S.q[i+1]-1} шт`:`от ${q} шт`);
+
+function calc(){
+  const vat=S.vat/100,cost=S.buy*(1+vat),floor=cost+S.marg;
+  const mp=S.q.map((_,t)=>Math.round(S.rrp*(1-S.rm[t]/100)));
+  const base={mb:mp[0],ms:mp[0]+S.prem,db:S.rrp-S.incB,d1:S.rrp-S.inc1};
+  const at=(b,t,dl)=>b==='mb'?mp[t]:b==='ms'?mp[t]+S.prem:ceil(base[b]*(1-S.d[dl?Math.min(t,S.cap):t]/100));
+  const rows=[
+    {g:'Мастер-дистрибьютор — покупает у DrinkX'},
+    {n:'Выкуп партии на свой склад',b:'mb',st:0,m:1},
+    {n:'Поштучно с нашего склада',b:'ms',st:1,m:1},
+    {g:'Субдистрибьютор — покупает у мастера'},
+    {n:'Выкуп партии у мастера',b:'db',dl:1,sub:'mb'},
+    {n:'Поштучно со склада мастера',b:'d1',dl:1,sub:'mb'},
+    {g:'Дилер напрямую — регион без мастера'},
+    {n:'Выкуп партии',b:'db',st:0,dl:1,m:1},
+    {n:'Поштучно с нашего склада',b:'d1',st:1,dl:1,m:1}];
+  const T=S.q.map((_,t)=>t);
+  rows.forEach(r=>{if(r.g)return;r.p=T.map(t=>at(r.b,t,r.dl));
+    if(r.m)r.mg=r.p.map(p=>p-cost-(r.st?S.stock:0));
+    if(r.sub)r.ms=r.p.map((p,t)=>p-at(r.sub,t));});
+  const all=rows.filter(r=>r.mg).flatMap(r=>r.mg);
+  return {vat,cost,floor,base,rows,at,min:Math.min(...all)};
+}
+
+function render(){
+  const C=calc(),L=labs(),k=S.showVat?1+C.vat:1;
+  const w=S.showVat?' с НДС':' без НДС',wo=S.showVat?'без НДС':'с НДС';
+  M.forEach(f=>{$('h_'+f).textContent=`${wo} ${rub(S.showVat?S[f]:S[f]*(1+C.vat))}`;
+    document.querySelector(`label[for=${f}]`).textContent=ML[f]+w+', ₽'});
+  $('vatTag').textContent='Цены'+w;
+  $('kFloor').textContent=rub(C.floor*k);$('kFloorS').textContent=S.showVat?`без НДС ${rub(C.floor)}`:`закупка ${rub(C.cost)} + маржа ${rub(S.marg)}`;
+  $('kRoom').textContent=rub(S.rrp-C.floor);$('kRoomS').textContent=`${pct((S.rrp-C.floor)/S.rrp)} от РРЦ — на мастера и дилеров вместе`;
+  $('kMin').textContent=rub(C.min);$('kMinS').textContent=C.min>=S.marg?`на ${rub(C.min-S.marg)} выше минимума`:`на ${rub(S.marg-C.min)} ниже минимума`;
+  $('kMinBox').className='kpi'+(C.min<S.marg?' bad':'');
+  const top=C.rows[1].p.at(-1);$('kMst').textContent=rub(top*k);$('kMstS').textContent=`${L.at(-1)}: РРЦ −${S.rm.at(-1)}%${w}`;
+
+  $('pH').innerHTML='<tr><th>Партнёр и откуда товар</th>'+L.map(l=>`<th>${l}</th>`).join('')+'</tr>';
+  $('pB').innerHTML=C.rows.map(r=>{
+    if(r.g)return `<tr class="grp"><td colspan="${L.length+1}">${r.g}</td></tr>`;
+    return `<tr><td>${r.n}</td>`+r.p.map((p,t)=>{
+      const capd=r.dl&&t>S.cap,mg=r.mg?.[t],bad=mg!==undefined&&mg<S.marg,fl=mg!==undefined&&!bad&&mg-S.marg<1000;
+      const who=r.sub?'суб':/^m/.test(r.b)?'мастер':'дилер';
+      const sh=mg!==undefined?`${who} ${pc(S.rrp-p)} · DrinkX ${pc(mg)}`:`${who} ${pc(S.rrp-p)} · мастер ${pc(r.ms[t])}`;
+      const subl=mg!==undefined?`маржа ${rub(mg)}`:`мастеру ${rub(r.ms[t])}`;
+      return `<td class="num ${bad?'bad':fl?'floor':capd?'cap':''}">${capd?'проектом':rub(p*k)}${capd?`<small>цена ${rub(r.p[S.cap]*k)}</small>`:`<small class="sh">${sh}</small><small>${subl}</small>`}</td>`}).join('')+'</tr>'}).join('');
+
+  const t=S.tier,R=C.rows,P=i=>R[i].p[t];
+  const paths=[
+    ['Мастер выкупил партию → сам продал клиенту','',P(1),0,null],
+    ['Мастер выкупил → суб берёт у мастера поштучно','',P(1),0,P(5)],
+    ['Мастер выкупил → суб выкупил партию у мастера','',P(1),0,P(4)],
+    ['Мастер берёт с нашего склада → сам продал','',P(2),1,null],
+    ['Мастер с нашего склада → суб поштучно','',P(2),1,P(5)],
+    ['Дилер напрямую выкупил партию','без мастера',P(7),0,'dir'],
+    ['Дилер напрямую берёт с нашего склада','без мастера',P(8),1,'dir']];
+  $('paths').innerHTML=paths.map(([n,s,paid,st,sub])=>{
+    const sk=st?S.stock:0,mg=paid-C.cost-sk;let mst=0,dl=0;
+    if(sub==='dir')dl=S.rrp-paid;else if(sub===null)mst=S.rrp-paid;else{mst=sub-paid;dl=S.rrp-sub}
+    const seg=(v,c,lab)=>v>0?`<i class="${c}" style="width:${v/S.rrp*100}%" title="${lab}: ${rub(v)}, ${pc(v)} РРЦ">${v/S.rrp>.11?pc(v):''}</i>`:'';
+    return `<div class="path"><p>${n}<small class="num">DrinkX ${rub(mg)} (${pc(mg)})${mst?` · мастер ${rub(mst)} (${pc(mst)})`:''}${dl?` · дилер ${rub(dl)} (${pc(dl)})`:''}${s?' · '+s:''}</small></p>
+      <div class="stk">${seg(C.cost,'c','Закупка')}${seg(sk,'s','Склад')}${seg(mg,mg<S.marg?'x':'d','DrinkX')}${seg(mst,'m','Мастер')}${seg(dl,'r','Дилер')}</div></div>`}).join('');
+
+  const q=S.pq,ti=S.q.reduce((a,v,i)=>q>=v?i:a,0),dsc=S.d[ti]/100,fee=S.fee*S.reg;
+  const pr=[['Выкуп партиями','db','mb',0],['С нашего склада по графику','d1','ms',S.stock]].map(([n,b,mb,sk])=>{
+    const dp=ceil(C.base[b]*(1-dsc)),mp=C.at(mb,ti),mn=ceil(C.floor+fee+sk),p=Math.max(dp,mp,mn);
+    const why=p===mn?'упёрлись в минимум DrinkX':p===mp?'не дешевле мастера':'цена дилера по шкале';
+    const mg=p-C.cost-fee-sk;
+    return `<div class="card"><h3>${n}</h3><dl>
+      <dt>Цена проекта${w}</dt><dd class="num big">${rub(p*k)}</dd>
+      <dt>${S.showVat?'Без НДС':'С НДС'}</dt><dd class="num">${rub(S.showVat?p:p*(1+C.vat))}</dd>
+      <dt>Почему такая</dt><dd>${why}</dd>
+      <dt>Скидка от РРЦ</dt><dd class="num">${pct(1-p/S.rrp)}</dd>
+      <dt>Маржа DrinkX с устройства</dt><dd class="num ${mg>=S.marg?'ok':'no'}">${rub(mg)}</dd>
+      <dt>Мастеру</dt><dd class="num">${rub(fee)}</dd>
+      <dt>Дилер при продаже по РРЦ</dt><dd class="num">${rub(S.rrp-p)}</dd>
+      <dt>Сумма проекта${w}</dt><dd class="num">${rub(p*q*k)}</dd>
+      <dt>Аванс ${S.adv}%${w}</dt><dd class="num">${rub(p*q*k*S.adv/100)}</dd>
+      <dt>Маржа DrinkX с проекта</dt><dd class="num">${rub(mg*q)}</dd></dl></div>`});
+  $('res').innerHTML=pr.join('');
+
+  $('capSeg').innerHTML=L.map((l,i)=>i?`<button type="button" data-v="${i}" aria-pressed="${i===S.cap}">${l}</button>`:'').join('');
+  $('tierSeg').innerHTML=L.map((l,i)=>`<button type="button" data-v="${i}" aria-pressed="${i===S.tier}">${l}</button>`).join('');
+  for(const b of $('vatSeg').children)b.setAttribute('aria-pressed',+b.dataset.v===S.showVat);
+  for(const b of $('regSeg').children)b.setAttribute('aria-pressed',+b.dataset.v===S.reg);
+  try{localStorage.setItem('dxDealerMatrix2',JSON.stringify(S))}catch(e){}
+}
+
+const F=['rrp','buy','marg','vat','prem','stock','incB','inc1','pq','fee','adv'];
+const M=['rrp','buy','prem','incB','inc1','fee'];
+const ML={rrp:'РРЦ',buy:'Закупка',prem:'Надбавка за наш склад',incB:'Доход дилера, партия',inc1:'Доход дилера, поштучно',fee:'Мастеру за проект'};
+const kv=()=>S.showVat?1+S.vat/100:1;
+const fillM=()=>M.forEach(f=>{if(document.activeElement!==$(f))$(f).value=Math.round(S[f]*kv())});
+function fill(){
+  F.forEach(f=>$(f).value=S[f]);fillM();
+  $('tiers').innerHTML=S.q.map((q,i)=>`<input id="q${i}" type="number" inputmode="numeric" step="1" value="${q}" aria-label="Ступень ${i+1}: от, шт" ${i?'':'disabled'}><input id="m${i}" type="number" inputmode="decimal" step="0.5" value="${S.rm[i]}" aria-label="Ступень ${i+1}: мастеру от РРЦ, %"><input id="d${i}" type="number" inputmode="decimal" step="0.5" value="${S.d[i]}" aria-label="Ступень ${i+1}: дилеру, %">`).join('');
+}
+function read(e){
+  const k0=kv();
+  F.forEach(f=>{const v=parseFloat($(f).value);if(isFinite(v))S[f]=M.includes(f)?v/k0:v});
+  if(e?.target?.id==='vat')fillM();
+  S.q=S.q.map((q,i)=>{const v=parseInt($('q'+i).value,10);return isFinite(v)&&v>0?v:q});
+  S.rm=S.rm.map((m,i)=>{const v=parseFloat($('m'+i).value);return isFinite(v)&&v>=0&&v<90?v:m});
+  S.d=S.d.map((d,i)=>{const v=parseFloat($('d'+i).value);return isFinite(v)&&v>=0&&v<90?v:d});
+  render();
+}
+try{const s=JSON.parse(localStorage.getItem('dxDealerMatrix2')||'null');if(s&&s.q?.length===5)S={...S,...s}}catch(e){}
+fill();render();
+$('ctl').addEventListener('input',read);$('pctl').addEventListener('input',read);
+for(const f of ['ctl','pctl'])$(f).addEventListener('submit',e=>e.preventDefault());
+const seg=(id,key)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=+b.dataset.v;render()});
+seg('capSeg','cap');seg('tierSeg','tier');seg('regSeg','reg');
+$('vatSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.showVat=+b.dataset.v;fillM();render()});
+$('reset').addEventListener('click',()=>{S=JSON.parse(JSON.stringify(D));fill();render()});
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
