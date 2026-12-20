@@ -219,6 +219,12 @@ async def _incremental_for_one(
                 last_sync_at=str(conn.last_sync_at),
             )
             cursor = None
+        else:
+            if entries is None:
+                # Gmail couldn't be asked. The cursor stays, so the next tick
+                # picks up from the same place; `last_sync_at` stays too —
+                # settings must not show a sync that didn't happen.
+                return 0
 
     if not cursor:
         # First tick after install before history sync finished — seed
