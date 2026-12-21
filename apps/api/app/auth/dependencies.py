@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.auth.jwt import TokenClaims, verify_token
 from app.auth.models import User
-from app.auth.services import InviteRequired, upsert_user_from_token
+from app.auth.services import InviteRequired, UserDeactivated, upsert_user_from_token
 from app.db import get_db
 
 
@@ -43,6 +43,15 @@ async def current_user(
     """Return an active workspace user; reject uninvited new identities."""
     try:
         user = await upsert_user_from_token(session, claims)
+    except UserDeactivated as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "user_deactivated",
+                "message": "Ваш доступ в CRM отключён администратором.",
+            },
+        ) from exc
     except InviteRequired as exc:
         await session.rollback()
         raise HTTPException(

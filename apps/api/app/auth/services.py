@@ -35,6 +35,10 @@ from app.pipelines.models import DEFAULT_STAGES, Pipeline, Stage
 VALID_INVITE_ROLES = ("admin", "head", "manager")
 
 
+class UserDeactivated(Exception):
+    """Доступ сотрудника отключён администратором (403)."""
+
+
 class InviteRequired(Exception):
     """The identity is valid, but this workspace did not invite it."""
 
@@ -126,6 +130,10 @@ async def upsert_user_from_token(session: AsyncSession, claims: TokenClaims) -> 
         user = result.scalar_one_or_none()
 
     if user is not None:
+        # Отключённый администратором сотрудник не входит, даже со старой
+        # сессией: проверка идёт на каждом запросе (current_user).
+        if user.deactivated_at is not None:
+            raise UserDeactivated(user.email)
         # Update mutable fields and last_login
         if user.supabase_user_id is None:
             user.supabase_user_id = claims.sub

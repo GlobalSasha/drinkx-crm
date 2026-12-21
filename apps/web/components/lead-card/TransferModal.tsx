@@ -3,6 +3,7 @@ import { useState } from "react";
 import { X, ArrowRight, AlertTriangle } from "lucide-react";
 import { useTransferLead } from "@/lib/hooks/use-leads";
 import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useMe } from "@/lib/hooks/use-me";
 import { apiErrorDetail } from "@/lib/api-error";
 import { Modal } from "@/components/ui/Modal";
@@ -34,7 +35,7 @@ export function TransferModal({ leadId, currentAssignedTo, onClose, onSuccess }:
   const [keepAsParticipant, setKeepAsParticipant] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const users = usersQuery.data?.items ?? [];
+  const users = activeUsers(usersQuery.data?.items);
   const options = users.filter((u) => u.id !== currentAssignedTo);
 
   const canSubmit = !!toUserId && !transfer.isPending;

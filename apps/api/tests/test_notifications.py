@@ -125,6 +125,8 @@ def _make_db():
     no_result = MagicMock()
     no_result.scalar_one_or_none = MagicMock(return_value=None)
     db.execute = AsyncMock(return_value=no_result)
+    # Получатель — активный сотрудник (отключённым notify не пишет).
+    db.get = AsyncMock(return_value=MagicMock(deactivated_at=None))
     return db
 
 

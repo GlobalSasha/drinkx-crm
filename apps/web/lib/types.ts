@@ -1768,6 +1768,7 @@ export interface UserListItemOut {
   role: UserRole | string;
   last_login_at: string | null;
   avatar_url?: string | null;
+  deactivated_at?: string | null;
 }
 
 export interface UserListOut {

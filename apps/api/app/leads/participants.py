@@ -87,7 +87,9 @@ async def add_participant(
         raise ParticipantForbidden()
     target = (
         await db.execute(
-            select(User).where(User.id == user_id, User.workspace_id == lead.workspace_id)
+            select(User).where(
+                User.id == user_id, User.workspace_id == lead.workspace_id, User.deactivated_at.is_(None)
+            )
         )
     ).scalar_one_or_none()
     if target is None or user_id == lead.assigned_to:

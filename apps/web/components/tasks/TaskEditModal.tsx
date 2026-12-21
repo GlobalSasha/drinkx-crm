@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useLead } from "@/lib/hooks/use-lead";
 import { UserSelect } from "@/components/ui/UserSelect";
 import { apiErrorDetail } from "@/lib/api-error";
@@ -167,7 +168,7 @@ export function TaskEditModal({
               <UserSelect
                 value={assigneeId}
                 onChange={setAssigneeId}
-                users={usersData?.items ?? []}
+                users={activeUsers(usersData?.items)}
                 meId={me?.id}
                 leadOwnerId={lead ? lead.assigned_to : undefined}
                 allowEmpty

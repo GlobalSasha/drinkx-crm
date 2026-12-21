@@ -98,7 +98,9 @@ async def _assignee_in_workspace(
     from app.auth.models import User
 
     res = await session.execute(
-        select(User.id).where(User.id == user_id, User.workspace_id == workspace_id).limit(1)
+        select(User.id)
+        .where(User.id == user_id, User.workspace_id == workspace_id, User.deactivated_at.is_(None))
+        .limit(1)
     )
     return res.scalar_one_or_none() is not None
 

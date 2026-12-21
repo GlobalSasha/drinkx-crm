@@ -36,6 +36,7 @@ vi.mock("@/lib/hooks/use-users", () => ({
   useUserInvites: () => ({ data: [] }),
   useInviteUser: () => ({ mutate: inviteMock, isPending: false }),
   useDeleteUser: () => ({ mutate: vi.fn(), isPending: false }),
+  useReactivateUser: () => ({ mutate: vi.fn(), isPending: false }),
   useChangeLeadPoolAccess: () => ({ mutate: accessMock, isPending: accessState.pending }),
   useChangeUserRole: () => ({ mutate: vi.fn(), isPending: false }),
 }));
