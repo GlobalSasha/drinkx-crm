@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("GET /dealer-matrix — доступ только руководству", () => {
+describe("GET /dealer-matrix — доступ участникам CRM", () => {
   it("без сессии отправляет на вход с возвратом и не трогает API", async () => {
     getSession.mockResolvedValue({ data: { session: null } });
     const res = await GET();
@@ -37,7 +37,7 @@ describe("GET /dealer-matrix — доступ только руководств�
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each(["admin", "head"])("роль %s видит матрицу", async (role) => {
+  it.each(["admin", "head", "manager"])("роль %s видит матрицу", async (role) => {
     signedIn();
     fetchMock.mockResolvedValue(me(role));
     const res = await GET();
@@ -45,22 +45,6 @@ describe("GET /dealer-matrix — доступ только руководств�
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.text()).toContain(TITLE);
-  });
-
-  it.each(["manager", "", "superuser"])("роль «%s» — 403, файл не отдаём", async (role) => {
-    signedIn();
-    fetchMock.mockResolvedValue(me(role));
-    const res = await GET();
-    expect(res.status).toBe(403);
-    expect(await res.text()).not.toContain(TITLE);
-  });
-
-  it("ответ /auth/me без роли или не JSON — 403", async () => {
-    signedIn();
-    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
-    expect((await GET()).status).toBe(403);
-    fetchMock.mockResolvedValueOnce(new Response("not json", { status: 200 }));
-    expect((await GET()).status).toBe(403);
   });
 
   it.each([401, 403])("не приглашён (/auth/me → %i) — 403", async (status) => {
