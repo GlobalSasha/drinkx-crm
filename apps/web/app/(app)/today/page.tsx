@@ -39,6 +39,7 @@ import { useAllLeads } from "@/lib/hooks/use-leads";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useNotificationsList, useMarkRead } from "@/lib/hooks/use-notifications";
 import { useMyTasks, useCompleteMyTask } from "@/lib/hooks/use-my-tasks";
+import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
 import { relativeTime } from "@/lib/relative-time";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { RemindersWidget } from "@/components/today/RemindersWidget";
@@ -629,11 +630,15 @@ export default function TodayPage() {
 
 // Руководитель (head/admin) видит панель работы менеджеров («труд ↔ результат»);
 // менеджеры — обычный /today. Один роут, разветвление по роли.
+// Обе версии сами обновляются раз в 5 минут, пока вкладка открыта.
+const AUTO_REFRESH_MS = 5 * 60_000;
+
 function TodayRouter() {
   const me = useMe();
+  const refreshedAt = useAutoRefresh(AUTO_REFRESH_MS);
   if (me.isLoading) return null;
   const role = me.data?.role;
-  if (role === "head" || role === "admin") return <TeamOverview />;
+  if (role === "head" || role === "admin") return <TeamOverview refreshedAt={refreshedAt} />;
   return <TodayPageInner />;
 }
 
