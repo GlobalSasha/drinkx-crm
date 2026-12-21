@@ -78,8 +78,9 @@ CLAUDE.md      # this file
   `/incoming`, `/pipeline`, `/leads/[id]`, `/leads-pool`, `/forecast`, `/tasks`,
   `/team`, `/companies`, `/automations`, `/forms`, `/knowledge`, `/audit`,
   `/guide`, `/settings`. Маршрутов `/inbox`, `/segments`, `/onboarding` нет
-- `/kp` — конфигуратор КП: готовый `app/kp/kp.html` отдаёт `app/kp/route.ts`,
-  вне `(app)`. В `public/` не класть — путь с расширением открыт без входа.
+- `/kp` и `/dealer-matrix` — разделы CRM с меню, внутри фрейм: готовые
+  `app/embed/kp/kp.html` и `app/embed/dealer-matrix/dealer-matrix.html` отдают
+  `route.ts` рядом с ними, вне `(app)`. В `public/` не класть — путь с расширением открыт без входа.
   Маршрут сам спрашивает у API `/auth/me`: middleware знает только про вход
   через Google, а приглашён ли человек в CRM — только бэкенд. Любой новый
   маршрут вне `(app)` обязан делать так же.
