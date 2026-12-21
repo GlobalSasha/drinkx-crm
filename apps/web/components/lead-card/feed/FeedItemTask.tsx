@@ -12,7 +12,10 @@ interface Props {
 
 export function FeedItemTask({ item, leadId }: Props) {
   const complete = useCompleteTask(leadId);
-  const author = item.author_name || "Менеджер";
+  // Задачу «Освежить контакт» ставит система при передаче лида.
+  const author =
+    item.author_name ||
+    (item.payload_json?.source === "lead_transfer" ? "Автоматически" : "Менеджер");
   const done = item.task_done;
   const title = (item.payload_json?.title as string | undefined) ?? item.body ?? "Задача";
 

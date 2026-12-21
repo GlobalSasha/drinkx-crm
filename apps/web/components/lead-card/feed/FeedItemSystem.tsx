@@ -45,11 +45,20 @@ function render(item: FeedItemOut): { icon: React.ReactNode; text: string } {
         text: `Стадия изменена: ${from} → ${to}`,
       };
     }
-    case "lead_assigned":
+    case "lead_assigned": {
+      if (item.payload_json?.source === "transfer") {
+        const from = (item.payload_json?.from_name as string | null | undefined) || "база";
+        const to = (item.payload_json?.to_name as string | null | undefined) || "—";
+        return {
+          icon: <User size={13} />,
+          text: `Лид передан: ${from} → ${to}${item.body ? ` · ${item.body}` : ""}`,
+        };
+      }
       return {
         icon: <User size={13} />,
         text: "Лид взят в работу",
       };
+    }
     case "enrichment_done":
       return {
         icon: <Sparkles size={13} />,
