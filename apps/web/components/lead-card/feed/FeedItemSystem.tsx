@@ -21,14 +21,14 @@ interface Props {
 export function FeedItemSystem({ item }: Props) {
   const { icon, text } = render(item);
   return (
-    <div className="flex items-center gap-3 type-caption text-brand-muted">
+    <div className="flex items-start gap-3 type-caption text-brand-muted">
       {/* Same 28px icon column + 12px gap as every other feed row, so all
           feed text starts on one vertical line. */}
       <span className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-brand-panel/60">
         {icon}
       </span>
-      <span className="flex-1 min-w-0 truncate">{text}</span>
-      <span className="shrink-0 font-mono text-xs text-brand-muted">
+      <span className="flex-1 min-w-0 pt-1 break-words">{text}</span>
+      <span className="shrink-0 pt-1 text-brand-muted">
         {formatTimeShort(item.created_at)}
       </span>
     </div>

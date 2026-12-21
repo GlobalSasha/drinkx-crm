@@ -7,9 +7,10 @@
 // Источник — тот же запрос, что у вкладки «Задачи» (`useLeadTasks`, общий
 // кеш). Сервер отдаёт открытые первыми, по сроку, без срока — в конце, так
 // что первая строка выборки и есть ближайший шаг.
-import { AlertCircle, ArrowRight, Plus } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, ArrowRight, ChevronDown, Plus, Square } from "lucide-react";
 
-import { useLeadTasks } from "@/lib/hooks/use-lead-tasks";
+import { useCompleteLeadTask, useLeadTasks } from "@/lib/hooks/use-lead-tasks";
 import { C } from "@/lib/design-system";
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
 }
 
 const DAY_MS = 86_400_000;
+/** Сколько следующих задач раскрывается под строкой. Остальное — во вкладке «Задачи». */
+const MORE_LIMIT = 5;
 
 function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -55,6 +58,8 @@ export function describeDue(
 
 export function NextStepLine({ leadId, ownerId, onPlanTask }: Props) {
   const { items, counts, isPending, isError } = useLeadTasks(leadId);
+  const complete = useCompleteLeadTask(leadId);
+  const [open, setOpen] = useState(false);
 
   // Пока грузится или не загрузилось — молчим, чтобы не мигать «нет шага».
   if (isPending || isError) return null;
@@ -87,29 +92,79 @@ export function NextStepLine({ leadId, ownerId, onPlanTask }: Props) {
       ? next.assignee_name
       : null;
 
+  // Лента идёт по дате создания, а не по сроку: задача, заведённая давно со
+  // сроком на завтра, в ней теряется. Здесь открытые задачи — по сроку.
+  const rest = items.filter((t) => !t.task_done && t.id !== next.id).slice(0, MORE_LIMIT);
+  const hidden = Math.max(0, more - rest.length);
+
   return (
-    <div className="mt-3 flex items-center gap-3 px-4 py-2 rounded-lg bg-brand-bg min-w-0">
-      <ArrowRight size={14} className="shrink-0 text-brand-muted" aria-hidden />
-      <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="type-label text-brand-muted">Что дальше</span>
-        <span className="min-w-0 type-body text-brand-primary truncate" title={next.text}>
-          {next.text}
+    <div className="mt-3 rounded-lg bg-brand-bg min-w-0">
+      <div className="flex items-center gap-3 px-4 py-2 min-w-0">
+        <ArrowRight size={14} className="shrink-0 text-brand-muted" aria-hidden />
+        <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="type-label text-brand-muted">Что дальше</span>
+          <span className="min-w-0 type-body text-brand-primary truncate" title={next.text}>
+            {next.text}
+          </span>
+        </div>
+        <span
+          className={`shrink-0 type-label whitespace-nowrap ${due.overdue ? "text-rose" : "text-brand-muted-strong"}`}
+        >
+          {due.label}
         </span>
+        {otherAssignee && (
+          <span className="hidden sm:inline shrink-0 type-label text-brand-muted whitespace-nowrap">
+            {otherAssignee}
+          </span>
+        )}
+        {more > 0 && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className={`shrink-0 inline-flex items-center gap-1 -my-1 px-2 py-1 rounded-full type-label text-brand-muted hover:text-brand-primary hover:bg-brand-panel whitespace-nowrap transition-colors ${C.focusRing}`}
+          >
+            <span>ещё {more}</span>
+            <ChevronDown
+              size={12}
+              aria-hidden
+              className={`transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+            />
+          </button>
+        )}
       </div>
-      <span
-        className={`shrink-0 type-label whitespace-nowrap ${due.overdue ? "text-rose" : "text-brand-muted-strong"}`}
-      >
-        {due.label}
-      </span>
-      {otherAssignee && (
-        <span className="hidden sm:inline shrink-0 type-label text-brand-muted whitespace-nowrap">
-          {otherAssignee}
-        </span>
-      )}
-      {more > 0 && (
-        <span className="shrink-0 type-label text-brand-muted whitespace-nowrap">
-          ещё {more}
-        </span>
+      {open && rest.length > 0 && (
+        <ul className="border-t border-brand-border px-4 py-1">
+          {rest.map((t) => {
+            const d = describeDue(t.task_due_at);
+            return (
+              <li key={t.id} className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => complete.mutate(t.id)}
+                  disabled={complete.isPending}
+                  aria-label={`Отметить выполненной: ${t.text}`}
+                  className={`shrink-0 -ml-3 p-3 text-brand-muted hover:text-brand-accent transition-colors disabled:opacity-40 rounded-md ${C.focusRing}`}
+                >
+                  <Square size={14} />
+                </button>
+                <span className="min-w-0 flex-1 type-body text-brand-primary truncate" title={t.text}>
+                  {t.text}
+                </span>
+                <span
+                  className={`shrink-0 type-label whitespace-nowrap ${d.overdue ? "text-rose" : "text-brand-muted-strong"}`}
+                >
+                  {d.label}
+                </span>
+              </li>
+            );
+          })}
+          {hidden > 0 && (
+            <li className="py-2 type-caption text-brand-muted">
+              и ещё {hidden} — во вкладке «Задачи»
+            </li>
+          )}
+        </ul>
       )}
     </div>
   );

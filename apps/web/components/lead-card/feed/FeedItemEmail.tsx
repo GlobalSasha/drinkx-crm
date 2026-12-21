@@ -2,7 +2,7 @@
 
 import { ExternalLink, Mail, Paperclip } from "lucide-react";
 import type { FeedItemOut } from "@/lib/types";
-import { formatDateShort, formatTimeShort } from "./_time";
+import { formatTimeShort } from "./_time";
 
 interface Props {
   item: FeedItemOut;
@@ -29,14 +29,14 @@ export function FeedItemEmail({ item, onOpen }: Props) {
           <span className="font-semibold text-brand-primary">Письмо</span>
           <span className="mx-1.5">·</span>
           <span>
-            {formatDateShort(item.created_at)}, {formatTimeShort(item.created_at)}
+            {formatTimeShort(item.created_at)}
           </span>
         </p>
 
         <button
           type="button"
           onClick={onOpen}
-          className="mt-1 w-full text-left rounded-card border border-brand-border bg-white p-3 hover:border-brand-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
+          className="mt-1 w-full text-left rounded-md border border-brand-border bg-white p-3 hover:border-brand-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
         >
           <div className="flex items-start justify-between gap-2 mb-1.5">
             <p className="type-caption text-brand-muted truncate">
