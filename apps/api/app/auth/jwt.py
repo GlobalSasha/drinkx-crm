@@ -20,13 +20,19 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+import structlog
 from fastapi import HTTPException, status
 from jose import JWTError, jwt
 
 from app.config import get_settings
 
+log = structlog.get_logger()
+
 
 _JWKS_TTL_SECONDS = 600  # 10 min — Supabase rotates rarely
+# После неудачного обновления пробуем снова через полминуты, а не на
+# каждом запросе: пока Supabase недоступен, работаем по прежним ключам.
+_JWKS_RETRY_AFTER_FAILURE_SEC = 30.0
 _JWKS_CACHE: dict[str, Any] = {"data": None, "fetched_at": 0.0}
 
 
@@ -85,6 +91,13 @@ async def _fetch_jwks(force: bool = False) -> dict[str, Any]:
             resp.raise_for_status()
             data = resp.json()
     except (httpx.HTTPError, ValueError) as e:
+        if cached is not None:
+            # Секундный сбой связи с Supabase не должен ронять вход: ключи
+            # меняются редко, а при настоящей смене новый ключ подтянет
+            # принудительное обновление из _key_for_kid.
+            _JWKS_CACHE["fetched_at"] = now - _JWKS_TTL_SECONDS + _JWKS_RETRY_AFTER_FAILURE_SEC
+            log.warning("jwks.refresh_failed_using_cached", error=str(e))
+            return cached  # type: ignore[no-any-return]
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"failed to fetch JWKS: {e}",
