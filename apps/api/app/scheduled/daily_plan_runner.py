@@ -36,7 +36,7 @@ async def run_daily_plan_for_all_users(session: AsyncSession) -> int:
     # Active managers: have logged in in the last 30 days; any role.
     threshold = datetime.now(timezone.utc) - timedelta(days=_INACTIVITY_DAYS)
     res = await session.execute(
-        select(User).where(User.last_login_at >= threshold)
+        select(User).where(User.last_login_at >= threshold, User.deactivated_at.is_(None))
     )
     users = list(res.scalars().all())
 

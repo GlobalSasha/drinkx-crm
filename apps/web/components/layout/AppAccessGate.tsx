@@ -8,17 +8,15 @@ import { useMe } from "@/lib/hooks/use-me";
 import { useQueryClient } from "@tanstack/react-query";
 import { signOutEverywhere } from "@/lib/sign-out";
 
-function isInviteRequired(error: unknown): boolean {
-  if (!(error instanceof ApiError) || error.status !== 403) return false;
-  if (!error.body || typeof error.body !== "object") return false;
+// Код отказа в доступе: нет приглашения или сотрудник отключён.
+function deniedCode(error: unknown): "invite_required" | "user_deactivated" | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null;
+  if (!error.body || typeof error.body !== "object") return null;
 
   const detail = (error.body as { detail?: unknown }).detail;
-  return (
-    !!detail &&
-    typeof detail === "object" &&
-    "code" in detail &&
-    (detail as { code?: unknown }).code === "invite_required"
-  );
+  if (!detail || typeof detail !== "object" || !("code" in detail)) return null;
+  const code = (detail as { code?: unknown }).code;
+  return code === "invite_required" || code === "user_deactivated" ? code : null;
 }
 
 // Plan 026: a persistent 401 means the backend rejected the session (JWT
@@ -32,7 +30,8 @@ export function AppAccessGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const me = useMe();
-  const denied = isInviteRequired(me.error);
+  const deniedAs = deniedCode(me.error);
+  const denied = deniedAs !== null;
   const unauthorized = isUnauthorized(me.error);
 
   // Очистка кэша заново запускает запрос `me`, и без этой отметки выход
@@ -44,15 +43,18 @@ export function AppAccessGate({ children }: { children: React.ReactNode }) {
     if (signingOut.current) return;
     signingOut.current = true;
 
-    const dest = denied
-      ? "/sign-in?error=invite_required"
-      : "/sign-in";
+    const dest =
+      deniedAs === "user_deactivated"
+        ? "/sign-in?error=user_deactivated"
+        : deniedAs === "invite_required"
+          ? "/sign-in?error=invite_required"
+          : "/sign-in";
     void signOutEverywhere(queryClient)
       .catch(() => {})
       .finally(() => {
         router.replace(dest);
       });
-  }, [denied, unauthorized, router, queryClient]);
+  }, [denied, deniedAs, unauthorized, router, queryClient]);
 
   if (me.isPending || denied || unauthorized) {
     return (

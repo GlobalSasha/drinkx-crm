@@ -54,7 +54,9 @@ async def notify_mentions(
     from app.notifications.services import safe_notify
 
     users = (
-        await db.execute(select(User).where(User.workspace_id == lead.workspace_id))
+        await db.execute(
+            select(User).where(User.workspace_id == lead.workspace_id, User.deactivated_at.is_(None))
+        )
     ).scalars().all()
     already = {u.id for u in find_mentions(previous_text, users)}
 

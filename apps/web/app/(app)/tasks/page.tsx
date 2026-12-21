@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { ListChecks, Check, ArrowUpRight, Pencil, Plus } from "lucide-react";
 import { useTasks, useSetTaskDone, type TaskFilters } from "@/lib/hooks/use-tasks";
 import { useMe } from "@/lib/hooks/use-me";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import {
   myTaskToRow,
   isOverdue,
@@ -424,7 +424,7 @@ export default function TasksPage() {
               <UserSelect
                 value={assigneeFilter}
                 onChange={setAssigneeFilter}
-                users={usersData?.items ?? []}
+                users={activeUsers(usersData?.items)}
                 meId={me?.id}
                 allowEmpty
                 emptyLabel="Все"

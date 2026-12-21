@@ -49,7 +49,7 @@ async def team_stats(
 ) -> dict:
     from_, to = resolve_period(period)
     users, _total = await users_repo.list_for_workspace(
-        db, workspace_id=workspace_id
+        db, workspace_id=workspace_id, active_only=True
     )
     user_ids = [u.id for u in users]
 
@@ -160,7 +160,9 @@ async def workload(
     """Assemble the manager × stage workload table (active assigned leads,
     non-terminal stages only). Managers with no active leads appear as zero
     rows; cells are keyed only to non-terminal stages."""
-    users, _total = await users_repo.list_for_workspace(db, workspace_id=workspace_id)
+    users, _total = await users_repo.list_for_workspace(
+        db, workspace_id=workspace_id, active_only=True
+    )
     stages = await repo.non_terminal_stages(db, workspace_id=workspace_id)
     valid_stage_ids = {sid for (sid, _n, _p, _c) in stages}
 

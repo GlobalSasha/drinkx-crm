@@ -501,7 +501,8 @@ async def _resolve_assignee(
     target = (
         await db.execute(
             select(User).where(
-                User.id == assignee_user_id, User.workspace_id == workspace_id
+                User.id == assignee_user_id, User.workspace_id == workspace_id,
+                User.deactivated_at.is_(None),
             )
         )
     ).scalar_one_or_none()

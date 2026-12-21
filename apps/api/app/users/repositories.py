@@ -11,12 +11,17 @@ from app.auth.models import User, UserInvite
 
 
 async def list_for_workspace(
-    db: AsyncSession, *, workspace_id: uuid.UUID
+    db: AsyncSession, *, workspace_id: uuid.UUID, active_only: bool = False
 ) -> tuple[list[User], int]:
     """Return all users in the workspace + total count. Sorted by
     role priority (admin → head → manager) then created_at — admins
-    surface at the top of the «Команда» table."""
+    surface at the top of the «Команда» table.
+
+    `active_only` — без отключённых (панели команды). Общий список
+    отдаёт всех: по нему интерфейс подписывает имена в истории."""
     base = select(User).where(User.workspace_id == workspace_id)
+    if active_only:
+        base = base.where(User.deactivated_at.is_(None))
 
     count_result = await db.execute(
         select(func.count()).select_from(base.subquery())
@@ -50,7 +55,9 @@ async def count_admins(
     in services — refuse to drop the count below 1."""
     result = await db.execute(
         select(func.count(User.id)).where(
-            User.workspace_id == workspace_id, User.role == "admin"
+            User.workspace_id == workspace_id,
+            User.role == "admin",
+            User.deactivated_at.is_(None),
         )
     )
     return int(result.scalar_one())
@@ -105,15 +112,40 @@ async def return_leads_to_pool(
     return int(result.rowcount or 0)
 
 
-async def delete_user_row(db: AsyncSession, *, user: User) -> None:
-    """Delete the User row. Caller commits.
+async def release_work(
+    db: AsyncSession, *, user_id: uuid.UUID, workspace_id: uuid.UUID
+) -> int:
+    """Снять с отключаемого сотрудника текущую работу по лидам. Caller commits.
 
-    Activities and audit_log rows authored by the user stay — their
-    user_id FKs are ON DELETE SET NULL on those tables, so history
-    survives.
+    - открытые задачи по лидам, где он исполнитель, остаются без
+      исполнителя — их делает тот, у кого лид (effective_assignee_id);
+    - из участников лидов он выходит.
+    Задачи без лида (личные) и вся история остаются как есть.
+    Returns сколько задач освобождено.
     """
-    await db.delete(user)
-    await db.flush()
+    from sqlalchemy import delete, update
+
+    from app.activity.models import Activity
+    from app.leads.models import Lead, LeadParticipant
+
+    lead_ids = select(Lead.id).where(Lead.workspace_id == workspace_id)
+    result = await db.execute(
+        update(Activity)
+        .where(
+            Activity.assignee_user_id == user_id,
+            Activity.type == "task",
+            Activity.task_done.is_(False),
+            Activity.lead_id.in_(lead_ids),
+        )
+        .values(assignee_user_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    await db.execute(
+        delete(LeadParticipant).where(
+            LeadParticipant.user_id == user_id, LeadParticipant.lead_id.in_(lead_ids)
+        )
+    )
+    return int(result.rowcount or 0)
 
 
 # ---------------------------------------------------------------------------

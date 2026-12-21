@@ -6,13 +6,13 @@ import Link from "next/link";
 // All roles can read. Admin + head see the «+ Пригласить» CTA — a head
 // hires their own team, but only an admin may hand out the admin role
 // (the backend refuses it either way, this just hides the dead option).
-// The inline role dropdown and «Удалить» stay admin-only. Friendly
+// The inline role dropdown and «Отключить» stay admin-only. Friendly
 // modals consume the backend's structured errors:
 //   - 502 {code: invite_send_failed}  → «retry later»
 //   - 409 {code: last_admin}          → «promote someone else first»
 //   - 403 {code: role_escalation}     → «only an admin grants admin»
 import { useState } from "react";
-import { Loader2, Mail, Plus, Shield, Trash2, UserCircle2, X } from "lucide-react";
+import { Loader2, Mail, Plus, Shield, UserCircle2, UserX, X } from "lucide-react";
 
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +26,7 @@ import {
   useChangeLeadPoolAccess,
   useDeleteUser,
   useInviteUser,
+  useReactivateUser,
   useUserInvites,
   useUsers,
 } from "@/lib/hooks/use-users";
@@ -54,7 +55,11 @@ export function TeamSection() {
 
   const isAdmin = meQuery.data?.role === "admin";
   const isAdminOrHead = isAdmin || meQuery.data?.role === "head";
-  const users = usersQuery.data?.items ?? [];
+  const allUsers = usersQuery.data?.items ?? [];
+  const users = allUsers.filter((u) => !u.deactivated_at);
+  const disabledUsers = allUsers.filter((u) => !!u.deactivated_at);
+  const reactivate = useReactivateUser();
+  const [reactivateError, setReactivateError] = useState<string | null>(null);
   const invites = invitesQuery.data ?? [];
   // Show pending invites only — accepted ones already have a User row.
   const pendingInvites = invites.filter((i) => !i.accepted_at);
@@ -81,16 +86,16 @@ export function TeamSection() {
             ? (detail as { code: string }).code
             : null;
         if (code === "cannot_delete_self") {
-          setDeleteError("Нельзя удалить себя.");
+          setDeleteError("Нельзя отключить себя.");
         } else if (code === "last_admin") {
           setDeleteError(
-            "Нельзя удалить последнего администратора — сначала повысьте кого-то ещё.",
+            "Нельзя отключить последнего администратора — сначала повысьте кого-то ещё.",
           );
         } else {
           setDeleteError(
             typeof detail === "string"
               ? detail
-              : "Не удалось удалить пользователя.",
+              : "Не удалось отключить сотрудника.",
           );
         }
       },
@@ -191,6 +196,51 @@ export function TeamSection() {
           </tbody>
         </table>
       </div>
+
+      {/* Отключённые сотрудники: не входят в CRM, имя в истории сохранено */}
+      {disabledUsers.length > 0 && (
+        <div>
+          <h3 className="type-label text-brand-muted mb-2">Отключённые</h3>
+          <div className="bg-white border border-brand-border rounded-card overflow-hidden">
+            <ul>
+              {disabledUsers.map((u) => (
+                <li
+                  key={u.id}
+                  className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-brand-border last:border-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-brand-muted truncate">
+                      {u.name || "—"}
+                    </p>
+                    <p className={`${T.mono} text-brand-muted truncate`}>
+                      {u.email} · отключён {relativeTime(u.deactivated_at ?? null)}
+                    </p>
+                  </div>
+                  {isAdmin && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={reactivate.isPending}
+                      onClick={() => {
+                        setReactivateError(null);
+                        reactivate.mutate(u.id, {
+                          onError: () =>
+                            setReactivateError("Не удалось вернуть доступ. Попробуйте ещё раз."),
+                        });
+                      }}
+                    >
+                      Вернуть доступ
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {reactivateError && (
+            <p role="alert" className="text-xs text-rose mt-2">{reactivateError}</p>
+          )}
+        </div>
+      )}
 
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
@@ -415,10 +465,10 @@ function UserRow({
             type="button"
             onClick={() => onRequestDelete(user)}
             className="p-1.5 text-brand-muted hover:text-rose hover:bg-rose/5 rounded-lg transition-colors"
-            aria-label="Удалить пользователя"
-            title="Удалить"
+            aria-label="Отключить сотрудника"
+            title="Отключить"
           >
-            <Trash2 size={14} />
+            <UserX size={14} />
           </button>
         </td>
       )}
@@ -440,13 +490,15 @@ function DeleteUserModal({
   onCancel: () => void;
 }) {
   return (
-    <Modal open onClose={onCancel} title={`Удалить ${name}?`}>
+    <Modal open onClose={onCancel} title={`Отключить ${name}?`}>
         <h3 className="type-card-title text-brand-primary mb-2">
-          Удалить {name}?
+          Отключить {name}?
         </h3>
         <p className="text-sm text-brand-muted mb-5">
-          Все его активные лиды вернутся в пул. История активности и
-          аудит-лог сохранятся.
+          Сотрудник больше не сможет войти в CRM. Его лиды в работе вернутся
+          в базу, открытые задачи по ним перейдут тем, кому достанутся лиды.
+          Имя в истории сохранится. Доступ можно вернуть в разделе
+          «Отключённые».
         </p>
         {error && (
           <p className="text-xs text-rose mb-3 bg-rose/5 rounded-lg px-3 py-2">
@@ -464,7 +516,7 @@ function DeleteUserModal({
             disabled={busy}
           >
             {busy && <Loader2 size={13} className="animate-spin" />}
-            Удалить
+            Отключить
           </Button>
         </div>
     </Modal>

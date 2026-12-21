@@ -14,6 +14,13 @@ import type {
   UserRoleUpdateIn,
 } from "@/lib/types";
 
+/** Без отключённых сотрудников — для списков выбора (кому передать,
+ * исполнитель, участник, @-упоминание). Полный список нужен там, где
+ * подписываются имена в истории. */
+export function activeUsers(items: UserListItemOut[] | undefined): UserListItemOut[] {
+  return (items ?? []).filter((u) => !u.deactivated_at);
+}
+
 /** GET /api/users — workspace user list. Available to all roles. */
 export function useUsers() {
   return useQuery<UserListOut>({
@@ -58,8 +65,9 @@ export function useInviteUser() {
  * as Sprint 2.3 PipelineHasLeads / PipelineIsDefault.
  */
 /**
- * DELETE /api/users/{id} — admin only. Returns 204; the deleted user's
- * active leads go back to the pool.
+ * DELETE /api/users/{id} — admin only. Returns 204. С 21.12.2026 это
+ * отключение, а не удаление: сотрудник не входит в CRM, его лиды в работе
+ * возвращаются в базу, имя в истории остаётся.
  *
  * Structured 400 detail shapes the caller checks:
  *   - { code: "cannot_delete_self" }
@@ -73,6 +81,18 @@ export function useDeleteUser() {
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["team-stats"] });
       qc.invalidateQueries({ queryKey: ["leads-pool"] });
+    },
+  });
+}
+
+/** POST /api/users/{id}/reactivate — вернуть доступ отключённому. Admin only. */
+export function useReactivateUser() {
+  const qc = useQueryClient();
+  return useMutation<UserListItemOut, ApiError, string>({
+    mutationFn: (id) => api.post<UserListItemOut>(`/users/${id}/reactivate`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["team-stats"] });
     },
   });
 }

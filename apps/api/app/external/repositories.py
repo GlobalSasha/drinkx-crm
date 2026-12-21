@@ -177,5 +177,9 @@ async def pipeline_stage_aggregates(db, workspace_id, pipeline_id):
 
 
 async def list_managers(db, workspace_id):
-    stmt = select(User.id, User.name).where(User.workspace_id == workspace_id).order_by(User.name)
+    stmt = (
+        select(User.id, User.name)
+        .where(User.workspace_id == workspace_id, User.deactivated_at.is_(None))
+        .order_by(User.name)
+    )
     return list((await db.execute(stmt)).all())

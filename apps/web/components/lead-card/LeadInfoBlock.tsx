@@ -29,7 +29,7 @@ import { useUpdateLead } from "@/lib/hooks/use-lead";
 import { useProducts } from "@/lib/hooks/use-products";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import {
   useAddParticipant,
   useLeadParticipants,
@@ -703,7 +703,7 @@ function ParticipantsRow({ lead }: { lead: LeadOut }) {
   const canManage = canManageLead(me, lead);
   const isParticipant = !!me && lead.assigned_to !== me.id && list.some((p) => p.user_id === me.id);
   const taken = new Set([lead.assigned_to, ...list.map((p) => p.user_id)]);
-  const options = (usersQuery.data?.items ?? []).filter((u) => !taken.has(u.id));
+  const options = activeUsers(usersQuery.data?.items).filter((u) => !taken.has(u.id));
 
   function onAdd(userId: string | null) {
     if (!userId) return;

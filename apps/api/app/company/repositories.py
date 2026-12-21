@@ -306,6 +306,7 @@ async def manager_roster(db: AsyncSession, *, workspace_id: uuid.UUID) -> list[d
                u.last_login_at AS last_login_at
         FROM users u
         WHERE u.workspace_id = :wid AND u.role = ANY(:roles)
+          AND u.deactivated_at IS NULL
         ORDER BY u.name
     """)
     rows = (

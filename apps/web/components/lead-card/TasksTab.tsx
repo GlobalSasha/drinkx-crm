@@ -20,7 +20,7 @@ import {
 import { UserSelect } from "@/components/ui/UserSelect";
 import { useMe } from "@/lib/hooks/use-me";
 import { useLead } from "@/lib/hooks/use-lead";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import { useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { apiErrorDetail } from "@/lib/api-error";
@@ -65,7 +65,7 @@ export function TasksTab({ leadId }: Props) {
 
   const { data: me } = useMe();
   const { data: usersData } = useUsers();
-  const users = usersData?.items ?? [];
+  const users = activeUsers(usersData?.items);
   // Поручить задачу другому человеку может руководитель или админ (любому) и
   // ответственный за лид (только участникам этого лида) — как на бэкенде.
   const isOwner = !!me && !!lead && lead.assigned_to === me.id;

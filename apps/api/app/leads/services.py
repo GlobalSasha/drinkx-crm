@@ -550,7 +550,9 @@ async def transfer_lead(
 
     # Validate target user is in the same workspace
     target_result = await db.execute(
-        select(User).where(User.id == to_user_id, User.workspace_id == workspace_id)
+        select(User).where(
+            User.id == to_user_id, User.workspace_id == workspace_id, User.deactivated_at.is_(None)
+        )
     )
     target = target_result.scalar_one_or_none()
     if target is None:
@@ -663,7 +665,8 @@ async def assign_leads(
     target = (
         await db.execute(
             select(User).where(
-                User.id == to_user_id, User.workspace_id == workspace_id
+                User.id == to_user_id, User.workspace_id == workspace_id,
+                User.deactivated_at.is_(None),
             )
         )
     ).scalar_one_or_none()

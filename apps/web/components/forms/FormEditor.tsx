@@ -17,7 +17,7 @@ import { clsx } from "clsx";
 
 import { useCreateForm, useRotateFormKey, useUpdateForm } from "@/lib/hooks/use-forms";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import { ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -348,7 +348,7 @@ export function FormEditor({ open, form, onClose, onSaved }: Props) {
                 onStageChange={onStageChange}
                 redirectUrl={redirectUrl}
                 onRedirectUrl={setRedirectUrl}
-                users={usersQuery.data?.items ?? []}
+                users={activeUsers(usersQuery.data?.items)}
                 defaultAssigneeId={defaultAssigneeId}
                 onDefaultAssigneeId={setDefaultAssigneeId}
                 contactTaskSlaHours={contactTaskSlaHours}

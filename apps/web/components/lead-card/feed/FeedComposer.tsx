@@ -16,7 +16,7 @@ import { useCreateActivity } from "@/lib/hooks/use-feed";
 import { useLead } from "@/lib/hooks/use-lead";
 import { useAddParticipant, useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useMe } from "@/lib/hooks/use-me";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import { canManageLead } from "@/lib/lead-roles";
 import {
   activeMentionQuery,
@@ -123,7 +123,7 @@ export function FeedComposer({
   const mention = mode === "comment" ? activeMentionQuery(text, caret) : null;
   const candidates =
     mention && mention.start !== dismissedAt
-      ? (users?.items ?? []).filter(
+      ? activeUsers(users?.items).filter(
           (u) =>
             u.id !== me?.id &&
             u.name.toLowerCase().includes(mention.query.toLowerCase()),

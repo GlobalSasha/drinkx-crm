@@ -1492,7 +1492,7 @@ async def _run_one_user_regen(user_id: UUID, plan_date: date) -> dict:
 
             res = await session.execute(select(User).where(User.id == user_id))
             user = res.scalar_one_or_none()
-            if user is None:
+            if user is None or user.deactivated_at is not None:
                 return {"job": "regenerate_for_user", "error": "user_not_found"}
             try:
                 plan = await generate_for_user(session, user=user, plan_date=plan_date)

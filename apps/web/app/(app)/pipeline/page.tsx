@@ -14,7 +14,7 @@ import {
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useAllLeads } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
-import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers, useUsers } from "@/lib/hooks/use-users";
 import { useDebouncedValue } from "@/lib/hooks/use-search";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 
@@ -207,7 +207,7 @@ function PipelinePageInner() {
                   }
                 : null
             }
-            users={(usersQuery.data?.items ?? []).map((u) => ({
+            users={activeUsers(usersQuery.data?.items).map((u) => ({
               id: u.id,
               name: u.name || u.email,
               avatarUrl: u.avatar_url,

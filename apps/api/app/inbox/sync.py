@@ -57,7 +57,7 @@ async def history_sync_for_user(
 
     res = await session.execute(select(User).where(User.id == user_id))
     user = res.scalar_one_or_none()
-    if user is None:
+    if user is None or user.deactivated_at is not None:
         bound_log.warning("gmail.history_sync.user_not_found")
         return 0
 
