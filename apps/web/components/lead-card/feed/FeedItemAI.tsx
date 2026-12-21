@@ -15,18 +15,13 @@ interface Props {
  *
  * - Background: subtle brand-soft tint so AI messages stand out from
  *   manager comments without being loud.
- * - Action button: only when payload_json.action_label is present
- *   AND confidence ≥ 0.4 (server already strips action_label below
- *   that threshold, so this is mostly defensive on the client).
+ * - Кнопки действия («Позвонить», «Отправить КП») здесь нет: её получали
+ *   только автоматические подсказки (source "runner"), а они в ленту больше
+ *   не попадают. Ответ на вопрос (source "blake_chat") действий не несёт.
  * - "Спросить подробнее" fires the parent callback with an empty seed
  *   so the composer focuses with the "@Блейк " prefix.
  */
 export function FeedItemAI({ item, onAskFollowUp }: Props) {
-  const actionLabel = item.payload_json?.action_label as string | null | undefined;
-  const confidence = item.payload_json?.confidence as number | null | undefined;
-  const showAction =
-    !!actionLabel && typeof confidence === "number" && confidence >= 0.4;
-
   return (
     <div className="flex gap-3 group">
       <div className="shrink-0 w-7 h-7 rounded-full bg-brand-accent flex items-center justify-center">
@@ -44,26 +39,15 @@ export function FeedItemAI({ item, onAskFollowUp }: Props) {
               {item.body}
             </p>
           )}
-          {(showAction || onAskFollowUp) && (
+          {onAskFollowUp && (
             <div className="flex flex-wrap items-center gap-2 mt-3">
-              {showAction && (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 px-3 py-1 type-button bg-brand-accent text-white rounded-full hover:bg-brand-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
-                >
-                  <Sparkles size={11} />
-                  {actionLabel}
-                </button>
-              )}
-              {onAskFollowUp && (
-                <button
-                  type="button"
-                  onClick={() => onAskFollowUp("")}
-                  className="inline-flex items-center px-3 py-1 type-button text-brand-accent-text hover:bg-brand-soft/60 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
-                >
-                  Спросить подробнее
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => onAskFollowUp("")}
+                className="inline-flex items-center px-3 py-1 type-button text-brand-accent-text hover:bg-brand-soft/60 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1"
+              >
+                Спросить подробнее
+              </button>
             </div>
           )}
         </div>
