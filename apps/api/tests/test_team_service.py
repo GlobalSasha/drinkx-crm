@@ -142,7 +142,7 @@ async def test_team_stats_zips_metrics_per_user():
     u1 = _make_user(name="Алиса", email="a@x.io", role="admin")
     u2 = _make_user(name="Боря",  email="b@x.io", role="manager")
 
-    async def fake_list_for_workspace(_db, *, workspace_id):
+    async def fake_list_for_workspace(_db, *, workspace_id, active_only=False):
         return [u1, u2], 2
 
     async def fake_kp(_db, **kw):    return {u1.id: 3}                # u2 absent
@@ -192,7 +192,7 @@ async def test_team_stats_last_active_falls_back_to_last_login():
     u1 = _make_user(last_login=login_ts)
     u2 = _make_user(last_login=None)
 
-    async def fake_list_for_workspace(_db, *, workspace_id):
+    async def fake_list_for_workspace(_db, *, workspace_id, active_only=False):
         return [u1, u2], 2
     async def fake_zero(_db, **kw): return {}
 
