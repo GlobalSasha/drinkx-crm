@@ -77,11 +77,9 @@ export function SidebarNavContainer({
         ariaLabel: `Входящие заявки${incomingCount > 0 ? ` (${incomingCount} новых)` : ""}`,
       },
       { id: "triage",     label: "Мессенджеры", href: "/triage",    icon: <MessageCircle size={18} /> },
-      // Конфигуратор КП — отдельная страница без сайдбара (app/kp/route.ts),
-      // поэтому в новой вкладке: CRM остаётся открытой.
-      { id: "kp",         label: "КП",        href: "/kp",         icon: <FileText size={18} />, newTab: true },
-      // Дилерская матрица — тоже отдельная страница (app/dealer-matrix/route.ts).
-      { id: "dealer-matrix", label: "Дилерская матрица", href: "/dealer-matrix", icon: <Calculator size={18} />, newTab: true },
+      // КП и матрица — готовые HTML-страницы во фрейме (app/(app)/kp, app/(app)/dealer-matrix).
+      { id: "kp",         label: "КП",        href: "/kp",         icon: <FileText size={18} /> },
+      { id: "dealer-matrix", label: "Дилерская матрица", href: "/dealer-matrix", icon: <Calculator size={18} /> },
       { id: "map",       label: "Карта",     href: "/map",        icon: <MapIcon size={18} /> },
     ];
     if (canAccessPool) {

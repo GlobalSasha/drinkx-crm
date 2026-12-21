@@ -263,7 +263,7 @@ services:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
       NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN_WEB}
       # Server-side calls from web to api inside the compose network
-      # (app/kp/route.ts asks /auth/me before serving the КП configurator).
+      # (app/embed/*/route.ts ask /auth/me before serving the КП and matrix pages).
       INTERNAL_API_URL: http://api:8000
     ports:
       - "127.0.0.1:3000:3000"

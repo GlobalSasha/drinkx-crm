@@ -2,7 +2,8 @@ import { devAuthBypassEnabled } from "@/lib/dev-auth";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 // Доступ к самодостаточным HTML-страницам, которые отдаёт route handler вне
-// группы (app): конфигуратор КП (/kp) и дилерская матрица (/dealer-matrix).
+// группы (app): конфигуратор КП и дилерская матрица (/embed/*). Разделы
+// CRM /kp и /dealer-matrix показывают их фреймом.
 //
 // Middleware проверяет лишь то, что человек вошёл через Google. Войти так
 // может кто угодно, а приглашён ли он в CRM и не отключён ли — знает только
