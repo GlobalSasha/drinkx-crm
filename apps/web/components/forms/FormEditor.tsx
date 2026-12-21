@@ -17,7 +17,8 @@ import { clsx } from "clsx";
 
 import { useCreateForm, useRotateFormKey, useUpdateForm } from "@/lib/hooks/use-forms";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";

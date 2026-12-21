@@ -14,7 +14,8 @@ import {
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useAllLeads } from "@/lib/hooks/use-leads";
 import { useMe } from "@/lib/hooks/use-me";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useDebouncedValue } from "@/lib/hooks/use-search";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 

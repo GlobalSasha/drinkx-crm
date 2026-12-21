@@ -14,13 +14,6 @@ import type {
   UserRoleUpdateIn,
 } from "@/lib/types";
 
-/** Без отключённых сотрудников — для списков выбора (кому передать,
- * исполнитель, участник, @-упоминание). Полный список нужен там, где
- * подписываются имена в истории. */
-export function activeUsers(items: UserListItemOut[] | undefined): UserListItemOut[] {
-  return (items ?? []).filter((u) => !u.deactivated_at);
-}
-
 /** GET /api/users — workspace user list. Available to all roles. */
 export function useUsers() {
   return useQuery<UserListOut>({

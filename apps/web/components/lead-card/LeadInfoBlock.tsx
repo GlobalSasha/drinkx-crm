@@ -29,7 +29,8 @@ import { useUpdateLead } from "@/lib/hooks/use-lead";
 import { useProducts } from "@/lib/hooks/use-products";
 import { useMe } from "@/lib/hooks/use-me";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import {
   useAddParticipant,
   useLeadParticipants,

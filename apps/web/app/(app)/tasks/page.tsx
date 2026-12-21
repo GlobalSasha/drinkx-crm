@@ -10,7 +10,8 @@ import { useRouter } from "next/navigation";
 import { ListChecks, Check, ArrowUpRight, Pencil, Plus } from "lucide-react";
 import { useTasks, useSetTaskDone, type TaskFilters } from "@/lib/hooks/use-tasks";
 import { useMe } from "@/lib/hooks/use-me";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import {
   myTaskToRow,
   isOverdue,

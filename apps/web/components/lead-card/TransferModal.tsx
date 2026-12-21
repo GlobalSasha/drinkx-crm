@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { X, ArrowRight, AlertTriangle } from "lucide-react";
 import { useTransferLead } from "@/lib/hooks/use-leads";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useMe } from "@/lib/hooks/use-me";
 import { apiErrorDetail } from "@/lib/api-error";
 import { Modal } from "@/components/ui/Modal";

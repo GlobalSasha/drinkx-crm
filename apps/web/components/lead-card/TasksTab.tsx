@@ -20,7 +20,8 @@ import {
 import { UserSelect } from "@/components/ui/UserSelect";
 import { useMe } from "@/lib/hooks/use-me";
 import { useLead } from "@/lib/hooks/use-lead";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { apiErrorDetail } from "@/lib/api-error";

@@ -16,7 +16,8 @@ import { useCreateActivity } from "@/lib/hooks/use-feed";
 import { useLead } from "@/lib/hooks/use-lead";
 import { useAddParticipant, useLeadParticipants } from "@/lib/hooks/use-lead-participants";
 import { useMe } from "@/lib/hooks/use-me";
-import { activeUsers, useUsers } from "@/lib/hooks/use-users";
+import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { canManageLead } from "@/lib/lead-roles";
 import {
   activeMentionQuery,
