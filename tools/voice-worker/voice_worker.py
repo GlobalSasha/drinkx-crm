@@ -6,6 +6,9 @@
 сама проверяет каждую отметку: категория из списка, цитата — дословно из
 комментария. Потом пишет «Сводку за 5 дней» по комментариям — CRM оставляет
 только строки, которые ссылаются на лиды с комментариями за эти дни.
+Если Claude не ответил, тот же вопрос задаётся запасной модели — DeepSeek
+через opencode (`opencode run`, вход OpenCode Go) — с уточнениями к заданию
+под её типичные ошибки.
 Только стандартная библиотека Python.
 
 Настройка (один раз):
@@ -13,6 +16,7 @@
     ~/drinkx-voice/claude_token — вывод `claude setup-token`, права 600
     CRM_URL (по умолчанию https://crm.drinkx.tech/api)
     CLAUDE_BIN (по умолчанию ~/.npm-global/bin/claude)
+    OPENCODE_BIN (по умолчанию /opt/homebrew/bin/opencode), FALLBACK_MODEL
 
 Запуск: python3 voice_worker.py [--dry-run] [--limit N] [--digest-only]
   --dry-run      разметить и написать сводку, но в CRM не отправлять
@@ -23,8 +27,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -36,6 +42,9 @@ CLAUDE_BIN = os.environ.get("CLAUDE_BIN", str(Path.home() / ".npm-global" / "bin
 # Долгоживущий ключ подписки из `claude setup-token`: без него вход по
 # подписке истекает и не обновляется в запуске без экрана (ночью, по ssh).
 TOKEN_FILE = Path(os.environ.get("CLAUDE_TOKEN_FILE", Path.home() / "drinkx-voice" / "claude_token"))
+OPENCODE_BIN = os.environ.get("OPENCODE_BIN", "/opt/homebrew/bin/opencode")
+FALLBACK_MODEL = os.environ.get("FALLBACK_MODEL", "opencode-go/deepseek-v4.1-flash")
+FALLBACK_TIMEOUT = 150  # раз в несколько запусков opencode зависает — второй раз проходит
 BATCH = 20
 MAX_ROUNDS = 10  # не больше 10 × 60 комментариев за запуск
 CLAUDE_TIMEOUT = 300
@@ -122,6 +131,56 @@ quote — ДОСЛОВНАЯ цитата из комментария (до 200 
 Ответ — ТОЛЬКО JSON без пояснений:
 {"items": [{"ref": "L1", "amount": null, "quantity": 4, "close_month": "2027-03-01", "quote": "..."}]}"""
 
+# Уточнения для запасной модели. Пробные прогоны 21.12 на одних данных с
+# Claude: без них DeepSeek ставил месяц покупки, которого нет в цитате,
+# принимал «перезвонит в феврале» за покупку и записывал поставщика клиента
+# в конкуренты. Задание для Claude не меняется.
+FALLBACK_NOTES = {
+    "tags": """
+Уточнения (важно):
+- competitor — только бренд оборудования или кофейной точки, между которым и
+  нами выбирает клиент или от которого уходит. Поставщик клиента (экстракт,
+  молоко, зерно, мебель, кассы) — НЕ конкурент, даже если назван по имени.
+- Если сомневаешься, подходит ли категория, — не ставь её. Лишняя отметка
+  хуже пропущенной.
+- quote копируй символ в символ: ту же пунктуацию, регистр и опечатки.""",
+    "digest": """
+Уточнения (важно):
+- Город в client пиши так: Москва, СПб, Екатеринбург… — не «Питер», не «Мск».
+- text начинай с заглавной буквы, без названия клиента.
+- progress — клиент САМ сделал шаг: назначил встречу с датой, согласовал
+  условия, предложил свои условия или софинансирование, просит договор.
+- objections — клиент сомневается, торгуется против нас или ставит
+  неприемлемое условие.
+- attention — встреча «после Нового года» без даты, смена контакта у
+  клиента, крупная сеть на подходе, не дозвониться.
+- Не пропускай согласованные сделки и подписание договора — это главное.
+- Не включай клиента, по которому есть только действие менеджера без ответа
+  клиента.""",
+    "budget": """
+Уточнения (важно) — здесь ошибка стоит дорого, руководитель видит эти цифры:
+- Каждое непустое поле должно прямо следовать из ТВОЕЙ цитаты. Если в цитате
+  нет месяца или даты — close_month: null. Если в цитате нет суммы — amount:
+  null. Никогда не подставляй текущий месяц «по умолчанию».
+- close_month — только когда клиент собирается КУПИТЬ, ПОДПИСАТЬ, ОПЛАТИТЬ или
+  получить поставку. «Вернётся», «перезвонит», «созвонимся», «встреча в
+  феврале», «обещал выйти на связь» — это НЕ покупка: close_month: null.
+- amount: «515 тыс.» → 515000, «1,5 млн» → 1500000. Сумма КП или договора
+  подходит; цена одной единицы — нет, если не сказано, сколько единиц. Доля
+  софинансирования или вклад партнёра — не сумма сделки: amount: null.
+- В quote не включай дату в начале строки комментария — только текст.
+- Если факты по клиенту в разных комментариях — отдельные строки, у каждой
+  своя цитата.
+- Если ничего не нашлось — не пиши клиента. Пустой список лучше выдумки.""",
+}
+
+# Месяц и сумма у подсказки запасной модели должны быть видны в самой цитате.
+_MONTH_IN_QUOTE = re.compile(
+    r"январ|феврал|март|апрел|ма[йяе]|июн|июл|август|сентябр|октябр|ноябр|декабр"
+    r"|нов\w* год|\bнг\b|квартал|\b\d{1,2}[./]\d{1,2}([./]\d{2,4})?\b|\b20\d\d\b",
+    re.I,
+)
+
 BUDGET_BATCH = 15
 BUDGET_POST_BATCH = 100  # подсказок в одной отправке в CRM
 
@@ -174,12 +233,64 @@ def claude_json(system: str, prompt: str) -> dict:
     if isinstance(envelope, dict) and envelope.get("is_error"):
         raise RuntimeError(f"claude: {str(envelope.get('result'))[:300]}")
     text = envelope.get("result", "") if isinstance(envelope, dict) else str(envelope)
+    return _parse_json(text)
+
+
+def _parse_json(text: str) -> dict:
     text = text.strip()
     if text.startswith("```"):
         text = text.strip("`").split("\n", 1)[1] if "\n" in text else text
         text = text.rsplit("```", 1)[0]
     start, end = text.find("{"), text.rfind("}")
     return json.loads(text[start:end + 1])
+
+
+def fallback_json(system: str, prompt: str) -> dict:
+    """Тот же вопрос запасной модели через `opencode run`. Отдельного
+    системного промпта там нет — он идёт в начале сообщения. Запуск в пустой
+    папке, чтобы модели нечего было читать с диска."""
+    message = f"{system}\n\nНе используй инструменты, просто ответь.\n\n{prompt}"
+    why = "нет ответа"
+    for _ in range(2):
+        with tempfile.TemporaryDirectory() as empty:
+            try:
+                proc = subprocess.run(
+                    [OPENCODE_BIN, "run", "--standalone", "-m", FALLBACK_MODEL, "--format", "json"],
+                    input=message, capture_output=True, text=True,
+                    timeout=FALLBACK_TIMEOUT, cwd=empty,
+                )
+            except subprocess.TimeoutExpired:
+                why = f"завис на {FALLBACK_TIMEOUT} с"
+                continue
+        if proc.returncode != 0:
+            why = f"exit {proc.returncode}: {(proc.stderr.strip() or proc.stdout.strip())[:200]}"
+            continue
+        text = ""
+        for line in proc.stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("type") == "text":
+                text += event.get("part", {}).get("text", "")
+        try:
+            return _parse_json(text)
+        except ValueError:
+            why = "ответ не JSON"
+    raise RuntimeError(f"{FALLBACK_MODEL}: {why}")
+
+
+def ask_model(task: str, system: str, prompt: str) -> tuple[dict, bool]:
+    """Claude, а если он не ответил — запасная модель с уточнениями к заданию.
+    Второе значение — ответила ли запасная модель."""
+    try:
+        return claude_json(system, prompt), False
+    except Exception as exc:  # noqa: BLE001 — дальше пробуем запасную модель
+        log(f"Claude не ответил ({str(exc)[:120]}), спрашиваю {FALLBACK_MODEL}")
+        try:
+            return fallback_json(system + FALLBACK_NOTES[task], prompt), True
+        except Exception as fallback_exc:  # noqa: BLE001
+            raise RuntimeError(f"{exc}; запасная модель: {fallback_exc}") from fallback_exc
 
 
 def ask_claude(categories: list[dict], comments: list[dict]) -> list[dict]:
@@ -189,7 +300,7 @@ def ask_claude(categories: list[dict], comments: list[dict]) -> list[dict]:
         ensure_ascii=False,
     )
     prompt = f"Категории:\n{cats}\n\nКомментарии (JSON):\n{payload}"
-    return claude_json(SYSTEM, prompt).get("items", [])
+    return ask_model("tags", SYSTEM, prompt)[0].get("items", [])
 
 
 def write_digest(key: str, dry_run: bool) -> None:
@@ -209,7 +320,7 @@ def write_digest(key: str, dry_run: bool) -> None:
         allowed = "\n".join(f"- {s['key']}: {s['label']}" for s in src["sections"])
         prompt = (f"Разделы:\n{allowed}\n\n"
                   f"Комментарии по клиентам (JSON):\n{json.dumps(leads, ensure_ascii=False)}")
-        for section in claude_json(DIGEST_SYSTEM, prompt).get("sections", []):
+        for section in ask_model("digest", DIGEST_SYSTEM, prompt)[0].get("sections", []):
             items = [
                 {"client": it.get("client", ""), "text": it.get("text", ""),
                  "lead_ids": [refs[r] for r in it.get("lead_ids", []) if r in refs]}
@@ -222,6 +333,16 @@ def write_digest(key: str, dry_run: bool) -> None:
         return
     res = crm("POST", "/worker/v1/insights/digest", key, body)
     log(f"сводка: лидов с комментариями {len(refs)}, {res}")
+
+
+def _seen_in_quote(item: dict) -> bool:
+    """Месяц и сумма подсказки видны в её цитате — проверка для запасной модели."""
+    quote = item.get("quote") or ""
+    if item.get("close_month") and not _MONTH_IN_QUOTE.search(quote):
+        return False
+    if item.get("amount") and not re.search(r"\d", quote):
+        return False
+    return True
 
 
 def write_budget(key: str, dry_run: bool) -> None:
@@ -244,11 +365,14 @@ def write_budget(key: str, dry_run: bool) -> None:
         prompt = (f"Сегодня {today}.\n\nКлиенты и комментарии (JSON):\n"
                   f"{json.dumps(payload, ensure_ascii=False)}")
         try:
-            answer = claude_json(BUDGET_SYSTEM, prompt).get("items", [])
+            reply, by_fallback = ask_model("budget", BUDGET_SYSTEM, prompt)
+            answer = reply.get("items", [])
         except Exception as exc:  # noqa: BLE001 — пачку повторим следующей ночью
             log(f"бюджет: пачка не разобрана: {exc}")
             continue
         for it in answer:
+            if by_fallback and not _seen_in_quote(it):
+                continue
             if it.get("ref") in refs and it.get("quote"):
                 items.append({"lead_id": refs[it["ref"]], "amount": it.get("amount"),
                               "quantity": it.get("quantity"),

@@ -35,5 +35,12 @@
 5. Ночной запуск: подставить `$HOME` в `tech.drinkx.voice-worker.plist`,
    положить в `~/Library/LaunchAgents/`, `launchctl load` его.
 
+Запасная модель: если Claude не ответил, тот же вопрос уходит DeepSeek V4.1
+Flash через opencode (`opencode run`, вход OpenCode Go на Mac mini) с
+уточнениями к заданию (`FALLBACK_NOTES`). У подсказок к бюджету от запасной
+модели месяц и сумма должны быть видны в цитате, иначе подсказка отбрасывается.
+В логе такой случай видно по строке «Claude не ответил…». Проверить запасной
+путь без записи: `CLAUDE_BIN=/usr/bin/false python3 voice_worker.py --dry-run`.
+
 Лог: `~/drinkx-voice/worker.log`. Отозвать доступ:
 `python -m scripts.issue_service_key revoke --key-id <id>`.
