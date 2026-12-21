@@ -386,3 +386,38 @@ class LeadParticipant(Base, UUIDPrimaryKeyMixin):
         sa.UniqueConstraint("lead_id", "user_id", name="uq_lead_participants_lead_user"),
         sa.Index("ix_lead_participants_user", "user_id"),
     )
+
+
+class LeadDuplicateDismissal(Base, UUIDPrimaryKeyMixin):
+    """«Это разные клиенты» — пара лидов, которую человек отметил как не
+    дубль (migration 0074). Подсветка дублей такую пару больше не показывает.
+
+    Пара хранится упорядоченно (`lead_low_id < lead_high_id`), чтобы одна и
+    та же пара не легла двумя строками. Слияние эти строки не переносит:
+    отметка касается именно двух этих лидов.
+    """
+
+    __tablename__ = "lead_duplicate_dismissals"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    lead_low_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    lead_high_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    dismissed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "lead_low_id", "lead_high_id", name="uq_lead_duplicate_dismissals_pair"
+        ),
+        sa.Index("ix_lead_duplicate_dismissals_workspace", "workspace_id"),
+    )

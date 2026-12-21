@@ -83,6 +83,7 @@ MERGE_KEEPS_ON_DUPLICATE = frozenset({
     "automation_runs",       # журнал срабатываний автоматизаций
     "automation_step_runs",
     "notifications",         # уже показанные уведомления
+    "lead_duplicate_dismissals",  # «разные клиенты» — про эти два лида
 })
 
 
@@ -167,11 +168,13 @@ async def merge_leads(
         raise MergeError("no valid duplicates to merge")
     # Страж роутера проверил только основной лид из пути. Дубли приходят в
     # теле запроса, и без этой проверки менеджер вливал в свою карточку
-    # чужие лиды и лиды из общей базы — с контактами и перепиской (BUG-03).
+    # чужие лиды — с контактами и перепиской (BUG-03). Ничей лид из общей
+    # базы влить можно: это копия того же клиента, коллег она не раскрывает
+    # (решение владельца 21.12.2026).
     if actor is not None and actor.role not in ("admin", "head"):
         from app.leads.access import may_manage_lead
 
-        if not all(may_manage_lead(actor, d) for d in dups):
+        if not all(may_manage_lead(actor, d) or d.assigned_to is None for d in dups):
             raise MergeForbidden("duplicate lead is not yours to merge")
 
     real_dup_ids = [d.id for d in dups]

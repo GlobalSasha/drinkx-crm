@@ -2467,3 +2467,31 @@ export interface LeadParticipantOut {
   name: string | null;
   added_at: string;
 }
+
+// ── Дубли лидов в воронке (GET /leads/duplicate-pairs) ─────────────
+export type DuplicateReason = "inn" | "site" | "phone" | "email" | "name";
+
+export interface DuplicateLeadBrief {
+  id: string;
+  company_name: string;
+  assigned_to: string | null;
+  owner_name: string | null;
+  stage_id: string | null;
+  stage_name: string | null;
+  pipeline_id: string | null;
+  city: string | null;
+  website: string | null;
+  phone: string | null;
+  inn: string | null;
+  created_at: string | null;
+  open_tasks_count: number;
+  comments_count: number;
+}
+
+export interface DuplicatePair {
+  a: DuplicateLeadBrief;
+  b: DuplicateLeadBrief;
+  reasons: DuplicateReason[];
+  /** Совпало что-то кроме названия. */
+  strong: boolean;
+}

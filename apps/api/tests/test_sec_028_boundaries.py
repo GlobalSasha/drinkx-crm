@@ -247,9 +247,8 @@ async def test_forged_file_row_gets_no_signed_url_and_deletes_nothing(db, team, 
 
 @skip_no_pg
 @pytest.mark.asyncio
-@pytest.mark.parametrize("victim", ["theirs", "pooled"])
-async def test_manager_cannot_merge_a_lead_that_is_not_theirs(db, team, victim):
-    target = getattr(team, victim)
+async def test_manager_cannot_merge_a_lead_that_is_not_theirs(db, team):
+    target = team.theirs
     res = await call(
         db, team.me, "POST", f"/leads/{team.mine.id}/merge",
         {"duplicate_ids": [str(target.id)]},
@@ -286,6 +285,20 @@ async def test_manager_merges_their_own_leads(db, team):
 
 @skip_no_pg
 @pytest.mark.asyncio
+async def test_manager_merges_a_pool_copy_into_their_lead(db, team):
+    """Копию клиента из общей базы менеджер вливает в свой лид (решение
+    владельца 21.12.2026): лид ничей, коллег это не раскрывает."""
+    res = await call(
+        db, team.me, "POST", f"/leads/{team.mine.id}/merge",
+        {"duplicate_ids": [str(team.pooled.id)]},
+    )
+    assert res.status_code == 200, res.text
+    await db.refresh(team.pooled)
+    assert team.pooled.merged_into_id == team.mine.id
+
+
+@skip_no_pg
+@pytest.mark.asyncio
 async def test_head_merges_any_lead(db, team):
     res = await call(
         db, team.head, "POST", f"/leads/{team.mine.id}/merge",
@@ -298,12 +311,13 @@ async def test_head_merges_any_lead(db, team):
 
 @skip_no_pg
 @pytest.mark.asyncio
-async def test_duplicates_show_a_manager_only_their_own_leads(db, team):
+async def test_duplicates_show_a_manager_own_and_pool_leads(db, team):
     res = await call(db, team.me, "GET", f"/leads/{team.mine.id}/duplicates")
     assert res.status_code == 200, res.text
-    assert {row["id"] for row in res.json()} == {str(team.mine_too.id)}
+    assert {row["id"] for row in res.json()} == {
+        str(team.mine_too.id), str(team.pooled.id)
+    }
     assert "Компания коллеги" not in res.text
-    assert "Компания из базы" not in res.text
 
 
 @skip_no_pg

@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 import { DrinkXMark } from "@/components/layout/DrinkXLogo";
 import { useMe } from "@/lib/hooks/use-me";
 
+import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
+
 interface Props {
   lead: LeadListItem;
   // Карточка в колонке «Выиграно» — перед названием фирменный X.
@@ -38,6 +40,8 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
   // Менеджер видит здесь и лиды, где он только участник.
   const isParticipantOnly =
     me?.role === "manager" && !!lead.assigned_to && lead.assigned_to !== me.id;
+  // Похожий лид в воронке или копия в общей базе — см. DuplicatesReviewModal.
+  const dupMark = useDuplicateMark(lead.id);
 
   const {
     attributes,
@@ -79,7 +83,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
       aria-label={`Открыть лид ${lead.company_name}`}
       onClick={() => router.push(`/leads/${lead.id}`)}
       onKeyDown={handleKey}
-      className="font-sans bg-white border border-brand-border rounded-md p-3 h-24 flex flex-col justify-between cursor-pointer select-none transition-[opacity,border-color] duration-150 hover:border-brand-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg"
+      className={`font-sans bg-white border ${dupMark ? "border-brand-accent/50" : "border-brand-border"} rounded-md p-3 h-24 flex flex-col justify-between cursor-pointer select-none transition-[opacity,border-color] duration-150 hover:border-brand-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg`}
     >
       {/* Row 1 — company name (bold, single line). Sprint 3.6 G7:
           attribution Globe icon for form-sourced leads — operationally
@@ -131,6 +135,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
             участник
           </Badge>
         )}
+        {dupMark && <DuplicateChip mark={dupMark} />}
         {lead.open_tasks_count > 0 && (
           <span
             className="inline-flex items-center gap-0.5 tabular-nums"
