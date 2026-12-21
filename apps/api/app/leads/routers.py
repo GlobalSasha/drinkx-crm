@@ -28,6 +28,8 @@ from app.leads.schemas import (
     LeadUpdate,
     LeadPipelineChangeIn,
     MergeLeadsIn,
+    DismissPairIn,
+    DuplicatePairOut,
     MoveStageBlockedDetail,
     MoveStageIn,
     ParticipantAddIn,
@@ -420,6 +422,35 @@ async def list_trash(
     return LeadListOut(items=items, total=total, page=page, page_size=page_size)
 
 
+@router.get("/duplicate-pairs", response_model=list[DuplicatePairOut])
+async def duplicate_pairs(
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(current_user)] = ...,
+) -> list[DuplicatePairOut]:
+    """Похожие пары лидов для подсветки в воронке. Менеджеру — пары, где
+    один лид его, а второй его или из общей базы; руководству — все.
+    Только показывает: объединяет и удаляет человек."""
+    from app.leads.duplicate_pairs import duplicate_pairs_for
+
+    return await duplicate_pairs_for(db, user)  # type: ignore[return-value]
+
+
+@router.post("/duplicate-pairs/dismiss", status_code=status.HTTP_204_NO_CONTENT)
+async def dismiss_duplicate_pair(
+    payload: DismissPairIn,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(current_user)] = ...,
+) -> None:
+    """«Это разные клиенты»: пара больше не подсвечивается."""
+    from app.leads.duplicate_pairs import PairNotFound, dismiss_pair
+
+    try:
+        await dismiss_pair(db, user, payload.lead_ids[0], payload.lead_ids[1])
+    except PairNotFound:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
+    await db.commit()
+
+
 @router.get("/{lead_id}", response_model=LeadOut)
 async def get_lead(
     lead_id: UUID,
@@ -454,11 +485,15 @@ async def lead_duplicates(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
     candidates = await find_duplicates(db, lead)
     if user.role not in ("admin", "head"):
-        # Менеджеру — только свои: карточки коллег и общей базы ему не видны
-        # нигде, и подсказка о дублях не должна их раскрывать (BUG-03).
+        # Менеджеру — свои и ничьи из общей базы: карточки коллег ему не
+        # видны нигде, и подсказка о дублях не должна их раскрывать (BUG-03).
+        # Копию из общей базы показываем и даём влить в свой лид — решение
+        # владельца 21.12.2026.
         from app.leads.access import may_manage_lead
 
-        candidates = [c for c in candidates if may_manage_lead(user, c)]
+        candidates = [
+            c for c in candidates if may_manage_lead(user, c) or c.assigned_to is None
+        ]
     return candidates  # type: ignore[return-value]
 
 
@@ -489,7 +524,7 @@ async def merge_lead_duplicates(
     except MergeForbidden:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Объединять можно только свои лиды",
+            detail="Объединять можно только свои лиды и лиды из общей базы",
         )
     except MergeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

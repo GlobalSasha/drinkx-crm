@@ -44,6 +44,7 @@ vi.mock("@/components/pipeline/PipelineHeader", () => ({
 vi.mock("@/components/pipeline/PipelineBoard", () => ({ PipelineBoard: () => null }));
 vi.mock("@/components/pipeline/PipelineList", () => ({ PipelineList: () => null }));
 vi.mock("@/components/pipeline/SprintModal", () => ({ SprintModal: () => null }));
+vi.mock("@/lib/hooks/use-lead-duplicates", () => ({ useDuplicatePairs: () => ({ data: [] }) }));
 vi.mock("@/components/pipeline/CreateLeadModal", () => ({ CreateLeadModal: () => null }));
 vi.mock("@/components/pipeline/OwnerScopeDropdown", () => ({ OwnerScopeDropdown: () => null }));
 

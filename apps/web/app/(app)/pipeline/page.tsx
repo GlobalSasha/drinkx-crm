@@ -7,6 +7,11 @@ import { PipelineBoard } from "@/components/pipeline/PipelineBoard";
 import { PipelineList } from "@/components/pipeline/PipelineList";
 import { SprintModal } from "@/components/pipeline/SprintModal";
 import { CreateLeadModal } from "@/components/pipeline/CreateLeadModal";
+import { DuplicateMarksProvider } from "@/components/pipeline/DuplicateMarks";
+import { DuplicatesBanner } from "@/components/pipeline/DuplicatesBanner";
+import { DuplicatesReviewModal } from "@/components/pipeline/DuplicatesReviewModal";
+import { useDuplicatePairs } from "@/lib/hooks/use-lead-duplicates";
+import { clientGroupCount, duplicateMarks, pairsInView } from "@/lib/duplicate-marks";
 import {
   OwnerScopeDropdown,
   PARTICIPATING_SCOPE,
@@ -157,6 +162,21 @@ function PipelinePageInner() {
     });
   }, [openLeads, filters.segments, filters.countries, filters.cities]);
 
+  // Дубли: пары похожих лидов, где хотя бы один виден на доске. Метки на
+  // карточках и плашка «Разобрать» — только подсказка, решает человек.
+  const pairsQuery = useDuplicatePairs(Boolean(meQuery.data));
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const visibleIds = useMemo(() => new Set(allLeads.map((l) => l.id)), [allLeads]);
+  const viewPairs = useMemo(
+    () => pairsInView(pairsQuery.data ?? [], visibleIds),
+    [pairsQuery.data, visibleIds],
+  );
+  const dupMarks = useMemo(
+    () => duplicateMarks(viewPairs, visibleIds),
+    [viewPairs, visibleIds],
+  );
+  const dupClients = useMemo(() => clientGroupCount(viewPairs), [viewPairs]);
+
   const isLoading =
     meQuery.isLoading || pipelinesQuery.isLoading || leadsQuery.isLoading;
   const isError =
@@ -231,8 +251,12 @@ function PipelinePageInner() {
         </div>
       )}
 
+      {!isLoading && !isError && dupClients > 0 && (
+        <DuplicatesBanner clients={dupClients} onReview={() => setReviewOpen(true)} />
+      )}
+
       {!isLoading && !isError && (
-        <>
+        <DuplicateMarksProvider value={dupMarks}>
           {/* List view for narrow viewports — touch drag-drop is out of
               scope per PRD §8.6, so the Kanban is replaced by a flat
               read-only grouped list below md. */}
@@ -243,7 +267,15 @@ function PipelinePageInner() {
           <div className="hidden md:flex flex-col flex-1 min-h-0">
             <PipelineBoard stages={stages} leads={allLeads} />
           </div>
-        </>
+        </DuplicateMarksProvider>
+      )}
+
+      {reviewOpen && meQuery.data && (
+        <DuplicatesReviewModal
+          pairs={viewPairs}
+          me={{ id: meQuery.data.id, role: meQuery.data.role }}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
 
       <SprintModal />

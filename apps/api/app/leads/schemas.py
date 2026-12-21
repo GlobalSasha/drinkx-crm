@@ -507,6 +507,38 @@ class MergeLeadsIn(BaseModel):
     duplicate_ids: list[UUID] = Field(..., min_length=1)
 
 
+class DuplicateLeadBrief(BaseModel):
+    """Краткая карточка лида в паре дублей — чтобы сравнить два лида рядом."""
+    id: UUID
+    company_name: str
+    assigned_to: UUID | None = None
+    owner_name: str | None = None
+    stage_id: UUID | None = None
+    stage_name: str | None = None
+    pipeline_id: UUID | None = None
+    city: str | None = None
+    website: str | None = None
+    phone: str | None = None
+    inn: str | None = None
+    created_at: datetime | None = None
+    open_tasks_count: int = 0
+    comments_count: int = 0
+
+
+class DuplicatePairOut(BaseModel):
+    """Два похожих лида. `reasons` — что совпало: inn, site, phone, email,
+    name; `strong` — совпало что-то кроме названия."""
+    a: DuplicateLeadBrief
+    b: DuplicateLeadBrief
+    reasons: list[Literal["inn", "site", "phone", "email", "name"]] = []
+    strong: bool = False
+
+
+class DismissPairIn(BaseModel):
+    """«Это разные клиенты» — два лида пары."""
+    lead_ids: list[UUID] = Field(..., min_length=2, max_length=2)
+
+
 class StageDwellOut(BaseModel):
     """One row of «где застревают сделки» — dwell stats for one active stage.
 

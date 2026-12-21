@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LeadListItem } from "@/lib/types";
 import { PipelineLeadCard } from "./PipelineLeadCard";
+import { DuplicateMarksProvider } from "./DuplicateMarks";
 
 // BUG-46: участник лида мог тащить чужую карточку по колонкам — сервер
 // отвечал 403, карточка прыгала назад с ошибкой.
@@ -49,5 +50,25 @@ describe("PipelineLeadCard: перетаскивание", () => {
   it("карточку, где он только участник, двигать нельзя", () => {
     render(<PipelineLeadCard lead={lead("other")} />);
     expect(sortableArgs.at(-1)?.disabled).toBe(true);
+  });
+});
+
+describe("PipelineLeadCard: метка дубля", () => {
+  afterEach(cleanup);
+
+  it("без пары метки нет", () => {
+    const { queryByText } = render(<PipelineLeadCard lead={lead("me")} />);
+    expect(queryByText("дубль")).toBeNull();
+  });
+
+  it("копия в общей базе подписана на карточке", () => {
+    const marks = new Map([["lead-me", { kind: "pool" as const, partners: ["Кофейня (база)"] }]]);
+    const { getByText } = render(
+      <DuplicateMarksProvider value={marks}>
+        <PipelineLeadCard lead={lead("me")} />
+      </DuplicateMarksProvider>,
+    );
+    const chip = getByText("копия в базе");
+    expect(chip.getAttribute("title")).toContain("Кофейня (база)");
   });
 });

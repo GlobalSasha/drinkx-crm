@@ -8,6 +8,7 @@ import { priorityChip } from "@/lib/ui/priority";
 import { C, T } from "@/lib/design-system";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { listCallPhone, sortByUrgency, taskLabel, taskUrgency, type TaskUrgency } from "@/lib/my-leads";
+import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
 
 interface Props {
   stages: Stage[];
@@ -221,6 +222,7 @@ function LeadRow({
   const phone = listCallPhone(lead);
   const urgency = taskUrgency(lead, now);
   const segCity = [lead.segment, lead.city].filter(Boolean).join(", ");
+  const dupMark = useDuplicateMark(lead.id);
   return (
     <div className="flex items-stretch bg-white border border-brand-border rounded-lg overflow-hidden">
       <Link
@@ -229,8 +231,9 @@ function LeadRow({
         className={`flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 active:bg-brand-bg transition-colors ${C.focusRing}`}
       >
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-brand-primary truncate">
-            {lead.company_name}
+          <p className="text-sm font-semibold text-brand-primary flex items-center gap-1.5 min-w-0">
+            <span className="truncate">{lead.company_name}</span>
+            {dupMark && <DuplicateChip mark={dupMark} />}
           </p>
           <p className={`type-label mt-0.5 truncate ${URGENCY_TEXT[urgency]}`}>
             {taskLabel(lead, now)}

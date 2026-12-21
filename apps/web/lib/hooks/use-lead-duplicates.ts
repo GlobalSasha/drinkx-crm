@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api-client";
-import type { LeadOut } from "@/lib/types";
+import type { DuplicatePair, LeadOut } from "@/lib/types";
 
 /**
  * Likely duplicates of a lead — same corporate-email domain, phone, or
@@ -40,5 +40,66 @@ export function useMergeLeads(leadId: string) {
       qc.invalidateQueries({ queryKey: ["lead-duplicates", leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
     },
+  });
+}
+
+/**
+ * Пары похожих лидов для подсветки в воронке (`GET /leads/duplicate-pairs`).
+ * Менеджеру — пары, где один лид его, а второй его или из общей базы;
+ * руководству — все. Только показывает: решает человек.
+ */
+export function useDuplicatePairs(enabled = true) {
+  return useQuery<DuplicatePair[]>({
+    queryKey: ["duplicate-pairs"],
+    queryFn: () => api.get<DuplicatePair[]>("/leads/duplicate-pairs"),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+function useInvalidateAfterPairAction() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: ["duplicate-pairs"] });
+    qc.invalidateQueries({ queryKey: ["leads"] });
+  };
+}
+
+/** Влить `duplicateId` в `masterId` из окна разбора пары. */
+export function useMergePair() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAfterPairAction();
+  return useMutation<LeadOut, ApiError, { masterId: string; duplicateId: string }>({
+    mutationFn: ({ masterId, duplicateId }) =>
+      api.post<LeadOut>(`/leads/${masterId}/merge`, { duplicate_ids: [duplicateId] }),
+    onSuccess: (master, { masterId, duplicateId }) => {
+      qc.setQueryData(["lead", masterId], master);
+      qc.invalidateQueries({ queryKey: ["feed", masterId] });
+      qc.removeQueries({ queryKey: ["lead", duplicateId] });
+      invalidate();
+    },
+  });
+}
+
+/** Отправить лид пары в корзину (восстанавливается из корзины). */
+export function useTrashPairLead() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAfterPairAction();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (leadId) => api.delete<void>(`/leads/${leadId}`),
+    onSuccess: (_, leadId) => {
+      qc.removeQueries({ queryKey: ["lead", leadId] });
+      invalidate();
+    },
+  });
+}
+
+/** «Это разные клиенты» — пара больше не подсвечивается. */
+export function useDismissPair() {
+  const invalidate = useInvalidateAfterPairAction();
+  return useMutation<void, ApiError, [string, string]>({
+    mutationFn: (leadIds) =>
+      api.post<void>("/leads/duplicate-pairs/dismiss", { lead_ids: leadIds }),
+    onSuccess: invalidate,
   });
 }
