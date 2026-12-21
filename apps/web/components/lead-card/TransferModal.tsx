@@ -77,6 +77,9 @@ export function TransferModal({ leadId, currentAssignedTo, onClose, onSuccess }:
               </h2>
               <p className="text-xs text-brand-muted mt-0.5">
                 Новый владелец увидит лид в своём списке и получит уведомление.
+                Лид вернётся на «Первый контакт» (кроме «Не отвечает» и закрытых),
+                просроченные задачи уйдут в архив, остальные перейдут новому
+                владельцу вместе с задачей «Освежить контакт».
               </p>
             </div>
             <button

@@ -111,6 +111,57 @@ def _log_lead_assigned(
     )
 
 
+async def _fresh_start_from_pool(
+    db: AsyncSession,
+    lead: Lead,
+    *,
+    new_owner_id: uuid.UUID,
+    actor_id: uuid.UUID,
+) -> None:
+    """Лид из базы, по которому уже работали (например, остался от
+    уволенного менеджера), получает то же правило, что при передаче.
+    Чистый лид из базы выдаётся как раньше."""
+    from app.leads import handover
+
+    if await handover.was_worked(db, lead.id):
+        await handover.fresh_start(
+            db, lead, old_owner_id=None, new_owner_id=new_owner_id, actor_id=actor_id
+        )
+
+
+async def _log_lead_transferred(
+    db: AsyncSession,
+    *,
+    lead_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    from_user_id: uuid.UUID | None,
+    to_user: User,
+    comment: str | None,
+) -> None:
+    """Строка «Передан: Кирилл → Дмитрий» в ленте лида. Имена пишем
+    сразу: если сотрудника потом удалят, история останется читаемой."""
+    from app.activity.models import Activity, ActivityType
+
+    from_name = None
+    if from_user_id is not None:
+        from_name = (
+            await db.execute(select(User.name).where(User.id == from_user_id))
+        ).scalar_one_or_none()
+    db.add(
+        Activity(
+            lead_id=lead_id,
+            user_id=actor_id,
+            type=ActivityType.lead_assigned.value,
+            body=(comment or "").strip() or None,
+            payload_json={
+                "source": "transfer",
+                "from_name": from_name,
+                "to_name": to_user.name,
+            },
+        )
+    )
+
+
 # ---------------------------------------------------------------------------
 # Service functions
 # ---------------------------------------------------------------------------
@@ -416,6 +467,7 @@ async def claim_lead(
     if lead is None:
         raise LeadAlreadyClaimed(lead_id)
     _log_lead_assigned(db, lead_id=lead_id, user_id=user_id, source="manual_claim")
+    await _fresh_start_from_pool(db, lead, new_owner_id=user_id, actor_id=user_id)
     return lead
 
 
@@ -469,6 +521,7 @@ async def claim_sprint(
     )
     for claimed in items:
         _log_lead_assigned(db, lead_id=claimed.id, user_id=user_id, source="sprint_claim")
+        await _fresh_start_from_pool(db, claimed, new_owner_id=user_id, actor_id=user_id)
     return items, limit
 
 
@@ -529,6 +582,24 @@ async def transfer_lead(
                     LeadParticipant.user_id == old_assigned_to,
                 )
             )
+
+    # Новый ответственный получает лид с понятным следующим шагом
+    # (решение 21.12.2026, см. app/leads/handover.py) и строку в ленте.
+    from app.leads import handover
+
+    if old_assigned_to is not None:
+        await handover.fresh_start(
+            db, transferred, old_owner_id=old_assigned_to,
+            new_owner_id=to_user_id, actor_id=current_user_id,
+        )
+    else:
+        await _fresh_start_from_pool(
+            db, transferred, new_owner_id=to_user_id, actor_id=current_user_id
+        )
+    await _log_lead_transferred(
+        db, lead_id=transferred.id, actor_id=current_user_id,
+        from_user_id=old_assigned_to, to_user=target, comment=comment,
+    )
 
     # Notify the new owner. Same transaction as the transfer — rolls back together.
     from app.notifications.services import safe_notify
@@ -599,6 +670,15 @@ async def assign_leads(
     if target is None:
         raise TransferTargetInvalid(to_user_id)
 
+    prev_owner: dict[uuid.UUID, uuid.UUID | None] = {}
+    if mode == "ids" and lead_ids:
+        rows = await db.execute(
+            select(Lead.id, Lead.assigned_to).where(
+                Lead.id.in_(lead_ids), Lead.workspace_id == workspace_id
+            )
+        )
+        prev_owner = {row.id: row.assigned_to for row in rows}
+
     if mode == "ids":
         assigned, skipped = await repo.assign_leads_by_ids(
             db, workspace_id, lead_ids, to_user_id, only_pool=only_pool
@@ -623,8 +703,20 @@ async def assign_leads(
     if not assigned:
         return [], requested, skipped
 
+    from app.leads import handover
+
     for lead in assigned:
         _log_lead_assigned(db, lead_id=lead.id, user_id=to_user_id, source=source)
+        previous = prev_owner.get(lead.id)
+        if previous is not None:
+            await handover.fresh_start(
+                db, lead, old_owner_id=previous,
+                new_owner_id=to_user_id, actor_id=actor_user_id,
+            )
+        else:
+            await _fresh_start_from_pool(
+                db, lead, new_owner_id=to_user_id, actor_id=actor_user_id
+            )
 
     count = len(assigned)
 
