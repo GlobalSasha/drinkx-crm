@@ -2,7 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { tasksMock } = vi.hoisted(() => ({ tasksMock: vi.fn() }));
-vi.mock("@/lib/hooks/use-lead-tasks", () => ({ useLeadTasks: () => tasksMock() }));
+const { completeMock } = vi.hoisted(() => ({ completeMock: vi.fn() }));
+vi.mock("@/lib/hooks/use-lead-tasks", () => ({
+  useLeadTasks: () => tasksMock(),
+  useCompleteLeadTask: () => ({ mutate: completeMock, isPending: false }),
+}));
 
 import { NextStepLine, describeDue } from "./NextStepLine";
 import type { MyTaskOut } from "@/lib/types";
@@ -75,6 +79,16 @@ describe("NextStepLine", () => {
     expect(screen.getByText("без срока")).toBeInTheDocument();
     expect(screen.getByText("ещё 2")).toBeInTheDocument();
     expect(screen.queryByText("Позвонить")).not.toBeInTheDocument();
+  });
+
+  it("«ещё N» раскрывает следующие задачи и отмечает их выполненными", () => {
+    loaded([task(), task({ id: "t2", text: "Позвонить" }), task({ id: "t3", text: "Опрос" })]);
+    renderLine();
+    fireEvent.click(screen.getByRole("button", { name: /ещё 2/ }));
+    expect(screen.getByText("Позвонить")).toBeInTheDocument();
+    expect(screen.getByText("Опрос")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Отметить выполненной: Опрос" }));
+    expect(completeMock).toHaveBeenCalledWith("t3");
   });
 
   it("не пишет «ещё», если задача одна", () => {
