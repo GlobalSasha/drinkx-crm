@@ -20,6 +20,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+import google_auth_httplib2
+import httplib2
 import structlog
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -27,6 +29,13 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 log = structlog.get_logger()
+
+# The production server loses roughly one connection in ten to Google. The
+# library default is a 60-second wait and no retry, which cost a whole
+# 5-minute tick each time. A lost connection shows itself in seconds, so wait
+# less and try again right away.
+_TIMEOUT_SEC = 15
+_RETRIES = 2
 
 
 class HistoryCursorExpired(Exception):
@@ -103,7 +112,9 @@ class GmailClient:
             self._service = build(
                 "gmail",
                 "v1",
-                credentials=self._creds,
+                http=google_auth_httplib2.AuthorizedHttp(
+                    self._creds, http=httplib2.Http(timeout=_TIMEOUT_SEC)
+                ),
                 cache_discovery=False,
             )
         return self._service
@@ -140,7 +151,7 @@ class GmailClient:
                             maxResults=min(remaining, 500),
                             pageToken=page_token,
                         )
-                        .execute()
+                        .execute(num_retries=_RETRIES)
                     )
                     msgs = resp.get("messages") or []
                     collected.extend(msgs)
@@ -168,7 +179,7 @@ class GmailClient:
                     svc.users()
                     .messages()
                     .get(userId="me", id=message_id, format="full")
-                    .execute()
+                    .execute(num_retries=_RETRIES)
                 )
             except HttpError as exc:
                 log.warning(
@@ -191,12 +202,13 @@ class GmailClient:
         self,
         *,
         start_history_id: str,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, Any]] | None:
         """Return new history entries since `start_history_id`. Used for the
-        5-min incremental tick. Empty list on failure or no changes; raises
-        HistoryCursorExpired when Gmail no longer knows the cursor."""
+        5-min incremental tick. Empty list when nothing changed, None when
+        Gmail couldn't be asked; raises HistoryCursorExpired when Gmail no
+        longer knows the cursor."""
 
-        def _do() -> list[dict[str, Any]]:
+        def _do() -> list[dict[str, Any]] | None:
             try:
                 svc = self._client()
                 entries: list[dict[str, Any]] = []
@@ -211,7 +223,7 @@ class GmailClient:
                             historyTypes=["messageAdded"],
                             pageToken=page_token,
                         )
-                        .execute()
+                        .execute(num_retries=_RETRIES)
                     )
                     entries.extend(resp.get("history") or [])
                     page_token = resp.get("nextPageToken")
@@ -222,10 +234,10 @@ class GmailClient:
                 log.warning("gmail.get_history.http_error", status=exc.status_code)
                 if exc.status_code == 404:
                     raise HistoryCursorExpired(start_history_id) from exc
-                return []
+                return None
             except Exception as exc:
                 log.exception("gmail.get_history.failed", error=str(exc)[:200])
-                return []
+                return None
 
         return await asyncio.to_thread(_do)
 
@@ -235,7 +247,7 @@ class GmailClient:
         def _do() -> dict[str, Any] | None:
             try:
                 svc = self._client()
-                return svc.users().getProfile(userId="me").execute()
+                return svc.users().getProfile(userId="me").execute(num_retries=_RETRIES)
             except HttpError as exc:
                 log.warning("gmail.get_profile.http_error", status=exc.status_code)
                 return None

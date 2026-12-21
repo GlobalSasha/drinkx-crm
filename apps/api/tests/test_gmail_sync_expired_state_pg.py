@@ -25,6 +25,7 @@ class FakeGmailClient:
     instances = 0
     fail_first_instance = False
     history_expired = False
+    unreachable = False
 
     def __init__(self, credentials_json: str):
         cls = type(self)
@@ -36,6 +37,8 @@ class FakeGmailClient:
             from app.inbox.gmail_client import HistoryCursorExpired
 
             raise HistoryCursorExpired(start_history_id)
+        if type(self).unreachable:
+            return None
         return [
             {"id": "200", "messagesAdded": [{"message": {"id": "m1"}}]},
             {"id": "201", "messagesAdded": [{"message": {"id": "m2"}}]},
@@ -72,6 +75,7 @@ async def mailboxes(monkeypatch):
     monkeypatch.setattr(FakeGmailClient, "instances", 0)
     monkeypatch.setattr(FakeGmailClient, "fail_first_instance", False)
     monkeypatch.setattr(FakeGmailClient, "history_expired", False)
+    monkeypatch.setattr(FakeGmailClient, "unreachable", False)
     monkeypatch.setattr("app.inbox.sync.GmailClient", FakeGmailClient)
 
     async with _test_session_factory() as session:
@@ -247,4 +251,24 @@ def test_get_history_tells_expired_cursor_from_other_errors():
 
     with pytest.raises(HistoryCursorExpired):
         asyncio.run(client_answering(404).get_history(start_history_id="100"))
-    assert asyncio.run(client_answering(503).get_history(start_history_id="100")) == []
+    assert asyncio.run(client_answering(503).get_history(start_history_id="100")) is None
+
+
+@pytest.mark.asyncio
+async def test_unreachable_gmail_is_not_recorded_as_a_sync(mailboxes, monkeypatch):
+    """Gmail didn't answer: the cursor stays so the next tick retries, and
+    `last_sync_at` stays too — settings must not show a sync that didn't happen."""
+    from app.inbox.models import ChannelConnection
+    from app.inbox.sync import incremental_sync_for_all
+    from tests.conftest import _test_session_factory
+
+    monkeypatch.setattr(FakeGmailClient, "unreachable", True)
+
+    async with _test_session_factory() as session:
+        processed = await incremental_sync_for_all(session)
+
+    assert processed == 0
+    assert await _cursors(mailboxes["conn_ids"]) == ["100", "100"]
+    async with _test_session_factory() as session:
+        for cid in mailboxes["conn_ids"]:
+            assert (await session.get(ChannelConnection, cid)).last_sync_at is None
