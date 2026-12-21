@@ -272,6 +272,8 @@ html{background:var(--bg)}
 .mark i{font-style:normal; color:var(--brand)}
 .mark span{color:var(--ink-3); font-weight:500}
 .grow{flex:1}
+a.btn{text-decoration:none; color:var(--ink-2)}
+#dm[hidden]{display:none}
 
 .main{display:grid; gap:14px; padding:14px 20px; align-items:start;
   grid-template-columns:minmax(0,1fr) minmax(380px,460px)}
@@ -383,6 +385,8 @@ table.it small{display:block; color:var(--ink-3); font-size:12px}
     <button data-vat="0">Без НДС</button><button data-vat="1">С НДС 22%</button>
   </div>
   <div class="grow"></div>
+  <!-- Матрица живёт только в CRM: вне /kp ссылке некуда вести, она скрыта. -->
+  <a class="btn btn-quiet" id="dm" href="/dealer-matrix" target="_blank" rel="noopener" hidden>Дилерская матрица</a>
   <button class="btn btn-dark" id="copy">Скопировать КП</button>
   <button class="btn" id="prn">Печать / PDF</button>
   <button class="btn" id="doc">Скачать для Word</button>
@@ -549,6 +553,7 @@ window.OFFER = {
 };
 
 </script>
+<script>if (location.pathname === '/kp') document.getElementById('dm').hidden = false;</script>
 <script>
 (function(){
 const D = window.OFFER;

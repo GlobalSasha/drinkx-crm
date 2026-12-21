@@ -7,16 +7,13 @@ import { denyUnlessCrmMember, htmlResponse } from "@/lib/crm-page-access";
 // Устроена как /kp (app/kp/route.ts): route handler без расширения в пути,
 // вне (app), без сайдбара.
 //
-// На странице закупка и маржа DrinkX по всем партнёрам — только руководству
-// (admin и head). Менеджеры считают партнёрам цену в /kp.
+// Открыта всем участникам CRM, как и /kp: менеджеры видят маржу и в КП.
 const MATRIX_HTML = path.join(process.cwd(), "app/dealer-matrix/dealer-matrix.html");
-
-const LEADERSHIP_ROLES = ["admin", "head"] as const;
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const denied = await denyUnlessCrmMember("/dealer-matrix", LEADERSHIP_ROLES);
+  const denied = await denyUnlessCrmMember("/dealer-matrix");
   if (denied) return denied;
   return htmlResponse(await readFile(MATRIX_HTML, "utf8"));
 }

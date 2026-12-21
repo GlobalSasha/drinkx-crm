@@ -80,11 +80,8 @@ export function SidebarNavContainer({
       // Конфигуратор КП — отдельная страница без сайдбара (app/kp/route.ts),
       // поэтому в новой вкладке: CRM остаётся открытой.
       { id: "kp",         label: "КП",        href: "/kp",         icon: <FileText size={18} />, newTab: true },
-      // Дилерская матрица: закупка и маржа по партнёрам — только руководству
-      // (app/dealer-matrix/route.ts отказывает остальным сам).
-      ...(isAdminOrHead
-        ? [{ id: "dealer-matrix", label: "Дилерская матрица", href: "/dealer-matrix", icon: <Calculator size={18} />, newTab: true }]
-        : []),
+      // Дилерская матрица — тоже отдельная страница (app/dealer-matrix/route.ts).
+      { id: "dealer-matrix", label: "Дилерская матрица", href: "/dealer-matrix", icon: <Calculator size={18} />, newTab: true },
       { id: "map",       label: "Карта",     href: "/map",        icon: <MapIcon size={18} /> },
     ];
     if (canAccessPool) {

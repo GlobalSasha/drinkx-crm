@@ -5,8 +5,8 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 // группы (app): конфигуратор КП (/kp) и дилерская матрица (/dealer-matrix).
 //
 // Middleware проверяет лишь то, что человек вошёл через Google. Войти так
-// может кто угодно, а приглашён ли он в CRM, не отключён ли и какая у него
-// роль — знает только бэкенд (`/auth/me`). Экраны внутри (app) спрашивают его
+// может кто угодно, а приглашён ли он в CRM и не отключён ли — знает только
+// бэкенд (`/auth/me`). Экраны внутри (app) спрашивают его
 // через AppAccessGate; эти маршруты лежат снаружи и обязаны спросить сами.
 //
 // Файл страницы маршрут читает сам, путём из литералов: так сборка
@@ -68,14 +68,10 @@ export function htmlResponse(html: string): Response {
 
 /**
  * Проверяет, можно ли открыть страницу. null — можно; иначе готовый ответ:
- * без входа — на `/sign-in` с возвратом на `path`, не приглашён или роль
- * не подходит — 403, API недоступен — 503.
- * `roles` — кому из участников CRM можно; не задано — всем.
+ * без входа — на `/sign-in` с возвратом на `path`, не приглашён — 403,
+ * API недоступен — 503.
  */
-export async function denyUnlessCrmMember(
-  path: string,
-  roles?: readonly string[],
-): Promise<Response | null> {
+export async function denyUnlessCrmMember(path: string): Promise<Response | null> {
   if (devAuthBypassEnabled()) return null;
 
   const supabase = await getSupabaseServerClient();
@@ -96,14 +92,5 @@ export async function denyUnlessCrmMember(
   const res = await fetchMe(session.access_token);
   if (res === null) return plain(503, "Сервис временно недоступен");
   if (res.status !== 200) return plain(403, "Нет доступа");
-  if (roles) {
-    let role: unknown;
-    try {
-      role = ((await res.json()) as { role?: unknown }).role;
-    } catch {
-      return plain(403, "Нет доступа");
-    }
-    if (typeof role !== "string" || !roles.includes(role)) return plain(403, "Нет доступа");
-  }
   return null;
 }
