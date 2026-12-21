@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useLead } from "@/lib/hooks/use-lead";
 import { useLeads } from "@/lib/hooks/use-leads";
 import { useCreateTask } from "@/lib/hooks/use-tasks";
@@ -165,7 +166,7 @@ export function TaskCreateModal({ open, onClose, onCreated }: Props) {
               <UserSelect
                 value={assigneeId}
                 onChange={setAssigneeId}
-                users={usersData?.items ?? []}
+                users={activeUsers(usersData?.items)}
                 meId={me?.id}
                 leadOwnerId={selectedLead && selectedLeadFull ? selectedLeadFull.assigned_to : undefined}
                 aria-label="Исполнитель"

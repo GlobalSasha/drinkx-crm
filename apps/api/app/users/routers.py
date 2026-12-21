@@ -143,7 +143,7 @@ async def delete_user_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
                 "code": "cannot_delete_self",
-                "message": "Нельзя удалить себя.",
+                "message": "Нельзя отключить себя.",
             },
         ) from exc
     except svc.UserNotFound as exc:
@@ -167,7 +167,7 @@ async def delete_user_endpoint(
         db,
         workspace_id=user.workspace_id,
         user_id=user.id,
-        action="user.delete",
+        action="user.deactivate",
         entity_type="user",
         entity_id=user_id,
         delta={
@@ -175,9 +175,40 @@ async def delete_user_endpoint(
             "name": snap.name,
             "role": snap.role,
             "freed_leads": snap.freed_leads,
+            "freed_tasks": snap.freed_tasks,
         },
     )
     await db.commit()
+
+
+@router.post("/{user_id}/reactivate", response_model=UserListItemOut)
+async def reactivate_user_endpoint(
+    user_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    user: Annotated[User, Depends(require_admin)] = ...,
+) -> UserListItemOut:
+    """Вернуть доступ отключённому сотруднику."""
+    try:
+        target = await svc.reactivate_user(
+            db, target_user_id=user_id, workspace_id=user.workspace_id
+        )
+    except svc.UserNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="пользователь не найден",
+        ) from exc
+    await log_audit_event(
+        db,
+        workspace_id=user.workspace_id,
+        user_id=user.id,
+        action="user.reactivate",
+        entity_type="user",
+        entity_id=user_id,
+        delta={"email": target.email, "name": target.name},
+    )
+    await db.commit()
+    await db.refresh(target)
+    return UserListItemOut.model_validate(target)
 
 
 @router.patch("/{user_id}/role", response_model=UserListItemOut)

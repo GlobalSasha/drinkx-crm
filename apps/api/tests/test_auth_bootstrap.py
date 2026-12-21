@@ -440,6 +440,7 @@ async def test_existing_user_just_updates_last_login():
     existing_user.supabase_user_id = "sub-abc"
     existing_user.name = "Existing"
     existing_user.last_login_at = None
+    existing_user.deactivated_at = None  # активный сотрудник
 
     db = _make_session_with_executes([existing_user])
     claims = _make_claims(sub="sub-abc", email="existing@drinkx.tech")

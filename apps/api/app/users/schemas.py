@@ -24,6 +24,9 @@ class UserListItemOut(BaseModel):
     can_access_lead_pool: bool = False
     last_login_at: datetime | None
     avatar_url: str | None = None
+    # Отключён администратором: в списках выбора не показывать,
+    # имя в истории — показывать.
+    deactivated_at: datetime | None = None
 
 
 class UserListOut(BaseModel):

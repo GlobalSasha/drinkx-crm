@@ -47,7 +47,7 @@ async def run_daily_digest_for_all_users(session: AsyncSession) -> int:
         return 0
     threshold = datetime.now(timezone.utc) - timedelta(days=_INACTIVITY_DAYS)
     res = await session.execute(
-        select(User).where(User.last_login_at >= threshold)
+        select(User).where(User.last_login_at >= threshold, User.deactivated_at.is_(None))
     )
     users = list(res.scalars().all())
     allow = _recipient_allowlist(get_settings().digest_recipients)

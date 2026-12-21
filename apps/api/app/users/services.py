@@ -70,11 +70,14 @@ class DeleteResult:
     a structured response. `freed_leads` is how many active leads
     were reassigned back to the pool."""
 
-    def __init__(self, *, email: str, name: str, role: str, freed_leads: int):
+    def __init__(
+        self, *, email: str, name: str, role: str, freed_leads: int, freed_tasks: int = 0
+    ):
         self.email = email
         self.name = name
         self.role = role
         self.freed_leads = freed_leads
+        self.freed_tasks = freed_tasks
 
 
 # ---------------------------------------------------------------------------
@@ -211,17 +214,20 @@ async def delete_user(
     actor_user_id: uuid.UUID,
     workspace_id: uuid.UUID,
 ) -> DeleteResult:
-    """Remove a user from the workspace.
+    """Отключить сотрудника (решение 21.12.2026: отключать, а не удалять).
+
+    Строка пользователя остаётся, поэтому его имя не пропадает из истории —
+    раньше удаление стирало автора у всех записей, и лента писала
+    «Менеджер». Отключённый не входит в CRM и не виден в списках выбора.
 
     Guards:
-      - cannot delete yourself  → CannotDeleteSelf
-      - cannot delete last admin → LastAdminRefusal
+      - cannot disable yourself  → CannotDeleteSelf
+      - cannot disable last active admin → LastAdminRefusal
       - target must exist in workspace → UserNotFound
 
-    Side effect: any active (non-archived) lead currently assigned to
-    the target is returned to the pool. Historical activities and
-    audit_log rows authored by them stay in place (FK SET NULL on
-    delete) — the audit trail must survive the personnel change.
+    Side effects: его лиды в работе возвращаются в базу; открытые задачи
+    по лидам остаются без исполнителя (их делает владелец лида); из
+    участников лидов он выходит. Повторный вызов ничего не меняет.
     Caller commits.
     """
     if target_user_id == actor_user_id:
@@ -233,7 +239,7 @@ async def delete_user(
     if user is None:
         raise UserNotFound(str(target_user_id))
 
-    if user.role == "admin":
+    if user.role == "admin" and user.deactivated_at is None:
         admin_count = await repo.count_admins(
             session, workspace_id=workspace_id
         )
@@ -249,6 +255,29 @@ async def delete_user(
             user_id=target_user_id,
             workspace_id=workspace_id,
         ),
+        freed_tasks=await repo.release_work(
+            session, user_id=target_user_id, workspace_id=workspace_id
+        ),
     )
-    await repo.delete_user_row(session, user=user)
+    if user.deactivated_at is None:
+        user.deactivated_at = datetime.now(timezone.utc)
+    await session.flush()
     return snapshot
+
+
+async def reactivate_user(
+    session: AsyncSession,
+    *,
+    target_user_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+) -> User:
+    """Вернуть доступ отключённому сотруднику. Лиды и задачи сами не
+    возвращаются — их раздают заново. Caller commits."""
+    user = await repo.get_by_id(
+        session, user_id=target_user_id, workspace_id=workspace_id
+    )
+    if user is None:
+        raise UserNotFound(str(target_user_id))
+    user.deactivated_at = None
+    await session.flush()
+    return user

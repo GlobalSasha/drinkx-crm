@@ -113,6 +113,7 @@ def _make_user(*, id_=None, email="x@y.io", role="manager"):
     u.email = email
     u.role = role
     u.name = "Test User"
+    u.deactivated_at = None
     return u
 
 
@@ -604,15 +605,16 @@ async def test_delete_user_refuses_last_admin():
 
 
 @pytest.mark.asyncio
-async def test_delete_user_returns_leads_to_pool_and_deletes_row():
-    """Happy path: an active lead owned by the deleted user gets
-    reassigned to the pool, then the User row is deleted."""
+async def test_delete_user_returns_leads_to_pool_and_keeps_row():
+    """Happy path: лиды отключаемого уходят в базу, задачи освобождаются,
+    строка пользователя остаётся с отметкой deactivated_at (решение
+    21.12.2026: отключать, а не удалять)."""
     db = AsyncMock()
     target = _make_user(role="manager", email="m@x.io")
     actor_id = uuid.uuid4()
 
     return_calls: list[dict] = []
-    delete_calls: list[dict] = []
+    release_calls: list[dict] = []
 
     async def fake_get(_db, *, user_id, workspace_id):
         return target
@@ -621,15 +623,16 @@ async def test_delete_user_returns_leads_to_pool_and_deletes_row():
         return_calls.append({"user_id": user_id, "workspace_id": workspace_id})
         return 3
 
-    async def fake_delete(_db, *, user):
-        delete_calls.append({"user": user})
+    async def fake_release(_db, *, user_id, workspace_id):
+        release_calls.append({"user_id": user_id})
+        return 2
 
     with patch(
         "app.users.repositories.get_by_id", new=fake_get,
     ), patch(
         "app.users.repositories.return_leads_to_pool", new=fake_return,
     ), patch(
-        "app.users.repositories.delete_user_row", new=fake_delete,
+        "app.users.repositories.release_work", new=fake_release,
     ):
         result = await svc.delete_user(
             db,
@@ -643,8 +646,10 @@ async def test_delete_user_returns_leads_to_pool_and_deletes_row():
     assert result.freed_leads == 3
     assert len(return_calls) == 1
     assert return_calls[0]["user_id"] == target.id
-    assert len(delete_calls) == 1
-    assert delete_calls[0]["user"] is target
+    assert result.freed_tasks == 2
+    assert release_calls == [{"user_id": target.id}]
+    assert target.deactivated_at is not None
+    db.delete.assert_not_called()
 
 
 @pytest.mark.asyncio

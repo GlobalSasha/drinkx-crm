@@ -110,6 +110,14 @@ async def notify(
     The two suppression rules run BEFORE the row is staged — no
     «check after insert» pattern, no half-written rows on rollback.
     """
+    # Rule 0: отключённому сотруднику не пишем — он не зайдёт, а пуш
+    # ушёл бы на его телефон.
+    from app.auth.models import User
+
+    recipient = await db.get(User, user_id)
+    if recipient is None or recipient.deactivated_at is not None:
+        return None
+
     # Rule 1: empty daily_plan_ready. Cheap string check — no DB hit.
     if kind == "daily_plan_ready" and _EMPTY_DAILY_PLAN_BODY_RE.match(
         body or ""

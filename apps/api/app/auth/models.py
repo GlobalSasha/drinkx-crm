@@ -90,6 +90,9 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
 
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Отключён администратором: войти нельзя, в списках выбора не виден,
+    # но строка остаётся — имя сохраняется в истории (миграция 0073).
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Website-leads inbox: per-user "last seen" marker. The inbox badge counts
     # form submissions created after this timestamp; opening the inbox (or

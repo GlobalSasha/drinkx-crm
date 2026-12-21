@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { UserSelect } from "@/components/ui/UserSelect";
 import { useUsers } from "@/lib/hooks/use-users";
+import { activeUsers } from "@/lib/active-users";
 import { useMe } from "@/lib/hooks/use-me";
 import { useAssignLeads } from "@/lib/hooks/use-leads";
 import { apiErrorDetail } from "@/lib/api-error";
@@ -41,7 +42,7 @@ export function AssignLeadsModal({
   const usersQuery = useUsers();
   const meQuery = useMe();
   const assignMutation = useAssignLeads();
-  const users = usersQuery.data?.items ?? [];
+  const users = activeUsers(usersQuery.data?.items);
 
   const [managerId, setManagerId] = useState<string | null>(null);
   const [topN, setTopN] = useState(() => String(Math.min(20, matchingCount)));

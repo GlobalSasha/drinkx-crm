@@ -29,7 +29,9 @@ function SignInForm() {
       ? "Ошибка авторизации. Попробуй ещё раз."
       : errorParam === "invite_required"
         ? "Доступ в CRM возможен только по приглашению администратора."
-        : null,
+        : errorParam === "user_deactivated"
+          ? "Ваш доступ в CRM отключён. Если это ошибка, напишите администратору."
+          : null,
   );
 
   // Redirect already-signed-in users

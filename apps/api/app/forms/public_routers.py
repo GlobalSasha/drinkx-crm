@@ -244,7 +244,7 @@ async def _send_lead_email_notification(
         owner_email: str | None = None
         if lead.assigned_to:
             res = await session.execute(
-                select(User.email).where(User.id == lead.assigned_to)
+                select(User.email).where(User.id == lead.assigned_to, User.deactivated_at.is_(None))
             )
             owner_email = res.scalar_one_or_none()
 
