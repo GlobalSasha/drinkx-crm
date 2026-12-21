@@ -108,7 +108,7 @@ export function alertText(a: ManagerAlert): string {
 }
 
 // ── page ────────────────────────────────────────────────────────────
-export function TeamOverview() {
+export function TeamOverview({ refreshedAt }: { refreshedAt?: number } = {}) {
   const [period, setPeriod] = useState<ManagerPeriod>("week");
   const { data, isLoading, isError } = useCompanyManagers(period);
   const managers = data?.managers ?? [];
@@ -140,12 +140,12 @@ export function TeamOverview() {
   const firstName = me.data?.name?.split(" ")[0] || "коллега";
 
   const dateCaption = useMemo(() => {
-    const d = new Date();
+    const d = new Date(refreshedAt ?? Date.now());
     const weekday = d.toLocaleDateString("ru-RU", { weekday: "long" });
     const date = d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
     const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
     return `${weekday}, ${date} · ${time}`;
-  }, []);
+  }, [refreshedAt]);
 
   return (
     <div className={pageContainerVariants({ surface: "data" })}>
