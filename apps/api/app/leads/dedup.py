@@ -165,7 +165,7 @@ async def merge_leads(
     ]
     dups.sort(key=lambda d: d.created_at)
     if not dups:
-        raise MergeError("no valid duplicates to merge")
+        raise MergeError("Этот лид уже объединён с другим или лежит в корзине")
     # Страж роутера проверил только основной лид из пути. Дубли приходят в
     # теле запроса, и без этой проверки менеджер вливал в свою карточку
     # чужие лиды — с контактами и перепиской (BUG-03). Ничей лид из общей

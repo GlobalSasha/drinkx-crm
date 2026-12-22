@@ -410,3 +410,25 @@ async def test_message_cannot_be_attached_to_a_trashed_lead(db, team):
         {"lead_id": str(team.mine.id)},
     )
     assert res.status_code == 400, res.text
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_old_oversized_quantity_does_not_break_merge_or_card(db, team):
+    """Старая запись с количеством выше нынешней границы (200 000 шт. из
+    старого поля) не ломает ни карточку, ни ответ слияния: 22.12.2026
+    слияние проходило, а экран получал 500 и «no valid duplicates»."""
+    team.mine.deal_items = [{"equipment": "Aeromilk", "quantity": 200_000}]
+    await db.flush()
+
+    card = await call(db, team.me, "GET", f"/leads/{team.mine.id}")
+    assert card.status_code == 200, card.text
+
+    path, body = f"/leads/{team.mine.id}/merge", {"duplicate_ids": [str(team.pooled.id)]}
+    res = await call(db, team.me, "POST", path, body)
+    assert res.status_code == 200, res.text
+    assert res.json()["deal_items"][0]["quantity"] == 200_000
+
+    again = await call(db, team.me, "POST", path, body)
+    assert again.status_code == 400
+    assert "уже объединён" in again.json()["detail"]
