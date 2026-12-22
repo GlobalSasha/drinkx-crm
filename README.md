@@ -14,11 +14,11 @@ follow-up automation. Production rebuild of the Phase 0 clickable HTML prototype
 |---|---|
 | Web | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind + shadcn/ui + Zustand + TanStack Query |
 | API | Python 3.12 + FastAPI + SQLAlchemy 2 (async) + Pydantic v2 + Alembic |
-| Async | Celery + Upstash Redis |
-| DB | PostgreSQL via Supabase |
-| Auth | Supabase Auth (Google OAuth + magic link) |
-| AI | DeepSeek V3 (primary) + OpenAI (vision) + Gemini (fallback) + Brave Search + HH.ru |
-| Hosting | Vercel (web) + Railway (api / worker / beat) |
+| Async | Celery + Celery beat, broker/backend — Redis 7 (own container) |
+| DB | PostgreSQL 16 (own container on the prod server) |
+| Auth | Supabase Auth (Google OAuth + magic link); Supabase Storage for lead files |
+| AI | MiMo (primary) → Anthropic → Gemini → DeepSeek fallback chain; OpenAI (audio transcription); Brave Search + HH.ru |
+| Hosting | Bare-metal `crm.drinkx.tech`, Docker Compose (`web`, `api`, `worker`, `beat`), auto-deploy from `main` via GitHub Actions |
 | Errors | Sentry |
 
 ## Quickstart (local dev)

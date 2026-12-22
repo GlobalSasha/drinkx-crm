@@ -102,10 +102,12 @@ CLAUDE.md      # this file
 
 | Service | Used for | How to get creds |
 |---|---|---|
-| Supabase | Postgres + Auth + Storage | env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` |
-| Upstash | Redis (Celery broker) | env: `REDIS_URL` |
-| DeepSeek | Primary LLM | env: `DEEPSEEK_API_KEY` |
-| OpenAI | Vision + high-value carts | env: `OPENAI_API_KEY` |
+| Supabase | Auth + Storage (lead files) only, **not** the app DB | env: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` |
+| Postgres 16 | App DB — own container on the prod server | env: `DATABASE_URL` (compose builds it from `POSTGRES_*`) |
+| Redis 7 | Celery broker + result backend — own container on the prod server | env: `REDIS_URL` |
+| MiMo | Primary LLM (chain `mimo → anthropic → gemini → deepseek`, `LLM_FALLBACK_CHAIN`) | env: `MIMO_API_KEY` |
+| Anthropic / Gemini / DeepSeek | LLM fallbacks | env: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` |
+| OpenAI | Audio transcription (Whisper) for lead files | env: `OPENAI_API_KEY` |
 | Brave Search | Web research | env: `BRAVE_API_KEY` |
 | HH.ru | Vacancies signal | public, no key |
 | Apify | (Phase 1.5+) scrapers | env: `APIFY_TOKEN` |
@@ -144,12 +146,13 @@ is the canonical truth.
 - **Backend (`apps/api`)**: FastAPI in `api`; Celery worker in `worker`;
   Celery beat in `beat`. All three share the same image.
 - **DB**: Postgres in the `drinkx-postgres-1` container on the same
-  server (Supabase is used only for Auth).
+  server (Supabase is used only for Auth and file Storage).
 - **Backups**: `infra/production/backup-db.sh` — daily `pg_dump` at
   03:15 UTC (cron, set up once with `backup-db.sh install`) into
   `/opt/drinkx-crm/backups`, last 14 days kept. Same disk as the DB —
   not an off-site copy.
-- **Redis**: Upstash (Celery broker + result backend).
+- **Redis**: Redis 7 in the `drinkx-redis-1` container on the same server
+  (Celery broker + result backend).
 - **Logs / errors**: `docker compose logs <service>` on the server; Sentry
   captures runtime errors (`SENTRY_DSN`).
 
