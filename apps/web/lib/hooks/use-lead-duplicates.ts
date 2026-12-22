@@ -76,8 +76,10 @@ export function useMergePair() {
       qc.setQueryData(["lead", masterId], master);
       qc.invalidateQueries({ queryKey: ["feed", masterId] });
       qc.removeQueries({ queryKey: ["lead", duplicateId] });
-      invalidate();
     },
+    // И после ошибки: слияние могло пройти, а ответ — потеряться. Тогда
+    // пара сама уйдёт из списка.
+    onSettled: invalidate,
   });
 }
 

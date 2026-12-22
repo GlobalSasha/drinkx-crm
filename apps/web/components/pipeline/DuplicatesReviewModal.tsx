@@ -86,7 +86,7 @@ export function DuplicatesReviewModal({ pairs: allPairs, me, onClose }: Props) {
   );
   const [keepByPair, setKeepByPair] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<Pending>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string; text: string } | null>(null);
   const merge = useMergePair();
   const trash = useTrashPairLead();
   const dismiss = useDismissPair();
@@ -102,7 +102,10 @@ export function DuplicatesReviewModal({ pairs: allPairs, me, onClose }: Props) {
 
   function fail(err: unknown) {
     const detail = err instanceof ApiError ? (err.body as { detail?: string } | undefined)?.detail : undefined;
-    setError(typeof detail === "string" ? detail : "Не получилось. Обновите страницу и попробуйте ещё раз.");
+    setError({
+      key: pairKey,
+      text: typeof detail === "string" ? detail : "Не получилось. Обновите страницу и попробуйте ещё раз.",
+    });
     setPending(null);
   }
 
@@ -203,10 +206,10 @@ export function DuplicatesReviewModal({ pairs: allPairs, me, onClose }: Props) {
               ))}
             </div>
 
-            {error && (
+            {error?.key === pairKey && (
               <div className="mt-3 flex items-start gap-2 bg-rose/5 border border-rose/20 rounded-xl px-3 py-2">
                 <AlertTriangle size={14} className="text-rose shrink-0 mt-0.5" />
-                <p className="text-xs text-rose">{error}</p>
+                <p className="text-xs text-rose">{error.text}</p>
               </div>
             )}
 

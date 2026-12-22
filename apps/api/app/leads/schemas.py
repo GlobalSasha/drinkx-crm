@@ -30,6 +30,16 @@ class DealItem(BaseModel):
     )
 
 
+class DealItemOut(BaseModel):
+    """Позиция на чтении — без границ `DealItem`. Старые записи (миграция
+    0070 переносила количество как есть) бывают больше нынешнего предела,
+    и проверка на выходе роняла карточку и ответ слияния в 500."""
+
+    equipment: str | None = None
+    quantity: int | None = None
+    amount: float | None = None
+
+
 class LeadBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -178,7 +188,7 @@ class LeadOut(LeadBase):
     expected_close_month: date | None = None
     # Позиции поставки — источник правды; deal_quantity / deal_equipment —
     # сводка по ним (сумма штук, оборудование через запятую).
-    deal_items: list[DealItem] = Field(default_factory=list)
+    deal_items: list[DealItemOut] = Field(default_factory=list)
     deal_quantity: int | None = None
     deal_equipment: str | None = None
     deal_brand: DealBrand | None = None
