@@ -100,10 +100,12 @@ CLAUDE.md      # same context, for Claude Code
 
 | Service | Used for | Creds |
 |---|---|---|
-| Supabase | Postgres + Auth + Storage | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` |
-| Upstash | Redis (Celery broker) | `REDIS_URL` |
-| DeepSeek | Primary LLM | `DEEPSEEK_API_KEY` |
-| OpenAI | Vision + high-value carts | `OPENAI_API_KEY` |
+| Supabase | Auth + Storage (lead files) only, **not** the app DB | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` |
+| Postgres 16 | App DB — own container on the prod server | `DATABASE_URL` (compose builds it from `POSTGRES_*`) |
+| Redis 7 | Celery broker + result backend — own container on the prod server | `REDIS_URL` |
+| MiMo | Primary LLM (chain `mimo → anthropic → gemini → deepseek`, `LLM_FALLBACK_CHAIN`) | `MIMO_API_KEY` |
+| Anthropic / Gemini / DeepSeek | LLM fallbacks | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` |
+| OpenAI | Audio transcription (Whisper) for lead files | `OPENAI_API_KEY` |
 | Brave Search | Web research | `BRAVE_API_KEY` |
 | HH.ru | Vacancies signal | public, no key |
 | Apify | (Phase 1.5+) scrapers | `APIFY_TOKEN` |
@@ -132,7 +134,8 @@ Vercel/Railway.
 - **Frontend** (`apps/web`): Next.js 15 in the `web` container.
 - **Backend** (`apps/api`): FastAPI in `api`; Celery worker in `worker`; Celery beat in
   `beat` — all three share one image.
-- **DB:** Supabase (managed Postgres). **Redis:** Upstash.
+- **DB:** Postgres 16 and **Redis:** Redis 7 — own containers on the same server
+  (`drinkx-postgres-1`, `drinkx-redis-1`). Supabase is Auth + Storage only.
 - If a deploy fails: `gh run list --workflow "Deploy to crm.drinkx.tech"`, then
   `gh run view <id> --log-failed`. Note: the prod server occasionally can't reach
   github.com and the deploy hangs on `git fetch` — that's infra flakiness, retry.

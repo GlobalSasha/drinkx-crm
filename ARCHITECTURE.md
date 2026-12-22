@@ -39,9 +39,11 @@ B2B CRM для DrinkX — продаёт умные кофе-станции в �
   `schemas.py`, `repositories.py`, `services.py`, `tasks.py`, `routers.py`, `events.py`.
 
 ### Инфраструктура / внешние сервисы
-- **Supabase** — Postgres + Auth + Storage.
-- **Upstash Redis** — брокер/бэкенд Celery.
-- **DeepSeek** — основной LLM; **OpenAI** — vision / дорогие корзины.
+- **Postgres 16** — основная БД, свой контейнер на прод-сервере (не Supabase).
+- **Redis 7** — брокер/бэкенд Celery, свой контейнер на прод-сервере (не Upstash).
+- **Supabase** — только Auth и Storage (файлы лидов).
+- **LLM** — цепочка `mimo → anthropic → gemini → deepseek` (`LLM_FALLBACK_CHAIN`),
+  основной MiMo; **OpenAI** — расшифровка аудио (Whisper).
 - **Brave Search** — веб-ресёрч; **HH.ru** — сигнал вакансий; **Apify** (Phase 1.5+) — скраперы.
 - **Google OAuth** — вход; **Sentry** — ошибки.
 - **Деплой**: bare-metal `crm.drinkx.tech` (77.105.168.227), **docker compose**
