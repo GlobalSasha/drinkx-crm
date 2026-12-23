@@ -205,6 +205,21 @@ async def merge_leads(
                 set_deal_items(master, d.deal_items)
                 break
 
+    # Папка на Диске: своя главнее, иначе — от первого дубля, у которого она
+    # есть. Вторую папку не теряем молча: её назовёт запись в ленте.
+    if not master.drive_folder_id:
+        for d in dups:
+            if d.drive_folder_id:
+                master.drive_folder_id = d.drive_folder_id
+                master.drive_linked_at = d.drive_linked_at
+                master.drive_linked_by = d.drive_linked_by
+                break
+    other_folders = list(dict.fromkeys(
+        d.drive_folder_id
+        for d in dups
+        if d.drive_folder_id and d.drive_folder_id != master.drive_folder_id
+    ))
+
     # 2. Union tags.
     merged_tags = list(master.tags_json or [])
     for d in dups:
@@ -322,6 +337,21 @@ async def merge_leads(
             payload_json={"merged_lead_ids": [str(i) for i in real_dup_ids]},
         )
     )
+    if other_folders:
+        from app.drive.services import folder_name
+
+        for folder_id in other_folders:
+            db.add(
+                Activity(
+                    lead_id=master_id,
+                    user_id=user_id,
+                    type="system",
+                    body="У дубля была другая папка на Google Диске"
+                    f"{await folder_name(db, folder_id)}. "
+                    "Она осталась на Диске, к этому лиду не привязана",
+                    payload_json={"source": "drive", "folder_id": folder_id},
+                )
+            )
 
     await db.flush()
     # `updated_at` (onupdate=func.now()) протухает на flush, а роутер отдаёт

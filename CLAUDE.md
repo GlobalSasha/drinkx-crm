@@ -76,7 +76,7 @@ CLAUDE.md      # this file
 - Mobile-first responsive — desktop-only is not acceptable
 - Маршруты — по `apps/web/app/(app)/`, а не по плану IA: `/today`, `/triage`,
   `/incoming`, `/pipeline`, `/leads/[id]`, `/leads-pool`, `/forecast`, `/tasks`,
-  `/team`, `/companies`, `/automations`, `/forms`, `/knowledge`, `/audit`,
+  `/team`, `/companies`, `/client-folders`, `/automations`, `/forms`, `/knowledge`, `/audit`,
   `/guide`, `/settings`. Маршрутов `/inbox`, `/segments`, `/onboarding` нет
 - `/kp` и `/dealer-matrix` — разделы CRM с меню, внутри фрейм: готовые
   `app/embed/kp/kp.html` и `app/embed/dealer-matrix/dealer-matrix.html` отдают
@@ -86,7 +86,8 @@ CLAUDE.md      # this file
   маршрут вне `(app)` обязан делать так же.
   Файл собирается в репозитории `drinkx-sales-configurator`, здесь не правится
 - Контракты выборок и списков описаны не здесь: база лидов —
-  `docs/LEAD_POOL_SELECTION.md`, задачи — `docs/TASK_LISTS.md`
+  `docs/LEAD_POOL_SELECTION.md`, задачи — `docs/TASK_LISTS.md`,
+  папки клиентов на Google Диске — `docs/GOOGLE_DRIVE.md`
 
 ## Anti-patterns — do NOT introduce
 

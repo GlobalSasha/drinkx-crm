@@ -13,6 +13,8 @@ import { useUsers } from "@/lib/hooks/use-users";
 import { canManageLead } from "@/lib/lead-roles";
 import type { Stage } from "@/lib/types";
 import { ContactsTab } from "./ContactsTab";
+import { DocumentsTab } from "@/components/drive/DocumentsTab";
+import { useLeadDrive } from "@/lib/hooks/use-lead-drive";
 import { QuoteTab } from "./QuoteTab";
 import { TasksTab } from "./TasksTab";
 import { NotesTab } from "./NotesTab";
@@ -41,13 +43,14 @@ import { LoadingState } from "@/components/ui/LoadingState";
 // Lead Card v3 — two-pane: key info lives in the always-visible left column,
 // the right column switches between these tabs. The old «Информация» tab is
 // gone (its deal params moved to the left column).
-type TabKey = "activity" | "tasks" | "contacts" | "quote" | "notes" | "archive";
+type TabKey = "activity" | "tasks" | "contacts" | "quote" | "documents" | "notes" | "archive";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "activity", label: "Активность" },
   { key: "tasks", label: "Задачи" },
   { key: "contacts", label: "Контакты" },
   { key: "quote", label: "КП" },
+  { key: "documents", label: "Документы" },
   { key: "notes", label: "Заметки" },
   { key: "archive", label: "Архив" },
 ];
@@ -154,6 +157,17 @@ function EditableLeadCard({ leadId }: Props) {
   // в шапке. Счётчик открытых считает сервер по всей выборке, а не по
   // загруженной странице ленты, поэтому старая задача тоже учитывается.
   const leadTasks = useLeadTasks(leadId);
+  // Диск не подключён — вкладки «Документы» нет. Пока ответ не пришёл или
+  // пришла ошибка, открытую по ссылке вкладку не прячем: там видно, что не так.
+  const drive = useLeadDrive(leadId);
+  const showDocuments = drive.data
+    ? drive.data.enabled
+    : activeTab === "documents";
+  const tabs = TABS.filter((t) => t.key !== "documents" || showDocuments);
+  const driveOff = drive.data?.enabled === false;
+  useEffect(() => {
+    if (driveOff && activeTab === "documents") setActiveTab("activity");
+  }, [driveOff, activeTab]);
 
   // Stages of the lead's own pipeline — not simply the first one in the list,
   // which showed another funnel's stages once the workspace had several.
@@ -355,13 +369,13 @@ function EditableLeadCard({ leadId }: Props) {
                 onChange={(e) => setActiveTab(e.target.value as TabKey)}
                 className={`w-full px-4 py-2.5 type-label bg-white border border-brand-border rounded-full outline-none focus:border-brand-accent transition-colors ${C.color.text}`}
               >
-                {TABS.map((tab) => (
+                {tabs.map((tab) => (
                   <option key={tab.key} value={tab.key}>{tab.label}</option>
                 ))}
               </select>
             </div>
             <TabsList className="hidden sm:flex">
-              {TABS.map((tab) => (
+              {tabs.map((tab) => (
                 <TabsTrigger key={tab.key} value={tab.key}>
                   {tab.label}
                 </TabsTrigger>
@@ -384,6 +398,7 @@ function EditableLeadCard({ leadId }: Props) {
             <TabsContent value="tasks"><TasksTab leadId={lead.id} /></TabsContent>
             <TabsContent value="contacts"><ContactsTab lead={lead} readOnly={!canManage} /></TabsContent>
             <TabsContent value="quote"><QuoteTab lead={lead} readOnly={!canManage} /></TabsContent>
+            <TabsContent value="documents"><DocumentsTab lead={lead} readOnly={!canManage} /></TabsContent>
             <TabsContent value="notes"><NotesTab leadId={lead.id} readOnly={!canManage} /></TabsContent>
             <TabsContent value="archive"><ArchiveTab leadId={lead.id} /></TabsContent>
           </div>

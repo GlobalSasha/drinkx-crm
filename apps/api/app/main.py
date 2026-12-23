@@ -187,6 +187,11 @@ def create_app() -> FastAPI:
     from app.notes.routers import router as notes_router
     app.include_router(notes_router)
 
+    from app.drive.routers import lead_router as lead_drive_router
+    from app.drive.routers import router as drive_router
+    app.include_router(lead_drive_router)
+    app.include_router(drive_router)
+
     from app.audit.routers import router as audit_router
     app.include_router(audit_router)
 

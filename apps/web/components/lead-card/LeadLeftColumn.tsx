@@ -5,6 +5,7 @@ import { Badge, type BadgeProps } from "@/components/ui/Badge";
 import { LeadInfoBlock } from "./LeadInfoBlock";
 import { PrimaryContactCard } from "./PrimaryContactCard";
 import { SourceSection } from "./SourceSection";
+import { DocumentsCard } from "@/components/drive/DocumentsCard";
 import { CustomFieldsPanel } from "./CustomFieldsPanel";
 
 // Always-visible left column of the lead card. Independent of the right
@@ -55,6 +56,12 @@ export function LeadLeftColumn({
           {rental && amount !== NO_AMOUNT ? `${amount}/мес` : amount}
         </p>
       </div>
+
+      {/* Папка клиента на Google Диске */}
+      <DocumentsCard
+        leadId={lead.id}
+        onOpen={onOpenTab ? () => onOpenTab("documents") : undefined}
+      />
 
       {/* Deal params (inline-editable) */}
       <LeadInfoBlock lead={lead} readOnly={readOnly} />

@@ -130,6 +130,12 @@ celery_app.conf.beat_schedule = {
         "task": "app.scheduled.jobs.recompute_lead_rotting",
         "schedule": crontab(minute=50),
     },
+    "sync-google-drive": {
+        "task": "app.scheduled.jobs.sync_google_drive",
+        "schedule": crontab(minute="*/5"),
+        # Не успели до следующего круга — не копим очередь.
+        "options": {"expires": 240},
+    },
     "purge-orphan-storage-files": {
         "task": "app.scheduled.jobs.purge_orphan_storage_files",
         "schedule": crontab(hour=3, minute=30, day_of_week=0),  # Sundays 03:30 UTC
