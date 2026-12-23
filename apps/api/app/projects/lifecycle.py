@@ -1,4 +1,5 @@
-"""Жизнь проекта: запуск, перевод в сделку, отказ, возврат в работу.
+"""Жизнь проекта: запуск, перевод в сделку, отказ, возврат в работу и
+закрытие вместе с лидом.
 
 Commit делает маршрут, поэтому отказ на любом шаге не оставляет ничего.
 Проект и лид должны прийти из `ensure_project_access(write=True)`: она
@@ -11,7 +12,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -33,6 +34,8 @@ from app.projects.services import (
     one_open_project,
     required_text,
 )
+
+NO_REASON = "Причина не указана"
 
 
 async def _ensure_unfinished(db: AsyncSession, project: Project, lead: Lead) -> None:
@@ -90,6 +93,54 @@ def finish(
     project.lost_reason = reason
     log_event(db, project, event=status, actor_id=actor_id)
     return True
+
+
+async def close_with_lead(
+    db: AsyncSession, lead: Lead, to_stage: Stage, *, actor_id: UUID | None
+) -> None:
+    """Лид закрыли — его незавершённый проект заканчивается тем же итогом."""
+    # Запись этапа блокирует строку лида: проект, который создают или
+    # возвращают в работу одновременно, к чтению уже будет виден.
+    await db.flush()
+    project = await db.scalar(
+        select(Project)
+        .where(Project.lead_id == lead.id, Project.status.in_(OPEN_STATUSES))
+        .execution_options(populate_existing=True)
+    )
+    if project is None:
+        return
+    if to_stage.is_won:
+        finish(db, project, status="won", reason=None, actor_id=actor_id)
+    else:
+        finish(
+            db, project, status="lost", reason=lead.lost_reason or NO_REASON, actor_id=actor_id
+        )
+
+
+async def close_on_closed_stages(
+    db: AsyncSession, pipeline_id: UUID, *, actor_id: UUID | None
+) -> None:
+    """Этап с лидами сделали закрывающим в настройках воронки: лиды закрылись
+    без перехода, причины отказа при этом никто не указывал."""
+    rows = await db.execute(
+        select(Project, Stage.is_won)
+        .join(Lead, Lead.id == Project.lead_id)
+        .join(Stage, Stage.id == Lead.stage_id)
+        .where(
+            Stage.pipeline_id == pipeline_id,
+            or_(Stage.is_won, Stage.is_lost),
+            Project.status.in_(OPEN_STATUSES),
+        )
+        # Сначала лид, потом проект — тот же порядок, что у остальных путей.
+        .order_by(Lead.id)
+        .with_for_update(of=(Lead, Project))
+        .execution_options(populate_existing=True)
+    )
+    for project, is_won in rows.all():
+        finish(
+            db, project, status="won" if is_won else "lost",
+            reason=None if is_won else NO_REASON, actor_id=actor_id,
+        )
 
 
 async def _stages(db: AsyncSession, lead: Lead) -> list[Stage]:

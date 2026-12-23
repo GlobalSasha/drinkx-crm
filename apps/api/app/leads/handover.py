@@ -7,7 +7,8 @@
 1. Этап: незакрытый лид возвращается на начало воронки («Первый
    контакт» — самый левый рабочий этап). Исключение — «Не отвечает»:
    там ждут необработанные заявки, уход с этого этапа убрал бы заявку из
-   «Входящих». Выигранные и проигранные лиды не трогаем.
+   «Входящих». Выигранные и проигранные лиды не трогаем. Пока у лида есть
+   незавершённый проект, этап тоже не меняем (решение 23.12.2026).
 2. Задачи прежнего ответственного (и задачи без исполнителя — их и так
    делал владелец): просроченные уходят в архив карточки с пометкой
    «передано» — не засчитываются выполненными и восстанавливаются;
@@ -38,6 +39,7 @@ from app.activity.models import Activity, ActivityType
 from app.leads.models import Lead
 from app.pipelines.entry import PARKING_MARK
 from app.pipelines.models import Stage
+from app.projects.rules import has_open_project
 
 WORK_TZ = ZoneInfo("Europe/Moscow")
 FRESH_TASK_HOUR = 11
@@ -139,7 +141,7 @@ async def fresh_start(
         current = next((s for s in stages if s.id == lead.stage_id), None)
         closed = current is not None and (current.is_won or current.is_lost)
         target = reset_target(stages, current)
-        if target is not None:
+        if target is not None and not await has_open_project(db, lead.id):
             from app.automation.stage_change import move_stage
 
             await move_stage(db, lead, target, actor_id)

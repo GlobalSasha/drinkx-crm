@@ -113,7 +113,7 @@ async def merge_leads(
     """
     from datetime import datetime, timezone
 
-    from sqlalchemy import delete, update
+    from sqlalchemy import delete, func, update
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     from app.activity.models import Activity
@@ -126,7 +126,9 @@ async def merge_leads(
     from app.insights.models import BudgetSuggestion, CommentInsight
     from app.leads.models import LeadParticipant
     from app.notes.models import LeadNote
+    from app.pipelines.models import Stage
     from app.projects.models import Project
+    from app.projects.rules import OPEN_STATUSES
     from app.quote.models import Quote
 
     wanted = [d for d in duplicate_ids if d != master_id]
@@ -179,6 +181,23 @@ async def merge_leads(
             raise MergeForbidden("duplicate lead is not yours to merge")
 
     real_dup_ids = [d.id for d in dups]
+
+    # У лида не больше одного незавершённого проекта, у закрытого — ни одного.
+    # Проверяем до первых изменений; завершённые проекты переезжают свободно.
+    open_projects = await db.scalar(
+        select(func.count())
+        .select_from(Project)
+        .where(
+            Project.lead_id.in_([master_id, *real_dup_ids]),
+            Project.status.in_(OPEN_STATUSES),
+        )
+    )
+    if open_projects > 1:
+        raise MergeError("Сначала завершите один из двух проектов")
+    if open_projects and master.stage_id is not None:
+        stage = await db.get_one(Stage, master.stage_id)
+        if stage.is_won or stage.is_lost:
+            raise MergeError("Сделайте основным открытый лид")
 
     # 1. Fill empty master scalar fields from the duplicates (first non-empty).
     for field in _MERGE_FILL_FIELDS:

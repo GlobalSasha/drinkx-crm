@@ -226,6 +226,19 @@ async def fan_out_automation_builder(
     )
 
 
+async def close_project_with_lead(
+    ctx: TransitionContext, db: AsyncSession
+) -> None:
+    """У закрытого лида нет незавершённого проекта. Ошибку не глотаем:
+    без этого шага переход оставил бы проект открытым."""
+    if not (ctx.to_stage.is_won or ctx.to_stage.is_lost):
+        return
+    # Lazy import: lifecycle сам импортирует этот модуль.
+    from app.projects.lifecycle import close_with_lead
+
+    await close_with_lead(db, ctx.lead, ctx.to_stage, actor_id=ctx.user_id)
+
+
 async def record_stage_history(
     ctx: TransitionContext, db: AsyncSession
 ) -> None:
@@ -322,6 +335,7 @@ async def recompute_rotting_flags(
 POST_ACTIONS: list[PostAction] = [
     set_won_lost_timestamps,
     log_stage_change_activity,
+    close_project_with_lead,
     record_stage_history,
     recompute_rotting_flags,
     fan_out_automation_builder,
@@ -341,6 +355,7 @@ async def move_stage(
     *,
     gate_skipped: bool = False,
     skip_reason: str | None = None,
+    lost_reason: str | None = None,
 ) -> Lead:
     """Move a lead to a new stage, running pre-checks and post-actions.
 
@@ -392,6 +407,10 @@ async def move_stage(
 
     # Apply transition
     lead.stage_id = to_stage.id
+    # Причина отказа — только из этого перехода: оставшаяся от прошлого
+    # отказа к новому не относится. Перенос между этапами отказа её хранит.
+    if lost_reason is not None or not (from_stage and from_stage.is_lost):
+        lead.lost_reason = lost_reason
 
     # Run post-actions
     for action in POST_ACTIONS:

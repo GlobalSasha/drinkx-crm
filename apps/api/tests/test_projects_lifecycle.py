@@ -15,7 +15,6 @@ from sqlalchemy import select, update
 
 from app.activity.models import Activity
 from app.auth.models import Workspace
-from app.automation import stage_change
 from app.automation_builder import dispatch
 from app.automation_builder.models import Automation
 from app.contacts.models import Contact
@@ -23,7 +22,7 @@ from app.leads.models import Lead
 from app.pipelines.models import Pipeline
 from app.projects import lifecycle, services
 from app.projects.models import Project
-from app.projects.rules import OPEN_STATUSES, msk_today
+from app.projects.rules import msk_today
 from app.template.models import MessageTemplate
 from tests.conftest import POSTGRES_AVAILABLE, _test_session_factory
 from tests.test_projects_api import _create, _join, _lead, _set, _stage, _user, call
@@ -85,20 +84,6 @@ async def _events(db, lead_id):
     )
     return [a.payload_json["event"] for a in rows.scalars()
             if (a.payload_json or {}).get("source") == "project"]
-
-
-def _close_with_lead(monkeypatch):
-    """Движок этапов, который сам закрывает проект закрытого лида."""
-    async def hook(ctx, db):
-        if not (ctx.to_stage.is_won or ctx.to_stage.is_lost):
-            return
-        project = await db.scalar(select(Project).where(
-            Project.lead_id == ctx.lead.id, Project.status.in_(OPEN_STATUSES)))
-        if project is not None:
-            lifecycle.finish(db, project, status="won" if ctx.to_stage.is_won else "lost",
-                             reason=ctx.lead.lost_reason, actor_id=ctx.user_id)
-
-    monkeypatch.setattr(stage_change, "POST_ACTIONS", [*stage_change.POST_ACTIONS, hook])
 
 
 # --- запуск -----------------------------------------------------------------
@@ -387,9 +372,8 @@ async def test_closed_lead_refuses_every_action(db, workspace, user, pipeline, s
     ("decline", {"reason": "Нет бюджета", "close_lead": True}, "lost"),
 ])
 async def test_project_closed_by_stage_engine_is_logged_once(
-    db, workspace, user, pipeline, stages, monkeypatch, action, body, event
+    db, workspace, user, pipeline, stages, action, body, event
 ):
-    _close_with_lead(monkeypatch)
     lead = await _in_pipe(db, workspace, user, pipeline, stages["pilot"])
     out = await _create(db, user, lead)
     if "stage_id" in body:
