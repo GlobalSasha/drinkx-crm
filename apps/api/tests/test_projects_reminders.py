@@ -24,8 +24,9 @@ from tests.test_projects_api import _lead, _user, call
 
 skip_no_pg = pytest.mark.skipif(not POSTGRES_AVAILABLE, reason="requires PostgreSQL")
 
-TODAY = date(2027, 3, 10)
-NOW = datetime(2027, 3, 10, 6, 0, tzinfo=timezone.utc)  # 09:00 МСК
+# Далёкое прошлое: другие тесты сохраняют проекты со сроками от настоящего «сегодня».
+TODAY = date(2001, 3, 10)
+NOW = datetime(2001, 3, 10, 6, 0, tzinfo=timezone.utc)  # 09:00 МСК
 
 
 def _day(offset: int) -> date:
@@ -122,7 +123,7 @@ async def test_deadline_window(db, workspace, user, offset, title):
 async def test_today_is_moscow_day(db, workspace, user):
     lead, *_ = await _project(
         db, workspace, user, steps=[{"name": "Монтаж", "ends_on": TODAY}])
-    await run_project_reminders(db, datetime(2027, 3, 9, 22, 0, tzinfo=timezone.utc))
+    await run_project_reminders(db, datetime(2001, 3, 9, 22, 0, tzinfo=timezone.utc))
     assert await _titles(db, lead) == ["Сегодня срок: Монтаж"]
 
 
@@ -289,7 +290,7 @@ async def test_parallel_runs_notify_once():
         await asyncio.gather(run(), run(), run())
         async with factory() as s:
             assert await _titles(s, lead) == [
-                "Плановый запуск: 10.03.2027", "Сегодня срок: Монтаж"]
+                "Плановый запуск: 10.03.2001", "Сегодня срок: Монтаж"]
     finally:
         async with factory() as s:
             await s.execute(delete(User).where(User.workspace_id == ws.id))
