@@ -31,20 +31,20 @@ def build_rows(raw: list[dict], root_id: str, synced_at: datetime) -> list[dict]
         # Доступ отозван или папку удалили: старую копию не затираем.
         raise DriveError("root folder is not visible")
 
-    rows = {root_id: _row(root, None, synced_at)}
+    rows = {root_id: item_row(root, None, synced_at)}
     queue = [root_id]
     while queue:
         parent = queue.pop()
         for item in children.get(parent, []):
             if item["id"] in rows:
                 continue
-            row = rows[item["id"]] = _row(item, parent, synced_at)
+            row = rows[item["id"]] = item_row(item, parent, synced_at)
             if row["kind"] == FOLDER:
                 queue.append(item["id"])
     return list(rows.values())
 
 
-def _row(item: dict, parent_id: str | None, synced_at: datetime) -> dict:
+def item_row(item: dict, parent_id: str | None, synced_at: datetime) -> dict:
     # macOS раскладывает «й» и «ё» на две буквы — такой файл не нашёлся бы поиском.
     name = unicodedata.normalize("NFC", item["name"])
     kind = kind_of(item.get("mimeType"), name)
@@ -56,6 +56,7 @@ def _row(item: dict, parent_id: str | None, synced_at: datetime) -> dict:
         if kind == FOLDER:
             kind = "other"
     modified = item.get("modifiedTime")
+    editor = item.get("lastModifyingUser") or {}
     return {
         "id": item["id"],
         "parent_id": parent_id,
@@ -63,7 +64,8 @@ def _row(item: dict, parent_id: str | None, synced_at: datetime) -> dict:
         "kind": kind,
         "size": int(item["size"]) if item.get("size") and kind != FOLDER else None,
         "modified_at": datetime.fromisoformat(modified) if modified else None,
-        "modified_by": (item.get("lastModifyingUser") or {}).get("displayName") or None,
+        # Свою служебную учётку не показываем: кто загрузил — в drive_uploads.
+        "modified_by": None if editor.get("me") else editor.get("displayName") or None,
         "url": item.get("webViewLink") or f"https://drive.google.com/open?id={item['id']}",
         "synced_at": synced_at,
     }

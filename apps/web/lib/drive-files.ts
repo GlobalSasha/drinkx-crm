@@ -73,3 +73,21 @@ export function driveError(error: unknown): string {
   const detail = error instanceof ApiError ? (error.body as { detail?: unknown } | null)?.detail : null;
   return typeof detail === "string" ? detail : "Не получилось. Попробуйте ещё раз";
 }
+
+export const MAX_UPLOAD_MB = 25;
+
+/** Что CRM принимает — тот же список, что в app/activity/files.py. */
+export const UPLOAD_ACCEPT =
+  ".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.pptx,.csv,.txt,.md,.rtf,.png,.jpg,.jpeg,.gif,.webp,.heic,.mp3,.wav,.m4a,.ogg";
+
+/** Почему файл не загрузился и есть ли смысл повторять. */
+export function uploadError(error: unknown, tooBig = false): { error: string; canRetry: boolean } {
+  const status = error instanceof ApiError ? error.status : null;
+  // 413 может ответить и nginx — своей страницей, а не текстом.
+  if (tooBig || status === 413) {
+    return { error: `Файл больше ${MAX_UPLOAD_MB} МБ. Положите его в папку на Диске`, canRetry: false };
+  }
+  if (status === 400) return { error: driveError(error), canRetry: false };
+  if (status === 404) return { error: "Папка недоступна. Обновите страницу", canRetry: false };
+  return { error: "Не удалось загрузить", canRetry: true };
+}

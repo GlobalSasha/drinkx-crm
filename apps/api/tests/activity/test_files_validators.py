@@ -84,3 +84,10 @@ def test_classify_rejects_png_with_gif_content():
     """A `.png` whose bytes are actually a GIF must be rejected."""
     with pytest.raises(UnsupportedFileType):
         classify_upload(filename="fake.png", size=10, content_head=b"GIF89a\x00\x00")
+
+
+def test_pptx_and_xlsm_are_accepted():
+    for name in ("Презентация.pptx", "Расчёт.xlsm"):
+        classify_upload(filename=name, size=5, content_head=b"PK\x03\x04")
+        with pytest.raises(UnsupportedFileType):
+            classify_upload(filename=name, size=5, content_head=b"MZ\x90\x00")

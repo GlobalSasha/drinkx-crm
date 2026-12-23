@@ -22,6 +22,8 @@ _EXT_WHITELIST: dict[str, tuple[str, str]] = {
     "docx": ("document",    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     "xls":  ("spreadsheet", "application/vnd.ms-excel"),
     "xlsx": ("spreadsheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    "xlsm": ("spreadsheet", "application/vnd.ms-excel.sheet.macroenabled.12"),
+    "pptx": ("document",    "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
     "csv":  ("spreadsheet", "text/csv"),
     "txt":  ("text",        "text/plain"),
     "md":   ("text",        "text/markdown"),
@@ -60,7 +62,7 @@ def _content_matches_ext(ext: str, head: bytes) -> bool:
         return h[:4] == b"OggS"
     if ext in ("heic", "m4a"):
         return h[4:8] == b"ftyp"  # ISO base-media box; brand follows
-    if ext in ("docx", "xlsx"):
+    if ext in ("docx", "xlsx", "xlsm", "pptx"):
         return h[:4] == b"PK\x03\x04"  # OOXML = ZIP container
     if ext in ("doc", "xls"):
         return h[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # OLE2 (legacy Office)

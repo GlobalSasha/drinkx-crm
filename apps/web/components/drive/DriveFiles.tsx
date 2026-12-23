@@ -1,19 +1,22 @@
 "use client";
-import { useEffect, useState } from "react";
-import { ArrowDown, ChevronRight, ExternalLink, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ChevronRight, ExternalLink, SlidersHorizontal, Upload } from "lucide-react";
 import type { DriveFile, DriveFileGroup, DriveFolder } from "@/lib/types";
 import { C } from "@/lib/design-system";
-import { filesCount, GROUP_LABEL, modifiedLabel, sizeLabel } from "@/lib/drive-files";
+import { filesCount, GROUP_LABEL, modifiedLabel, sizeLabel, UPLOAD_ACCEPT } from "@/lib/drive-files";
 import { useDriveFiles } from "@/lib/hooks/use-lead-drive";
+import { useDriveUpload } from "@/lib/hooks/use-drive-upload";
 import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { DriveFolderIcon, DriveLogo, FileTypeIcon } from "./icons";
+import { UploadList } from "./UploadList";
 
 const ROW = `group -mx-2 flex min-h-16 items-start gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-brand-bg sm:items-center ${C.focusRing}`;
 
 /** Файлы папки клиента: подпапки, поиск, фильтр по типу. Строка открывает
- *  оригинал на Google Диске. */
+ *  оригинал на Google Диске. Загруженное и брошенное мышью ложится в
+ *  открытую сейчас папку. */
 export function DriveFiles({
   leadId,
   folder,
@@ -48,8 +51,35 @@ export function DriveFiles({
     setGroup(null);
   }
 
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const { uploads, add, retry, dismiss } = useDriveUpload(leadId);
+
+  function upload(files: File[]) {
+    if (files.length === 0) return;
+    // Поиск и фильтр спрятали бы новый файл.
+    reset();
+    add(files, opened);
+  }
+
   return (
-    <div>
+    <div
+      className={dragging ? "rounded-xl outline-dashed outline-2 outline-offset-8 outline-brand-accent" : undefined}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(false);
+        upload([...e.dataTransfer.files]);
+      }}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <DriveLogo />
@@ -73,8 +103,31 @@ export function DriveFiles({
             {note && <p className="type-caption mt-1 text-brand-muted">{note}</p>}
           </div>
         </div>
-        {menu}
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            aria-label="Загрузить файлы"
+            className="px-3 sm:px-4 coarse:h-11 coarse:min-w-11"
+            onClick={() => input.current?.click()}
+          >
+            <Upload size={16} aria-hidden /> <span className="hidden sm:inline">Загрузить</span>
+          </Button>
+          {menu}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          accept={UPLOAD_ACCEPT}
+          aria-label="Файлы для загрузки"
+          onChange={(e) => {
+            upload([...(e.target.files ?? [])]);
+            e.target.value = ""; // чтобы тот же файл можно было выбрать снова
+          }}
+        />
       </div>
+
+      <UploadList uploads={uploads} onRetry={retry} onDismiss={dismiss} />
 
       {folder.files_total > 0 && (
         <div className="mt-4 flex gap-2 sm:mt-6">
@@ -156,7 +209,7 @@ export function DriveFiles({
           <p className="type-body text-brand-muted">
             {filtered
               ? "Ничего не нашли."
-              : "Здесь пока пусто. Добавьте файл в папку на Google Диске — он появится здесь через несколько минут."}
+              : "Здесь пока пусто. Нажмите «Загрузить» или перетащите сюда файлы."}
           </p>
           {filtered && (
             <Button variant="pill" className="mt-3 coarse:h-11" onClick={reset}>Сбросить фильтры</Button>

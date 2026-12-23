@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DriveFolder, LeadDrive, LeadOut } from "@/lib/types";
 
-const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), delete: vi.fn(), postFormData: vi.fn() }));
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
   api,
 }));
 
+import { ApiError } from "@/lib/api-client";
 import { DocumentsCard } from "./DocumentsCard";
 import { DocumentsTab } from "./DocumentsTab";
 
@@ -101,6 +102,49 @@ describe("DocumentsTab", () => {
     show(<DocumentsTab lead={lead} readOnly />);
     await screen.findByText("Договор Лента.docx");
     expect(screen.queryByRole("button", { name: "Действия с папкой" })).toBeNull();
+  });
+
+  it("загружает в открытую подпапку; сбой — у своего файла, с повтором", async () => {
+    drive = state({ folder });
+    listing = (url) => ({
+      breadcrumbs: [{ id: "lenta", name: "Лента" }, ...(url.includes("sub") ? [{ id: "sub", name: "Архив" }] : [])],
+      url: folder.url, total: 1, files: [file],
+      folders: url.includes("sub") ? [] : [{ ...folder, id: "sub", name: "Архив", path: [], files_total: 1 }],
+    });
+    // Участник лида папку не меняет, но файлы загружает.
+    show(<DocumentsTab lead={lead} readOnly />);
+    await userEvent.click(await screen.findByRole("button", { name: /Архив/ }));
+    await screen.findByRole("navigation", { name: "Путь к папке" });
+
+    api.postFormData.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiError(502, { detail: "x" }));
+    const big = new File(["x"], "видео.pdf");
+    Object.defineProperty(big, "size", { value: 26 * 1024 * 1024 });
+    await userEvent.upload(screen.getByLabelText("Файлы для загрузки"), [
+      new File(["1"], "акт.pdf"), new File(["2"], "счёт.pdf"), big,
+    ]);
+
+    expect(await screen.findByText("Не удалось загрузить")).toBeInTheDocument();
+    expect(screen.getByText(/Файл больше 25 МБ/)).toBeInTheDocument();
+    expect(screen.queryByText("акт.pdf")).toBeNull();
+    expect(api.postFormData).toHaveBeenCalledTimes(2);
+    const [url, form] = api.postFormData.mock.calls[0] as [string, FormData];
+    expect([url, form.get("folder")]).toEqual(["/leads/l1/drive/files", "sub"]);
+
+    api.postFormData.mockResolvedValueOnce({});
+    await userEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() => expect(screen.queryByText("счёт.pdf")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Убрать из списка: видео.pdf" }));
+    expect(screen.queryByText("видео.pdf")).toBeNull();
+  });
+
+  it("файлы можно перетащить мышью", async () => {
+    drive = state({ folder });
+    api.postFormData.mockResolvedValue({});
+    show(<DocumentsTab lead={lead} />);
+    const row = await screen.findByText("Договор Лента.docx");
+    fireEvent.drop(row, { dataTransfer: { types: ["Files"], files: [new File(["1"], "акт.pdf")] } });
+    await waitFor(() => expect(api.postFormData).toHaveBeenCalledTimes(1));
+    expect((api.postFormData.mock.calls[0][1] as FormData).get("folder")).toBeNull();
   });
 
   it("пропавшая папка — понятное сообщение", async () => {
