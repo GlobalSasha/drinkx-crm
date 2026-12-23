@@ -33,7 +33,7 @@ export function DuplicateChip({
     <span
       title={title}
       style={{ flexShrink: fit === "shrink" ? 99999 : 0 }}
-      className={`min-w-0 inline-flex items-center gap-1 rounded px-1.5 text-xs font-semibold leading-4 ${
+      className={`relative h-4 min-w-0 inline-flex items-center gap-1 rounded px-1.5 text-xs font-semibold leading-4 ${
         strong
           ? "bg-brand-soft text-brand-accent-text"
           : "border border-brand-accent/30 text-brand-accent-text"

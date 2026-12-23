@@ -4,6 +4,7 @@ import { X, AlertTriangle, CheckSquare, Square } from "lucide-react";
 import { useMoveStage } from "@/lib/hooks/use-leads";
 import type { Stage, GateViolationOut } from "@/lib/types";
 import { DEFAULT_GATE_CRITERIA, gateBlockDetail } from "@/lib/types";
+import { gateViolationText } from "@/lib/gate";
 import { ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/Modal";
 
@@ -65,10 +66,11 @@ export function GateModal({ leadId, targetStage, fallbackCriteria, onClose, onSu
         onError: (err) => {
           if (err instanceof ApiError && err.status === 409) {
             const detail = gateBlockDetail(err.body);
-            if (detail?.violations) {
+            if (detail?.violations?.length) {
               setViolations(detail.violations);
+            } else {
+              setError(detail?.message ?? "Переход заблокирован");
             }
-            setError(detail?.message ?? "Переход заблокирован");
           } else {
             setError("Ошибка при перемещении");
           }
@@ -152,9 +154,10 @@ export function GateModal({ leadId, targetStage, fallbackCriteria, onClose, onSu
           {/* Violation errors */}
           {violations.length > 0 && (
             <div className="mb-4 bg-rose/5 border border-rose/20 rounded-xl px-4 py-3 space-y-1">
+              <p className="text-xs font-semibold text-rose">Лид не проходит проверку этапа:</p>
               {violations.map((v, i) => (
                 <p key={i} className="text-xs text-rose">
-                  {v.message}
+                  {gateViolationText(v)}
                 </p>
               ))}
             </div>

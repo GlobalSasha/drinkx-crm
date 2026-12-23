@@ -145,7 +145,7 @@ export function PipelineBoard({ stages, leads }: Props) {
       </DndContext>
 
       {offerFor && !activeId && (
-        <CreateProjectModal lead={offerFor} offer onClose={closeOffer} />
+        <CreateProjectModal lead={offerFor} offer="board" onClose={closeOffer} />
       )}
 
       {/* Toast container */}

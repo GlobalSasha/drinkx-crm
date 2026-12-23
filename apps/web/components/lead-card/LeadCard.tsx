@@ -215,11 +215,12 @@ function EditableLeadCard({ leadId }: Props) {
   const [projectDialog, setProjectDialog] = useState<"create" | "offer" | null>(null);
   const closeProjectDialog = useCallback(() => setProjectDialog(null), []);
 
-  /** Лид перешёл на этап. Если это пилот без проекта — один раз предлагаем. */
+  /** Лид перешёл на этап. Если это пилот, а проектов у лида ещё не было, один раз
+   *  предлагаем создать. Прежний проект виден в полосе, его можно вернуть там. */
   async function offerProject(stage: Stage) {
     if (!isPilotStage(stage) || stage.id === lead?.stage_id) return;
     const { data, isSuccess } = await projects.refetch({ cancelRefetch: false });
-    if (isSuccess && !data.some(isUnfinished)) setProjectDialog((open) => open ?? "offer");
+    if (isSuccess && data.length === 0) setProjectDialog((open) => open ?? "offer");
   }
 
   function showToast(msg: string) {
@@ -546,7 +547,7 @@ function EditableLeadCard({ leadId }: Props) {
           !callOutcomeOpen)) && (
         <CreateProjectModal
           lead={lead}
-          offer={projectDialog === "offer"}
+          offer={projectDialog === "offer" ? "lead" : undefined}
           onClose={closeProjectDialog}
         />
       )}

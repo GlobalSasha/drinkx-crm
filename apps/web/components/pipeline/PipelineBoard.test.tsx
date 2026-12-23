@@ -69,6 +69,9 @@ it("offers a project; «Не сейчас» does nothing else", async () => {
   await dropOn(PILOT);
   await waitFor(() => expect(offer()).toBeInTheDocument());
   expect(screen.getByLabelText("Название")).toHaveValue("Пилот · Ромашка");
+  expect(
+    screen.getByText("Если у лида уже был проект, его можно вернуть в работу в карточке лида."),
+  ).toBeInTheDocument();
   // Лид уже на этапе пилота.
   expect(screen.queryByRole("checkbox")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Не сейчас" }));

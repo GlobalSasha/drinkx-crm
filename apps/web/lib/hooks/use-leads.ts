@@ -274,6 +274,10 @@ export function useTransferLead() {
       qc.invalidateQueries({ queryKey: ["lead", vars.leadId] });
       qc.invalidateQueries({ queryKey: ["lead-participants", vars.leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
+      // Проект переходит к новому ответственному вместе с лидом.
+      for (const queryKey of [["projects"], ["project"], ["project-marks"]]) {
+        qc.invalidateQueries({ queryKey });
+      }
     },
   });
 }

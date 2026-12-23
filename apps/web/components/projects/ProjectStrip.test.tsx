@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   post: vi.fn(),
   push: vi.fn(),
   call: false,
+  otherStage: "",
   me: { id: "me", role: "manager", can_access_lead_pool: true },
 }));
 vi.mock("@/lib/api-client", async () => {
@@ -25,7 +26,7 @@ vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: h.me }) }));
 // Остальная карточка здесь не проверяется.
 vi.mock("@/components/lead-card/LeadLeftColumn", () => ({
   LeadLeftColumn: ({ onPipelineMoved }: { onPipelineMoved?: (s: Stage) => void }) => (
-    <button type="button" onClick={() => onPipelineMoved?.({ id: "other", name: "Пилот в сети" } as Stage)}>
+    <button type="button" onClick={() => onPipelineMoved?.({ id: "other", name: h.otherStage } as Stage)}>
       другая воронка
     </button>
   ),
@@ -96,6 +97,7 @@ const loaded = async () => {
 
 beforeEach(() => {
   h.call = false;
+  h.otherStage = "Пилот в сети";
   pipelinesPending = false;
   h.me = { id: "me", role: "manager", can_access_lead_pool: true };
   lead = {
@@ -270,6 +272,7 @@ describe("offer after a move to a pilot stage", () => {
     await moveTo("Пилотный проект");
     expect(await screen.findByRole("dialog", { name: "Создать проект" })).toBeInTheDocument();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByText(/уже был проект/)).toBeNull();
     const posts = h.post.mock.calls.length;
     await userEvent.click(button("Не сейчас")!);
     expect(offer()).toBeNull();
@@ -292,6 +295,30 @@ describe("offer after a move to a pilot stage", () => {
     await loaded();
     await userEvent.click(button("другая воронка")!);
     expect(await screen.findByRole("dialog", { name: "Создать проект" })).toBeInTheDocument();
+  });
+
+  it("does not come after a move to another stage of another pipeline", async () => {
+    h.otherStage = "Первый контакт";
+    open();
+    await loaded();
+    const before = asked("/leads/l1/projects");
+    await userEvent.click(button("другая воронка")!);
+    await act(async () => {});
+    expect(asked("/leads/l1/projects")).toBe(before);
+    expect(offer()).toBeNull();
+  });
+
+  it("does not come when there is a finished project to return", async () => {
+    projects = [WON];
+    open();
+    await strip();
+    const before = asked("/leads/l1/projects");
+    await moveTo("Пилотный проект");
+    await waitFor(() => expect(asked("/leads/l1/projects")).toBeGreaterThan(before));
+    await act(async () => {});
+    expect(offer()).toBeNull();
+    expect(button("Вернуть в работу")).toBeInTheDocument();
+    expect(button("Создать проект")).toBeInTheDocument();
   });
 
   it("waits for the call outcome window", async () => {

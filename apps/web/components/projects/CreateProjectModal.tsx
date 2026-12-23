@@ -25,8 +25,9 @@ import {
 
 interface Props {
   lead: Pick<LeadOut, "id" | "company_name" | "pipeline_id" | "stage_id">;
-  /** Окно открыла CRM после перехода на этап пилота, а не человек. */
-  offer?: boolean;
+  /** Окно открыла CRM после перехода на этап пилота, а не человек: в карточке
+   *  лида или на доске. */
+  offer?: "lead" | "board";
   onClose: () => void;
 }
 
@@ -39,7 +40,7 @@ function pilotAhead(stages: Stage[], stageId: string | null): Stage | null {
 }
 
 /** «Создать проект»: название, плановая дата и перевод лида на этап пилота. */
-export function CreateProjectModal({ lead, offer = false, onClose }: Props) {
+export function CreateProjectModal({ lead, offer, onClose }: Props) {
   const router = useRouter();
   const { data: pipelines } = usePipelines();
   const create = useCreateProject(lead.id);
@@ -104,6 +105,12 @@ export function CreateProjectModal({ lead, offer = false, onClose }: Props) {
             {offer && "Лид на этапе пилота. "}
             В проекте видны сроки, точки и оборудование пилота.
           </p>
+          {/* Доска знает только о незавершённых проектах. */}
+          {offer === "board" && (
+            <p className="type-body text-brand-muted">
+              Если у лида уже был проект, его можно вернуть в работу в карточке лида.
+            </p>
+          )}
           <Field label="Название">
             <input
               required
