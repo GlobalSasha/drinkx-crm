@@ -21,7 +21,6 @@ from app.leads.analytics import forecast_summary
 from app.leads.handover import FRESH_TASK_SOURCE
 from app.leads.models import Lead, LeadStageHistory
 from app.leads.rotting import recompute_workspace_rotting
-from app.pipelines import services as pipeline_services
 from app.pipelines.models import Stage
 from app.projects.models import Project
 from tests.conftest import POSTGRES_AVAILABLE, _test_session_factory
@@ -158,6 +157,7 @@ async def test_stage_turned_into_closed_closes_projects(
     db, workspace, user, pipeline, funnel, flag, status, reason
 ):
     """Этап с лидами сделали закрывающим в настройках воронки."""
+    head = await _user(db, workspace, role="head", name="Кирилл")
     pipe = pipeline[0]
     lead = await _on(db, workspace, user, funnel["pilot"], lost_reason="Старая причина")
     other = await _on(db, workspace, user, funnel["new"])
@@ -169,12 +169,14 @@ async def test_stage_turned_into_closed_closes_projects(
         if row["id"] == funnel["pilot"].id:
             row[flag] = True
 
-    await pipeline_services.update_pipeline(
-        db, pipeline_id=pipe.id, workspace_id=workspace.id, stages=rows, actor_id=user.id)
+    for row in rows:
+        row["id"] = str(row["id"])
+    code, body = await call(db, head, "PATCH", f"/pipelines/{pipe.id}", {"stages": rows})
+    assert code == 200, body
 
     project = await _project(db, out["id"])
     assert (project.status, project.lost_reason) == (status, reason)
-    assert await _events(db, lead.id) == [("created", user.id), (status, user.id)]
+    assert await _events(db, lead.id) == [("created", user.id), (status, head.id)]
     assert (await _project(db, untouched["id"])).status == "preparation"
 
 
@@ -403,6 +405,28 @@ async def test_latest_finished_project_counts(db, workspace, user, funnel):
         out = await _create(db, user, lead)
         await _set(db, out["id"], status="lost", finished_at=NOW - timedelta(days=days))
     assert await _signals(db, workspace, user, lead) == {**QUIET, "no_step": 1}
+
+
+async def _rotting(db, lead):
+    return await db.scalar(select(Lead.is_rotting_stage).where(Lead.id == lead.id))
+
+
+async def test_create_and_resume_clear_rotting_flag_at_once(db, workspace, user, funnel):
+    """Не ждём часового пересчёта."""
+    lead = await _old_lead(db, workspace, user, funnel["pilot"])
+    await recompute_workspace_rotting(db, workspace.id)
+    await db.refresh(lead)
+    assert lead.is_rotting_stage is True
+
+    out = await _create(db, user, lead)
+    assert await _rotting(db, lead) is False
+
+    await _set(db, out["id"], status="lost", finished_at=NOW)
+    lead.is_rotting_stage = True
+    await db.flush()
+    code, body = await call(db, user, "POST", f"/projects/{out['id']}/resume")
+    assert code == 200, body
+    assert await _rotting(db, lead) is False
 
 
 async def test_overdue_step_flag_ignores_project(db, workspace, user, funnel):

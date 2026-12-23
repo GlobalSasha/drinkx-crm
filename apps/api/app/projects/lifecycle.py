@@ -244,4 +244,5 @@ async def resume(db: AsyncSession, project: Project, lead: Lead, *, actor: User)
         project.finished_at = None
         project.lost_reason = None
         log_event(db, project, event="resumed", actor_id=actor.id)
+        lead.is_rotting_stage = False
     return project

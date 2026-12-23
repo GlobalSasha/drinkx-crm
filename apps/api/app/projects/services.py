@@ -422,6 +422,8 @@ async def create_project(
             for i, step in enumerate(DEFAULT_STEPS)
         )
         log_event(db, project, event="created", actor_id=actor.id)
+        # Снимаем сразу; правило и дальше держит часовой пересчёт.
+        lead.is_rotting_stage = False
         pilot = await _pilot_stage(db, lead) if move_to_pilot else None
         if pilot is not None:
             await move_lead_stage(db, lead.workspace_id, actor.id, lead.id, pilot.id)
