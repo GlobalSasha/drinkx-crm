@@ -42,6 +42,7 @@ import { UserSelect } from "@/components/ui/UserSelect";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import {
+  COMMERCIAL_MODEL_LABELS,
   SEGMENT_OPTIONS,
   dealTypeLabel,
   DEAL_TYPE_LABELS,
@@ -50,6 +51,7 @@ import { C } from "@/lib/design-system";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
+import { equipmentNames } from "./DealItemsEditor";
 import { brandOfItems, DealItemsRow, dealItemsOf, itemsHaveAmounts } from "./DealItemsRow";
 
 interface Props {
@@ -59,10 +61,6 @@ interface Props {
 }
 
 const PRIORITY_OPTIONS = ["A", "B", "C", "D"] as const;
-const COMMERCIAL_MODEL_LABELS: Record<CommercialModel, string> = {
-  sale: "Продажа",
-  rental: "Аренда",
-};
 
 function asList(v: unknown): string[] {
   if (!v) return [];
@@ -154,15 +152,7 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
   const itemsBrand = brandOfItems(currentItems);
 
   const productsQuery = useProducts();
-  // Станции из каталога КП и AeroMilk (просьба 15.12), без повторов.
-  const equipmentSuggestions = Array.from(
-    new Set([
-      ...(productsQuery.data ?? [])
-        .filter((p) => p.category === "station" || /aeromilk/i.test(p.name))
-        .map((p) => p.name),
-      "AeroMilk",
-    ]),
-  );
+  const equipmentSuggestions = equipmentNames(productsQuery.data);
 
   const onCloseMonth = async (v: string | null) =>
     updateDeal.mutateAsync({ expected_close_month: v || null });

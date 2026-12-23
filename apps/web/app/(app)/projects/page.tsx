@@ -171,8 +171,7 @@ function Overview({ projects, showManager }: { projects: ProjectBrief[]; showMan
         rows={projects.map((p) => overviewRow(p, range, today))}
         range={range}
         today={today}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        onRowClick={(id) => router.push(`/projects/${id}` as any)}
+        onRowClick={(id) => router.push(`/projects/${id}`)}
         details={(row) => (
           <ProjectSignals
             project={byId.get(row.id)!}

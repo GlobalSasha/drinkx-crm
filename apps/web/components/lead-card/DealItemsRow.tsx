@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Package, Pencil, Plus, X } from "lucide-react";
+import { Package, Pencil } from "lucide-react";
 import type { DealBrand, DealItem, LeadOut } from "@/lib/types";
 import { C } from "@/lib/design-system";
+import { cleanDealItems, DealItemsEditor } from "./DealItemsEditor";
 
 /** Позиции лида; у старых данных без списка — одна позиция из пары полей. */
 export function dealItemsOf(lead: Pick<LeadOut, "deal_items" | "deal_equipment" | "deal_quantity">): DealItem[] {
@@ -41,12 +42,6 @@ export function brandOfItems(items: DealItem[]): DealBrand | "both" | null {
   return brands.size > 1 ? "both" : [...brands][0]!;
 }
 
-interface DraftRow {
-  equipment: string;
-  quantity: string;
-  amount: string;
-}
-
 interface Props {
   lead: LeadOut;
   readOnly?: boolean;
@@ -55,9 +50,6 @@ interface Props {
   onSave: (items: DealItem[]) => Promise<unknown>;
 }
 
-const inputCls =
-  "min-w-0 type-body bg-brand-bg border border-brand-accent/40 rounded-lg px-2 py-1 focus:outline-none focus:border-brand-accent";
-
 /**
  * «Оборудование» с количеством у каждой позиции: в одну поставку можно
  * включить несколько продуктов, например S400 × 2 и S100 × 1.
@@ -65,47 +57,25 @@ const inputCls =
  */
 export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props) {
   const items = dealItemsOf(lead);
+  const initial = items.length > 0 ? items : [{ equipment: null, quantity: 1 }];
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<DraftRow[]>([]);
+  const [draft, setDraft] = useState<DealItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editable = !readOnly;
 
   function startEdit() {
     if (!editable || editing) return;
-    setDraft(
-      items.length > 0
-        ? items.map((it) => ({
-            equipment: it.equipment ?? "",
-            quantity: it.quantity?.toString() ?? "",
-            amount: it.amount ? String(it.amount) : "",
-          }))
-        : [{ equipment: "", quantity: "1", amount: "" }],
-    );
+    setDraft(cleanDealItems(initial));
     setError(null);
     setEditing(true);
   }
 
-  function update(i: number, patch: Partial<DraftRow>) {
-    setDraft((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  }
-
   async function save() {
-    const out: DealItem[] = draft
-      .map((r) => {
-        // «1 000 000» и «1000,50» — тоже числа; мусор и ноль — без суммы.
-        const amount = Number(r.amount.replace(/\s+/g, "").replace(",", "."));
-        return {
-          equipment: r.equipment.trim() || null,
-          quantity: r.quantity.trim() === "" ? null : Math.max(0, Math.floor(Number(r.quantity))) || null,
-          amount: Number.isFinite(amount) && amount > 0 ? amount : null,
-        };
-      })
-      .filter((r) => r.equipment || r.quantity || r.amount);
     setBusy(true);
     setError(null);
     try {
-      await onSave(out);
+      await onSave(draft);
       setEditing(false);
     } catch {
       setError("Не удалось сохранить позиции");
@@ -113,8 +83,6 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
       setBusy(false);
     }
   }
-
-  const listId = `deal-equipment-${lead.id}`;
 
   return (
     <div
@@ -133,97 +101,40 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
       {editing ? (
         // Правка — на всю ширину блока: в колонке значения (~126px даже на
         // широком экране) поле аппарата сжималось в ноль рядом с суммой.
-        <div className="flex flex-col gap-2 min-w-0 sm:col-span-2">
-          <datalist id={listId}>
-            {suggestions.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-          {draft.map((row, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2 min-w-0">
-              <input
-                aria-label={`Оборудование, позиция ${i + 1}`}
-                autoFocus={i === draft.length - 1}
-                list={listId}
-                maxLength={50}
-                placeholder="S400"
-                value={row.equipment}
-                onChange={(e) => update(i, { equipment: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setEditing(false);
-                  if (e.key === "Enter") void save();
-                }}
-                disabled={busy}
-                className={`${inputCls} flex-1 w-0`}
-              />
-              <span className={`type-caption ${C.color.muted} shrink-0`}>×</span>
-              <input
-                aria-label={`Количество, позиция ${i + 1}`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step={1}
-                placeholder="1"
-                value={row.quantity}
-                onChange={(e) => update(i, { quantity: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setEditing(false);
-                  if (e.key === "Enter") void save();
-                }}
-                disabled={busy}
-                className={`${inputCls} w-16 shrink-0 tabular-nums`}
-              />
-              <input
-                aria-label={`Сумма, позиция ${i + 1}`}
-                inputMode="decimal"
-                placeholder="Сумма, ₽"
-                value={row.amount}
-                onChange={(e) => update(i, { amount: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setEditing(false);
-                  if (e.key === "Enter") void save();
-                }}
-                disabled={busy}
-                className={`${inputCls} order-last basis-full tabular-nums`}
-              />
-              <button
-                type="button"
-                aria-label={`Удалить позицию ${i + 1}`}
-                onClick={() => setDraft((rows) => rows.filter((_, j) => j !== i))}
-                disabled={busy}
-                className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDraft((rows) => [...rows, { equipment: "", quantity: "1", amount: "" }])}
-              disabled={busy || draft.length >= 20}
-              className="inline-flex items-center gap-1 type-caption text-brand-accent hover:underline disabled:opacity-50"
-            >
-              <Plus size={14} /> Добавить позицию
-            </button>
-            <span className="flex-1" />
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              disabled={busy}
-              className={`type-caption ${C.color.muted} px-2 py-1 rounded-lg hover:bg-brand-bg`}
-            >
-              Отмена
-            </button>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={busy}
-              className="type-caption text-white bg-brand-accent px-3 py-1 rounded-lg disabled:opacity-50"
-            >
-              {busy ? "Сохраняю…" : "Сохранить"}
-            </button>
-          </div>
+        <div
+          className="flex flex-col gap-2 min-w-0 sm:col-span-2"
+          onKeyDown={(e) => {
+            if (!(e.target instanceof HTMLInputElement)) return;
+            if (e.key === "Escape") setEditing(false);
+            if (e.key === "Enter") void save();
+          }}
+        >
+          <DealItemsEditor
+            items={initial}
+            suggestions={suggestions}
+            onChange={setDraft}
+            disabled={busy}
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  disabled={busy}
+                  className={`type-caption ${C.color.muted} px-2 py-1 rounded-lg hover:bg-brand-bg`}
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={busy}
+                  className="type-caption text-white bg-brand-accent px-3 py-1 rounded-lg disabled:opacity-50"
+                >
+                  {busy ? "Сохраняю…" : "Сохранить"}
+                </button>
+              </>
+            }
+          />
           {error && <span className="type-hint text-rose">{error}</span>}
         </div>
       ) : (

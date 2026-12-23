@@ -11,6 +11,10 @@ const STATUS_VARIANT: Record<ProjectStatus, BadgeProps["variant"]> = {
   lost: "rose",
 };
 
+export function ProjectStatusBadge({ project }: { project: Pick<ProjectBrief, "status" | "day"> }) {
+  return <Badge variant={STATUS_VARIANT[project.status]}>{statusLabel(project)}</Badge>;
+}
+
 interface SignalsProps {
   project: ProjectBrief;
   /** Сегодня по Москве, YYYY-MM-DD. */
@@ -27,7 +31,7 @@ function customName({ name, company_name }: ProjectBrief): string | null {
 function Status({ project: p, today }: Omit<SignalsProps, "showManager">) {
   return (
     <span className="flex flex-col items-start gap-1">
-      <Badge variant={STATUS_VARIANT[p.status]}>{statusLabel(p)}</Badge>
+      <ProjectStatusBadge project={p} />
       {p.status === "preparation" && p.planned_start && (
         <span className="type-caption text-brand-muted">
           Запуск: {dateLabel(p.planned_start, today)}
@@ -99,8 +103,7 @@ export function ProjectList({
         return (
           <li key={p.id} className="group">
             <Link
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              href={`/projects/${p.id}` as any}
+              href={`/projects/${p.id}`}
               className={cn(
                 "grid gap-2 px-4 py-4 transition-colors hover:bg-brand-bg sm:px-6 xl:items-baseline xl:gap-4",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-accent",

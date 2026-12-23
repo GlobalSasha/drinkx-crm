@@ -38,6 +38,8 @@ export function useProject(projectId: string) {
     queryKey: key(projectId),
     queryFn: () => api.get<ProjectOut>(`/projects/${projectId}`),
     enabled: !!projectId,
+    // Нет проекта или прав — повтор ничего не изменит, сразу говорим об этом.
+    retry: (failures, err) => failures < 3 && !(err instanceof ApiError && err.status < 500),
   });
 }
 
@@ -89,7 +91,10 @@ function useRefreshAround() {
   };
 }
 
-function useProjectMutation<Vars>(send: (vars: Vars) => Promise<ProjectOut>) {
+function useProjectMutation<Vars>(
+  send: (vars: Vars) => Promise<ProjectOut>,
+  projectId?: string,
+) {
   const qc = useQueryClient();
   const refreshAround = useRefreshAround();
   return useMutation<ProjectOut, ApiError, Vars>({
@@ -97,6 +102,13 @@ function useProjectMutation<Vars>(send: (vars: Vars) => Promise<ProjectOut>) {
     onSuccess: (project) => {
       qc.setQueryData(key(project.id), project);
       refreshAround(project.lead_id);
+    },
+    onError: (err) => {
+      // Проект успели завершить, передать или удалить — перечитываем.
+      if (!projectId || ![403, 404, 409].includes(err.status)) return;
+      const leadId = qc.getQueryData<ProjectOut>(key(projectId))?.lead_id;
+      qc.invalidateQueries({ queryKey: key(projectId) });
+      if (leadId) refreshAround(leadId);
     },
   });
 }
@@ -110,6 +122,7 @@ export function useCreateProject(leadId: string) {
 export function useUpdateProject(projectId: string) {
   return useProjectMutation((body: ProjectPatchIn) =>
     api.patch<ProjectOut>(`/projects/${projectId}`, body),
+    projectId,
   );
 }
 
@@ -128,42 +141,49 @@ export function useDeleteProject() {
 export function useAddProjectStep(projectId: string) {
   return useProjectMutation((body: ProjectStepCreateIn) =>
     api.post<ProjectOut>(`/projects/${projectId}/steps`, body),
+    projectId,
   );
 }
 
 export function useUpdateProjectStep(projectId: string) {
   return useProjectMutation(({ stepId, body }: { stepId: string; body: ProjectStepPatchIn }) =>
     api.patch<ProjectOut>(`/projects/${projectId}/steps/${stepId}`, body),
+    projectId,
   );
 }
 
 export function useDeleteProjectStep(projectId: string) {
   return useProjectMutation((stepId: string) =>
     api.delete<ProjectOut>(`/projects/${projectId}/steps/${stepId}`),
+    projectId,
   );
 }
 
 export function useAddProjectPoint(projectId: string) {
   return useProjectMutation((body: ProjectPointCreateIn) =>
     api.post<ProjectOut>(`/projects/${projectId}/points`, body),
+    projectId,
   );
 }
 
 export function useUpdateProjectPoint(projectId: string) {
   return useProjectMutation(({ pointId, body }: { pointId: string; body: ProjectPointPatchIn }) =>
     api.patch<ProjectOut>(`/projects/${projectId}/points/${pointId}`, body),
+    projectId,
   );
 }
 
 export function useDeleteProjectPoint(projectId: string) {
   return useProjectMutation((pointId: string) =>
     api.delete<ProjectOut>(`/projects/${projectId}/points/${pointId}`),
+    projectId,
   );
 }
 
 export function useLaunchProject(projectId: string) {
   return useProjectMutation((body: ProjectLaunchIn) =>
     api.post<ProjectOut>(`/projects/${projectId}/launch`, body),
+    projectId,
   );
 }
 
@@ -171,17 +191,20 @@ export function useLaunchProject(projectId: string) {
 export function useConvertProject(projectId: string) {
   return useProjectMutation((body: ProjectConvertIn) =>
     api.post<ProjectOut>(`/projects/${projectId}/convert`, body),
+    projectId,
   );
 }
 
 export function useDeclineProject(projectId: string) {
   return useProjectMutation((body: ProjectDeclineIn) =>
     api.post<ProjectOut>(`/projects/${projectId}/decline`, body),
+    projectId,
   );
 }
 
 export function useResumeProject(projectId: string) {
   return useProjectMutation<void>(() =>
     api.post<ProjectOut>(`/projects/${projectId}/resume`),
+    projectId,
   );
 }

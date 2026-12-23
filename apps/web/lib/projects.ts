@@ -1,5 +1,5 @@
 import { plural } from "@/lib/today-summary";
-import type { ProjectBrief, ProjectMark } from "@/lib/types";
+import type { ProjectBrief, ProjectMark, ProjectMissing } from "@/lib/types";
 
 /** Дата по Москве, YYYY-MM-DD. Без аргумента — сегодня. */
 export function mskDate(at: Date | string = new Date()): string {
@@ -44,4 +44,15 @@ export function overdueText(count: number): string | null {
 /** Метка на карточке воронки. Сервер отдаёт метки только незавершённых проектов. */
 export function markLabel({ day }: ProjectMark): string {
   return day === null ? "Проект · подготовка" : `Проект · ${day}-й день`;
+}
+
+const MISSING_LABEL: Record<ProjectMissing, string> = {
+  documents: "документы",
+  locations: "локации",
+  equipment: "оборудование",
+  start: "дата запуска",
+};
+
+export function missingText(missing: ProjectMissing[]): string {
+  return missing.map((item) => MISSING_LABEL[item]).join(", ");
 }

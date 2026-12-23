@@ -37,7 +37,8 @@ export const LOST_REASONS = [
   "Другое",
 ] as const;
 
-const OTHER = "Другое";
+/** Без комментария эта причина ничего не говорит. */
+export const OTHER = "Другое";
 
 interface Props {
   leadId: string;

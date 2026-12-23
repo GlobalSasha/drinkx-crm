@@ -204,7 +204,9 @@ export function projectRows(p: ProjectBrief, range: TimelineRange, today: string
         id: step.id,
         label: step.name,
         bars: segment ? [toBar(segment, range)] : [],
-        note: !segment ? "Укажите срок" : segment.state === "overdue" ? "Просрочен" : undefined,
+        note: !segment
+          ? step.done || isFinished(p) ? "Без срока" : "Укажите срок"
+          : segment.state === "overdue" ? "Просрочен" : undefined,
         description: describeStep(p, step, segment),
       };
     }),

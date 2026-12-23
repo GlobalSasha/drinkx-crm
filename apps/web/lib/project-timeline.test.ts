@@ -141,6 +141,12 @@ describe("step rows", () => {
     expect(overviewRow({ ...won, steps: [step({ ends_on: "2026-04-01" })] }, RANGE, TODAY).note).toBeUndefined();
   });
 
+  it("asks for a date only where it is still needed", () => {
+    const won = project({ status: "won", finished_at: "2026-04-10T09:00:00Z" });
+    expect(stepRow(step(), won).note).toBe("Без срока");
+    expect(stepRow(step({ done: true })).note).toBe("Без срока");
+  });
+
   it("keeps the server order", () => {
     const steps = [step({ id: "b", name: "Меню" }), step({ id: "a", name: "Локации" })];
     expect(projectRows(project({ steps }), RANGE, TODAY).map((r) => r.id)).toEqual(["p1", "b", "a"]);
