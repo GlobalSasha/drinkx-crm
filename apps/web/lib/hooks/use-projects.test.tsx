@@ -113,6 +113,18 @@ it.each([403, 404, 409])("a delete refused with %s rereads the project", async (
   expect(keys()).toEqual(expect.arrayContaining([["project", "p1"], ...SHARED]));
 });
 
+it.each([
+  ["create", () => useCreateProject("l1"), { name: "Пилот", move_to_pilot: false }],
+  ["resume from the lead card", () => useResumeProject("p1", "l1"), undefined],
+])("%s refused with 409 rereads the lead's projects", async (_name, hook, vars) => {
+  http.post.mockRejectedValue(new ApiError(409, { detail: "x" }));
+  const { wrapper, keys } = setup();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { result } = renderHook(hook as () => any, { wrapper });
+  await act(() => result.current.mutateAsync(vars).catch(() => {}));
+  expect(keys()).toEqual(expect.arrayContaining([["lead-projects", "l1"], ["project-marks"]]));
+});
+
 describe("reads", () => {
   it.each([
     ["list", () => useProjects("active"), "/projects?tab=active"],

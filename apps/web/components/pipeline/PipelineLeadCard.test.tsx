@@ -1,8 +1,10 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LeadListItem } from "@/lib/types";
 import { PipelineLeadCard } from "./PipelineLeadCard";
 import { DuplicateMarksProvider } from "./DuplicateMarks";
+import { ProjectMarksProvider } from "@/components/projects/ProjectMarks";
 
 // BUG-46: участник лида мог тащить чужую карточку по колонкам — сервер
 // отвечал 403, карточка прыгала назад с ошибкой.
@@ -21,7 +23,8 @@ vi.mock("@dnd-kit/sortable", () => ({
     };
   },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/hooks/use-me", () => ({
   useMe: () => ({ data: { id: "me", role: "manager" } }),
 }));
@@ -70,5 +73,39 @@ describe("PipelineLeadCard: метка дубля", () => {
     );
     const chip = getByText("копия в базе");
     expect(chip.getAttribute("title")).toContain("Кофейня (база)");
+  });
+});
+
+describe("PipelineLeadCard: метка проекта", () => {
+  afterEach(() => {
+    cleanup();
+    push.mockReset();
+  });
+  const card = () => (
+    <ProjectMarksProvider value={{ "lead-me": { project_id: "p1", status: "running", day: 47 } }}>
+      <PipelineLeadCard lead={lead("me")} />
+    </ProjectMarksProvider>
+  );
+
+  it("видна с днём, высота карточки прежняя", () => {
+    render(card());
+    expect(screen.getByText("Проект · 47-й день")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Открыть лид Кофейня" })).toHaveClass("h-24");
+  });
+
+  it("ведёт в проект, а не в лид — и мышью, и клавишей", async () => {
+    render(card());
+    const mark = screen.getByRole("link", { name: "Проект · 47-й день" });
+    expect(mark).toHaveAttribute("href", "/projects/p1");
+    mark.addEventListener("click", (e) => e.preventDefault());
+    await userEvent.click(mark);
+    mark.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("без проекта метки нет", () => {
+    render(<PipelineLeadCard lead={lead("me")} />);
+    expect(screen.queryByText(/Проект/)).toBeNull();
   });
 });

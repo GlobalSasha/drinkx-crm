@@ -1,4 +1,5 @@
-import type { GateViolationOut } from "./types";
+import { ApiError } from "./api-client";
+import { gateBlockDetail, type GateViolationOut } from "./types";
 
 /** Коды из `app/automation/stage_change.py`: сервер пишет их по-английски. */
 const TEXTS = new Map([
@@ -9,4 +10,10 @@ const TEXTS = new Map([
 /** Почему этап не пустил; незнакомый код — текстом сервера. */
 export function gateViolationText(violation: GateViolationOut): string {
   return TEXTS.get(violation.code) ?? violation.message;
+}
+
+/** Что нашла проверка этапа, если отказала именно она. */
+export function gateViolations(err: unknown): GateViolationOut[] | undefined {
+  if (!(err instanceof ApiError) || err.status !== 409) return undefined;
+  return gateBlockDetail(err.body)?.violations;
 }

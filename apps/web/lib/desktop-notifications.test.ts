@@ -9,6 +9,7 @@ function n(id: string, kind: string, read = false): NotificationOut {
     title: "t",
     body: "b",
     lead_id: "lead-1",
+    project_id: null,
     read_at: read ? "2026-11-22T10:00:00Z" : null,
     created_at: "2026-11-22T10:00:00Z",
   };

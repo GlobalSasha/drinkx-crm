@@ -12,30 +12,28 @@ import { dealItemLabel, dealItemsOf } from "@/components/lead-card/DealItemsRow"
 import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { ApiError } from "@/lib/api-client";
-import { gateViolationText } from "@/lib/gate";
+import { gateViolations } from "@/lib/gate";
 import { useLead } from "@/lib/hooks/use-lead";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useProducts } from "@/lib/hooks/use-products";
 import { useConvertProject } from "@/lib/hooks/use-projects";
 import { COMMERCIAL_MODEL_LABELS } from "@/lib/i18n";
-import {
-  gateBlockDetail,
-  type CommercialModel,
-  type DealItem,
-  type GateViolationOut,
-  type LeadOut,
-  type ProjectConvertIn,
-  type ProjectOut,
-  type Stage,
+import type {
+  CommercialModel,
+  DealItem,
+  GateViolationOut,
+  LeadOut,
+  ProjectConvertIn,
+  ProjectOut,
+  Stage,
 } from "@/lib/types";
 import {
   ErrorText,
   Field,
   FormFields,
+  GateRefusal,
   ProjectDialog,
   Select,
-  TEXTAREA,
   TOUCH,
   useSave,
 } from "./form";
@@ -164,10 +162,7 @@ function ConvertForm({
           }),
         );
       } catch (err) {
-        const blocked =
-          err instanceof ApiError && err.status === 409
-            ? gateBlockDetail(err.body)?.violations
-            : undefined;
+        const blocked = gateViolations(err);
         // Сбой сети проверку не отменяет: причина и пропуск остаются.
         if (!blocked) throw err;
         setViolations(blocked);
@@ -258,34 +253,14 @@ function ConvertForm({
           </Field>
         )}
 
-        {violations.length > 0 && (
-          <div className="flex flex-col gap-3 rounded-lg border border-rose/20 bg-rose/5 p-4">
-            <div role="alert">
-              <p className="type-label text-rose">Лид не проходит проверку этапа:</p>
-              <ul>
-                {violations.map((v) => (
-                  <li key={v.code} className="type-body text-rose [overflow-wrap:anywhere]">
-                    {gateViolationText(v)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {canSkip && (
-              <Field label="Почему продолжаем без этого">
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  value={skipReason}
-                  onChange={(e) => {
-                    setSkipReason(e.target.value);
-                    setError(null);
-                  }}
-                  className={TEXTAREA}
-                />
-              </Field>
-            )}
-          </div>
-        )}
+        <GateRefusal
+          violations={violations}
+          reason={skipReason}
+          onReason={(value) => {
+            setSkipReason(value);
+            setError(null);
+          }}
+        />
 
         <ErrorText>{error}</ErrorText>
         <div className="flex flex-wrap gap-2">

@@ -1,5 +1,5 @@
 import { plural } from "@/lib/today-summary";
-import type { ProjectBrief, ProjectMark, ProjectMissing } from "@/lib/types";
+import type { ProjectBrief, ProjectMark, ProjectMissing, Stage } from "@/lib/types";
 
 /** Дата по Москве, YYYY-MM-DD. Без аргумента — сегодня. */
 export function mskDate(at: Date | string = new Date()): string {
@@ -17,6 +17,16 @@ export function dateLabel(date: string, today?: string): string {
       timeZone: "UTC",
     })
     .replace(/\s*г\.$/, "");
+}
+
+/** В подготовке или идёт. Такой у лида не больше одного. */
+export function isUnfinished({ status }: Pick<ProjectBrief, "status">): boolean {
+  return status === "preparation" || status === "running";
+}
+
+/** Этап пилота сервер узнаёт так же — по слову в названии. */
+export function isPilotStage({ name, is_won, is_lost }: Stage): boolean {
+  return !is_won && !is_lost && name.toLowerCase().includes("пилот");
 }
 
 export function statusLabel({ status, day }: Pick<ProjectBrief, "status" | "day">): string {

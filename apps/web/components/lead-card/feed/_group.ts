@@ -2,9 +2,11 @@ import type { FeedItemOut } from "@/lib/types";
 import { dayKey } from "./_time";
 
 // Служебные события, которые можно свернуть: их много, и менеджеру они
-// нужны редко. Смена стадии, заявка с формы и передача лида (от кого, кому,
-// почему) в это число не входят — они всегда на виду и разрывают серию.
+// нужны редко. Смена стадии, заявка с формы, передача лида (от кого, кому,
+// почему) и события проекта в это число не входят — они всегда на виду и
+// разрывают серию.
 function isQuiet(item: FeedItemOut): boolean {
+  if (item.type === "system" && item.payload_json?.source === "project") return false;
   if (item.type === "system" || item.type === "enrichment_done" || item.type === "score_update") {
     return true;
   }

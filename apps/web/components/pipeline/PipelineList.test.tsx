@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ProjectMarksProvider } from "@/components/projects/ProjectMarks";
 import { PipelineList } from "./PipelineList";
 import type { LeadListItem, Stage } from "@/lib/types";
 
@@ -74,5 +75,25 @@ describe("PipelineList — «Мои лиды» на телефоне", () => {
     fireEvent.click(screen.getByRole("button", { name: "По этапам" }));
     expect(window.localStorage.getItem("drinkx:my-leads-view")).toBe("stages");
     expect(within(screen.getByRole("heading", { name: "КП" }).parentElement!).getByText("1")).toBeTruthy();
+  });
+
+  it("идёт проект — вместо «Нет задачи» метка проекта, а задача со сроком остаётся", () => {
+    render(
+      <ProjectMarksProvider
+        value={{
+          A: { project_id: "p1", status: "running", day: 47 },
+          B: { project_id: "p2", status: "preparation", day: null },
+        }}
+      >
+        <PipelineList
+          stages={stages}
+          leads={[lead("A", {}), lead("B", { next_task_due_at: day(-3), has_open_task: true })]}
+        />
+      </ProjectMarksProvider>,
+    );
+    expect(screen.queryByText("Нет задачи")).toBeNull();
+    expect(screen.getByText("Проект · 47-й день")).toBeInTheDocument();
+    expect(screen.getByText("Просрочено на 3 дн.")).toBeInTheDocument();
+    expect(screen.getByText("Проект · подготовка")).toBeInTheDocument();
   });
 });

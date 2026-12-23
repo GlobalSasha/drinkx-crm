@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/Button";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
 import { Modal } from "@/components/ui/Modal";
 import { apiErrorDetail } from "@/lib/api-error";
+import { gateViolationText } from "@/lib/gate";
+import type { GateViolationOut } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { C } from "@/lib/design-system";
 
@@ -140,6 +142,44 @@ export function Field({
       </span>
       {children}
     </label>
+  );
+}
+
+/** Почему этап не пустил и поле для причины, если пройти всё же можно. */
+export function GateRefusal({
+  violations,
+  reason,
+  onReason,
+}: {
+  violations: GateViolationOut[];
+  reason: string;
+  onReason: (value: string) => void;
+}) {
+  if (violations.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-rose/20 bg-rose/5 p-4">
+      <div role="alert">
+        <p className="type-label text-rose">Лид не проходит проверку этапа:</p>
+        <ul>
+          {violations.map((v) => (
+            <li key={v.code} className="type-body text-rose [overflow-wrap:anywhere]">
+              {gateViolationText(v)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {!violations.some((v) => v.hard) && (
+        <Field label="Почему продолжаем без этого">
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => onReason(e.target.value)}
+            className={TEXTAREA}
+          />
+        </Field>
+      )}
+    </div>
   );
 }
 

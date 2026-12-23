@@ -8,6 +8,7 @@ import { priorityChip } from "@/lib/ui/priority";
 import { C, T } from "@/lib/design-system";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { listCallPhone, sortByUrgency, taskLabel, taskUrgency, type TaskUrgency } from "@/lib/my-leads";
+import { ProjectChip, useProjectMark } from "@/components/projects/ProjectMarks";
 import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
 
 interface Props {
@@ -223,6 +224,7 @@ function LeadRow({
   const urgency = taskUrgency(lead, now);
   const segCity = [lead.segment, lead.city].filter(Boolean).join(", ");
   const dupMark = useDuplicateMark(lead.id);
+  const projectMark = useProjectMark(lead.id);
   return (
     <div className="flex items-stretch bg-white border border-brand-border rounded-lg overflow-hidden">
       <Link
@@ -235,8 +237,12 @@ function LeadRow({
             <span className="truncate">{lead.company_name}</span>
             {dupMark && <DuplicateChip mark={dupMark} />}
           </p>
-          <p className={`type-label mt-0.5 truncate ${URGENCY_TEXT[urgency]}`}>
-            {taskLabel(lead, now)}
+          <p className="mt-0.5 flex min-w-0 items-center gap-2 type-label">
+            {/* Идёт проект — работа видна в нём, про задачу не предупреждаем. */}
+            {!(projectMark && urgency === "none") && (
+              <span className={`truncate ${URGENCY_TEXT[urgency]}`}>{taskLabel(lead, now)}</span>
+            )}
+            {projectMark && <ProjectChip mark={projectMark} />}
           </p>
           <div className="flex items-center gap-1.5 mt-0.5">
             {stage && (

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ChartGantt,
   ChevronDown,
   Globe,
   Loader2,
@@ -98,6 +99,8 @@ interface Props {
   onFindDuplicates: () => void;
   onDelete: () => void;
   onStageSelect: (stage: Stage) => void;
+  /** Нет — проект создать нельзя: он уже есть, лид закрыт или данные не пришли. */
+  onCreateProject?: () => void;
   onRename: (name: string) => void;
   // Участник лида: этап, название и действия с лидом меняет ответственный.
   readOnly?: boolean;
@@ -135,6 +138,7 @@ export function LeadCardHeader({
   onFindDuplicates,
   onDelete,
   onStageSelect,
+  onCreateProject,
   onRename,
   readOnly = false,
   children,
@@ -194,11 +198,11 @@ export function LeadCardHeader({
 
   return (
     <div>
-      {/* Row 1: back + company name + action buttons (stacked on phones so
+      {/* Row 1: back + company name + action buttons (stacked below xl so
           the buttons never squeeze the name to zero width). The back arrow
           sits inline with the name, so every row below starts at the same
           left edge as the body columns. */}
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+      <div className="flex flex-col xl:flex-row xl:items-start gap-3">
         <div className="flex flex-1 min-w-0 items-center gap-2">
           <button
             type="button"
@@ -234,7 +238,7 @@ export function LeadCardHeader({
         </div>
 
         {!readOnly && (
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end sm:shrink-0">
+        <div className="flex flex-wrap items-center gap-2 xl:justify-end xl:shrink-0">
           {lead.assignment_status === "pool" && (
             <Button
               variant="primary"
@@ -247,6 +251,17 @@ export function LeadCardHeader({
                 <Loader2 size={14} className="animate-spin" />
               ) : null}
               Взять в работу
+            </Button>
+          )}
+          {onCreateProject && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onCreateProject}
+              className="h-9 px-4 font-semibold"
+            >
+              <ChartGantt size={14} aria-hidden />
+              Создать проект
             </Button>
           )}
           {lead.assigned_to === meId && (

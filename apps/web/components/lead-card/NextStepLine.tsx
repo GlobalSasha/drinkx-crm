@@ -18,6 +18,8 @@ interface Props {
   /** Владелец лида: имя исполнителя показываем, только если задача не у него. */
   ownerId: string | null;
   onPlanTask: () => void;
+  /** Идёт проект: без задачи не предупреждаем, работа видна в нём. */
+  quiet?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -56,7 +58,7 @@ export function describeDue(
   return { label: `до ${dd}.${mm}`, overdue: false };
 }
 
-export function NextStepLine({ leadId, ownerId, onPlanTask }: Props) {
+export function NextStepLine({ leadId, ownerId, onPlanTask, quiet = false }: Props) {
   const { items, counts, isPending, isError } = useLeadTasks(leadId);
   const complete = useCompleteLeadTask(leadId);
   const [open, setOpen] = useState(false);
@@ -67,6 +69,7 @@ export function NextStepLine({ leadId, ownerId, onPlanTask }: Props) {
   const next = items[0] && !items[0].task_done ? items[0] : null;
 
   if (!next) {
+    if (quiet) return null;
     return (
       <div className="mt-3 flex flex-wrap items-center gap-3 px-4 py-2 rounded-lg bg-brand-bg">
         <span className="inline-flex items-center gap-2 type-label text-brand-muted">

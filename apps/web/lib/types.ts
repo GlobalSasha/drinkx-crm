@@ -1221,6 +1221,7 @@ export type NotificationKind =
   | "mention"
   | "lead_inbound"
   | "email_inbound"
+  | "project_due"
   | "system";
 
 export interface NotificationOut {
@@ -1229,6 +1230,8 @@ export interface NotificationOut {
   title: string;
   body: string;
   lead_id: string | null;
+  /** Есть — уведомление ведёт в проект, а не в лид. */
+  project_id: string | null;
   read_at: string | null;
   created_at: string;
 }

@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DrinkXMark } from "@/components/layout/DrinkXLogo";
 import { useMe } from "@/lib/hooks/use-me";
 
+import { ProjectChipLink, useProjectMark } from "@/components/projects/ProjectMarks";
 import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
 
 interface Props {
@@ -42,6 +43,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
     me?.role === "manager" && !!lead.assigned_to && lead.assigned_to !== me.id;
   // Похожий лид в воронке или копия в общей базе — см. DuplicatesReviewModal.
   const dupMark = useDuplicateMark(lead.id);
+  const projectMark = useProjectMark(lead.id);
 
   const {
     attributes,
@@ -71,6 +73,11 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
   // mostly defensive against future schema changes.
   const dateIso = lead.assigned_at ?? lead.created_at;
   const dateLabel = dateIso ? formatDDMMYY(dateIso) : "";
+  // Метка проекта длинная: сегмент ей уступает, а рядом с другими метками и
+  // счётчиками уступает и дата.
+  const showDate =
+    !projectMark ||
+    !(isParticipantOnly || dupMark || lead.open_tasks_count > 0 || lead.open_followups_count > 0);
 
   return (
     <div
@@ -121,9 +128,9 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
 
       {/* Row 3 — bottom info bar */}
       <div className="flex items-center gap-1.5 text-xs text-brand-muted">
-        {lead.segment && (
-          <Badge className="truncate max-w-24" title={lead.segment}>
-            {segmentShortLabel(lead.segment)}
+        {lead.segment && !projectMark && (
+          <Badge className="min-w-0 max-w-24" title={lead.segment}>
+            <span className="truncate">{segmentShortLabel(lead.segment)}</span>
           </Badge>
         )}
         {isParticipantOnly && (
@@ -135,10 +142,11 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
             участник
           </Badge>
         )}
+        {projectMark && <ProjectChipLink mark={projectMark} />}
         {dupMark && <DuplicateChip mark={dupMark} />}
         {lead.open_tasks_count > 0 && (
           <span
-            className="inline-flex items-center gap-0.5 tabular-nums"
+            className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
             title={`Открытых задач: ${lead.open_tasks_count}`}
           >
             <ClipboardList size={10} />
@@ -147,16 +155,16 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
         )}
         {lead.open_followups_count > 0 && (
           <span
-            className="inline-flex items-center gap-0.5 tabular-nums"
+            className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
             title={`Открытых follow-up: ${lead.open_followups_count}`}
           >
             <Bell size={10} />
             {lead.open_followups_count}
           </span>
         )}
-        <span className="ml-auto tabular-nums shrink-0">
-          {dateLabel}
-        </span>
+        {showDate && (
+          <span className="ml-auto tabular-nums shrink-0">{dateLabel}</span>
+        )}
       </div>
     </div>
   );

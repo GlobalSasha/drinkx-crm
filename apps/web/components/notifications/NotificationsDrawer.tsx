@@ -26,6 +26,7 @@ const KIND_LABEL: Record<string, string> = {
   mention: "Упоминание",
   lead_inbound: "Заявка",
   email_inbound: "Письмо",
+  project_due: "Срок проекта",
   system: "Система",
 };
 
@@ -42,6 +43,7 @@ const KIND_VARIANT: Record<
   mention: "accent",
   lead_inbound: "accent",
   email_inbound: "outline",
+  project_due: "warning",
   system: "neutral",
 };
 
@@ -97,6 +99,13 @@ function groupByDay(items: NotificationOut[]): NotifGroup[] {
   return groups;
 }
 
+/** Куда ведёт уведомление; `null` — никуда. Пуш выбирает так же
+ *  (`app/notifications/push.py`). */
+function notificationPath(n: NotificationOut): string | null {
+  if (n.project_id) return `/projects/${n.project_id}`;
+  return n.lead_id ? `/leads/${n.lead_id}` : null;
+}
+
 export function NotificationsDrawer({ open, onClose }: Props) {
   const router = useRouter();
   const [unreadOnly, setUnreadOnly] = useState(true);
@@ -117,17 +126,18 @@ export function NotificationsDrawer({ open, onClose }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  // Sprint 2.4 G5 click split: rows WITH lead_id navigate (and mark
-  // read on the way out). Rows WITHOUT lead_id (system /
+  // Sprint 2.4 G5 click split: rows WITH lead_id or project_id navigate
+  // (and mark read on the way out). Rows WITHOUT them (system /
   // daily_plan_ready) don't navigate from a row click — the user
   // gets explicit Check (mark-read) and X (dismiss) controls instead.
   function handleNavRowClick(n: NotificationOut) {
-    if (!n.lead_id) return; // defensive — caller already gates
+    const path = notificationPath(n);
+    if (!path) return; // defensive — caller already gates
     if (!n.read_at) {
       markRead(n.id);
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    router.push(`/leads/${n.lead_id}` as any);
+    router.push(path as any);
     onClose();
   }
 
@@ -287,7 +297,7 @@ export function NotificationsDrawer({ open, onClose }: Props) {
                 const kindLabel = KIND_LABEL[n.kind] ?? n.kind;
                 const kindVariant = KIND_VARIANT[n.kind] ?? "neutral";
                 const isUnread = n.read_at == null;
-                const isNavigable = !!n.lead_id;
+                const isNavigable = notificationPath(n) !== null;
 
                 // Body content used by both branches — keeps the
                 // unread dot + meta + title/body identical regardless
@@ -336,8 +346,8 @@ export function NotificationsDrawer({ open, onClose }: Props) {
                   </div>
                 );
 
-                // Navigable rows (lead_id set) — entire row click goes
-                // to the lead; preserves the pre-G5 behaviour.
+                // Navigable rows (project_id or lead_id set) — entire row click
+                // goes to the project or the lead.
                 if (isNavigable) {
                   return (
                     <li key={n.id}>

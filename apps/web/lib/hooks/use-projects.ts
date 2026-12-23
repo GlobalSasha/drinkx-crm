@@ -95,10 +95,11 @@ function useRefreshAround() {
 function useRereadIfRefused() {
   const qc = useQueryClient();
   const refreshAround = useRefreshAround();
-  return (err: ApiError, projectId: string) => {
+  return (err: ApiError, projectId?: string, ofLead?: string) => {
     if (![403, 404, 409].includes(err.status)) return;
-    const leadId = qc.getQueryData<ProjectOut>(key(projectId))?.lead_id;
-    qc.invalidateQueries({ queryKey: key(projectId) });
+    const leadId =
+      ofLead ?? (projectId && qc.getQueryData<ProjectOut>(key(projectId))?.lead_id);
+    if (projectId) qc.invalidateQueries({ queryKey: key(projectId) });
     if (leadId) refreshAround(leadId);
   };
 }
@@ -122,6 +123,8 @@ export function useFreshProject(projectId: string) {
 function useProjectMutation<Vars>(
   send: (vars: Vars) => Promise<ProjectOut>,
   projectId?: string,
+  /** Нужен там, где самого проекта в кэше ещё нет, — в карточке лида. */
+  leadId?: string,
 ) {
   const qc = useQueryClient();
   const refreshAround = useRefreshAround();
@@ -135,15 +138,15 @@ function useProjectMutation<Vars>(
       // сохранения на миг вернулись бы старые значения, и форма открылась бы с ними.
       await new Promise((resolve) => setTimeout(resolve));
     },
-    onError: (err) => {
-      if (projectId) rereadIfRefused(err, projectId);
-    },
+    onError: (err) => rereadIfRefused(err, projectId, leadId),
   });
 }
 
 export function useCreateProject(leadId: string) {
-  return useProjectMutation((body: ProjectCreateIn) =>
-    api.post<ProjectOut>(`/leads/${leadId}/projects`, body),
+  return useProjectMutation(
+    (body: ProjectCreateIn) => api.post<ProjectOut>(`/leads/${leadId}/projects`, body),
+    undefined,
+    leadId,
   );
 }
 
@@ -232,9 +235,10 @@ export function useDeclineProject(projectId: string) {
   );
 }
 
-export function useResumeProject(projectId: string) {
+export function useResumeProject(projectId: string, leadId?: string) {
   return useProjectMutation<void>(() =>
     api.post<ProjectOut>(`/projects/${projectId}/resume`),
     projectId,
+    leadId,
   );
 }
