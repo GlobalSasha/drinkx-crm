@@ -29,6 +29,7 @@ vi.mock("@dnd-kit/core", async () => {
 });
 vi.mock("./PipelineColumn", () => ({ PipelineColumn: () => null }));
 
+import { ApiError } from "@/lib/api-client";
 import { PipelineBoard } from "./PipelineBoard";
 
 const NEW = "00000000-0000-4000-8000-000000000001";
@@ -79,6 +80,21 @@ it("no offer when the lead already has a live project", async () => {
   marks = { l1: { project_id: "p1", status: "preparation", day: null } };
   await dropOn(PILOT);
   expect(offer()).toBeNull();
+});
+
+it("a refusal is explained in Russian", async () => {
+  h.post.mockRejectedValue(
+    new ApiError(409, {
+      detail: {
+        message: "Stage transition blocked by gate criteria",
+        violations: [{ code: "economic_buyer_required", message: "Economic Buyer", hard: false }],
+      },
+    }),
+  );
+  await dropOn(PILOT);
+  expect(
+    await screen.findByText("Заблокировано: Не указан контакт, который принимает решение о покупке"),
+  ).toBeInTheDocument();
 });
 
 it("no offer after a refused move", async () => {

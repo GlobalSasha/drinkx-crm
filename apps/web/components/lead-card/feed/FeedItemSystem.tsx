@@ -52,11 +52,14 @@ function render(item: FeedItemOut): { icon: React.ReactNode; text: React.ReactNo
   const projectEvent =
     p?.source === "project" ? PROJECT_EVENTS.get(String(p.event)) : undefined;
   if (projectEvent) {
+    // Сервер пишет «Создан проект: название».
+    const name = item.body?.split(": ").slice(1).join(": ");
     return {
       icon: <ChartGantt size={13} />,
       text: (
         <>
-          {projectEvent} ·{" "}
+          {projectEvent}
+          {name && `: ${name}`} ·{" "}
           <Link
             href={`/projects/${p?.project_id}`}
             className={`rounded-md text-brand-primary underline underline-offset-4 ${C.focusRing}`}

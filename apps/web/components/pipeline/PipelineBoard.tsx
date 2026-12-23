@@ -15,6 +15,7 @@ import type { Stage, LeadListItem } from "@/lib/types";
 import { gateBlockDetail } from "@/lib/types";
 import { useMoveStage } from "@/lib/hooks/use-leads";
 import { useProjectMarks } from "@/lib/hooks/use-projects";
+import { gateViolationText } from "@/lib/gate";
 import { isPilotStage } from "@/lib/projects";
 import { ApiError } from "@/lib/api-client";
 import { PipelineColumn } from "./PipelineColumn";
@@ -107,7 +108,7 @@ export function PipelineBoard({ stages, leads }: Props) {
             const detail = gateBlockDetail(err.body);
             const msgs =
               (detail?.violations?.length
-                ? detail.violations.map((v) => v.message).join("; ")
+                ? detail.violations.map(gateViolationText).join("; ")
                 : null) ??
               detail?.message ??
               "Переход заблокирован";

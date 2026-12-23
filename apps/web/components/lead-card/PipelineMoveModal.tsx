@@ -7,12 +7,14 @@ import { apiErrorDetail } from "@/lib/api-error";
 import { C } from "@/lib/design-system";
 import { useChangeLeadPipeline } from "@/lib/hooks/use-lead-v2";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
+import type { Stage } from "@/lib/types";
 
 interface Props {
   leadId: string;
   currentPipelineId: string | null;
   onClose: () => void;
-  onSuccess?: () => void;
+  /** Лид перенесён на этот этап. */
+  onSuccess?: (stage: Stage) => void;
 }
 
 export function PipelineMoveModal({
@@ -64,12 +66,13 @@ export function PipelineMoveModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canSubmit || !pipelineId || !stageId) return;
+    const stage = stages.find((st) => st.id === stageId);
+    if (!canSubmit || !pipelineId || !stage) return;
 
     setError(null);
     try {
-      await changePipeline.mutateAsync({ pipeline_id: pipelineId, stage_id: stageId });
-      onSuccess?.();
+      await changePipeline.mutateAsync({ pipeline_id: pipelineId, stage_id: stage.id });
+      onSuccess?.(stage);
       onClose();
     } catch (err) {
       setError(apiErrorDetail(err, "Не удалось перенести лид"));

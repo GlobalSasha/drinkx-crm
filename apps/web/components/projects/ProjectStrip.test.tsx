@@ -1,5 +1,5 @@
 /** Проект в карточке лида: полоса, кнопки по правам, предложение после перехода. */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   push: vi.fn(),
+  call: false,
   me: { id: "me", role: "manager", can_access_lead_pool: true },
 }));
 vi.mock("@/lib/api-client", async () => {
@@ -22,7 +23,17 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: h.me }) }));
 // Остальная карточка здесь не проверяется.
-vi.mock("@/components/lead-card/LeadLeftColumn", () => ({ LeadLeftColumn: () => null }));
+vi.mock("@/components/lead-card/LeadLeftColumn", () => ({
+  LeadLeftColumn: ({ onPipelineMoved }: { onPipelineMoved?: (s: Stage) => void }) => (
+    <button type="button" onClick={() => onPipelineMoved?.({ id: "other", name: "Пилот в сети" } as Stage)}>
+      другая воронка
+    </button>
+  ),
+}));
+vi.mock("@/lib/call-outcome", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/call-outcome")>("@/lib/call-outcome");
+  return { ...actual, takePendingCall: () => h.call };
+});
 vi.mock("@/components/lead-card/StagesStepper", () => ({ StagesStepper: () => null }));
 vi.mock("@/components/lead-card/feed/UnifiedFeed", () => ({ UnifiedFeed: () => null }));
 vi.mock("@/components/lead-card/MobileActionBar", () => ({
@@ -59,6 +70,7 @@ const WON = testProject({ id: "p2", status: "won", day: 62, finished_at: "2026-1
 const LOST = testProject({ id: "p3", name: "Первая проба", status: "lost", finished_at: "2026-05-01T09:00:00Z" });
 
 let lead: Partial<LeadOut>;
+let pipelinesPending: boolean;
 let projects: ProjectBrief[] | Promise<ProjectBrief[]> | Error;
 
 function open() {
@@ -83,6 +95,8 @@ const loaded = async () => {
 };
 
 beforeEach(() => {
+  h.call = false;
+  pipelinesPending = false;
   h.me = { id: "me", role: "manager", can_access_lead_pool: true };
   lead = {
     id: "l1", company_name: "Ромашка", pipeline_id: "pipe", stage_id: "new",
@@ -100,6 +114,7 @@ beforeEach(() => {
       if (projects instanceof Error) throw projects;
       return projects;
     }
+    if (path === "/pipelines" && pipelinesPending) return new Promise(() => {});
     if (path === "/pipelines") return [{ id: "pipe", name: "Продажи", stages: STAGES }];
     if (path.startsWith("/leads/l1/tasks")) {
       return { items: [], next_cursor: null, counts: { total: 0, open: 0, done: 0, overdue: 0 } };
@@ -192,6 +207,15 @@ describe("strip", () => {
     expect(button("Вернуть в работу")).toBeNull();
   });
 
+  it("no actions until the stage is known", async () => {
+    pipelinesPending = true;
+    projects = [WON];
+    open();
+    await strip();
+    expect(button("Создать проект")).toBeNull();
+    expect(button("Вернуть в работу")).toBeNull();
+  });
+
   it("the pool preview does not ask for projects", async () => {
     lead = { ...lead, assigned_to: null, assignment_status: "pool" };
     open();
@@ -260,6 +284,29 @@ describe("offer after a move to a pilot stage", () => {
     await waitFor(() => expect(lead.stage_id).toBe("new"));
     expect(offer()).toBeNull();
     await moveTo("Пилотный проект");
+    expect(await screen.findByRole("dialog", { name: "Создать проект" })).toBeInTheDocument();
+  });
+
+  it("comes after a move to a pilot stage of another pipeline", async () => {
+    open();
+    await loaded();
+    await userEvent.click(button("другая воронка")!);
+    expect(await screen.findByRole("dialog", { name: "Создать проект" })).toBeInTheDocument();
+  });
+
+  it("waits for the call outcome window", async () => {
+    open();
+    await loaded();
+    h.call = true;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    h.call = false;
+    expect(await screen.findByRole("dialog", { name: "Как прошёл звонок?" })).toBeInTheDocument();
+    const before = asked("/leads/l1/projects");
+    await userEvent.click(button("другая воронка")!);
+    await waitFor(() => expect(asked("/leads/l1/projects")).toBeGreaterThan(before));
+    await act(async () => {});
+    expect(offer()).toBeNull();
+    await userEvent.keyboard("{Escape}");
     expect(await screen.findByRole("dialog", { name: "Создать проект" })).toBeInTheDocument();
   });
 

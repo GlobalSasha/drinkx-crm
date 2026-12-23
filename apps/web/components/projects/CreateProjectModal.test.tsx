@@ -21,17 +21,20 @@ const stage = (id: string, name: string, position: number) =>
 const STAGES = [stage("new", "Первый контакт", 0), stage("pilot", "Пилотный проект", 5), stage("deal", "Договор", 8)];
 const onClose = vi.fn();
 
+let rerender: (stageId: string) => void;
 async function open(stageId = "new", stages = STAGES) {
   h.get.mockResolvedValue([{ id: "pipe", name: "Продажи", stages }]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const modal = (stage_id: string) => (
     <QueryClientProvider client={client}>
       <CreateProjectModal
-        lead={{ id: "l1", company_name: "Ромашка", pipeline_id: "pipe", stage_id: stageId }}
+        lead={{ id: "l1", company_name: "Ромашка", pipeline_id: "pipe", stage_id }}
         onClose={onClose}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(modal(stageId));
+  rerender = (next) => view.rerender(modal(next));
   await screen.findByLabelText("Название");
   await waitFor(() => expect(client.isFetching()).toBe(0));
 }
@@ -96,10 +99,10 @@ it("gate refusal: with a reason the lead moves first, then the project is create
   expect(h.push).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Название")).toHaveValue("Пилот · Ромашка 2");
 
-  await click("Перевести без проверки");
+  await click("Перевести и создать");
   expect(h.post).toHaveBeenCalledTimes(1);
   await userEvent.type(screen.getByLabelText(REASON), "ЛПР в отпуске");
-  await click("Перевести без проверки");
+  await click("Перевести и создать");
   await waitFor(() => expect(h.push).toHaveBeenCalledWith("/projects/p9"));
   expect(h.post.mock.calls.slice(1)).toEqual([
     ["/leads/l1/move-stage", { stage_id: "pilot", gate_skipped: true, skip_reason: "ЛПР в отпуске" }],
@@ -125,7 +128,7 @@ it("a hard refusal leaves only creating without the move", async () => {
   await click("Создать проект");
   expect(await screen.findByRole("button", { name: "Создать, не переводя лид" })).toBeInTheDocument();
   expect(screen.queryByLabelText(REASON)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Перевести без проверки" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Перевести и создать" })).toBeNull();
 });
 
 it("if the lead moved but creating failed, a retry only creates", async () => {
@@ -136,7 +139,7 @@ it("if the lead moved but creating failed, a retry only creates", async () => {
   await open();
   await click("Создать проект");
   await userEvent.type(await screen.findByLabelText(REASON), "ЛПР в отпуске");
-  await click("Перевести без проверки");
+  await click("Перевести и создать");
   expect(await screen.findByText(/Не удалось сохранить/)).toBeInTheDocument();
   expect(screen.getByText("Лид уже на этапе «Пилотный проект»")).toBeInTheDocument();
   await click("Создать проект");
@@ -152,4 +155,21 @@ it("a conflict is shown in the server's words", async () => {
   await click("Создать проект");
   expect(await screen.findByText("У лида уже есть незавершённый проект")).toBeInTheDocument();
   expect(screen.queryByText(/не проходит проверку/)).toBeNull();
+});
+
+it("if the lead moved but the reply was lost, the refusal goes away", async () => {
+  h.post.mockRejectedValueOnce(gate()).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await open();
+  await click("Создать проект");
+  await userEvent.type(await screen.findByLabelText(REASON), "ЛПР в отпуске");
+  await click("Перевести и создать");
+  await screen.findByText(/Не удалось сохранить/);
+  // Карточка перечиталась: лид уже на пилоте.
+  rerender("pilot");
+  expect(screen.queryByText(/не проходит проверку/)).toBeNull();
+  expect(screen.queryByLabelText(REASON)).toBeNull();
+  await click("Создать проект");
+  expect(h.post).toHaveBeenLastCalledWith("/leads/l1/projects", {
+    name: "Пилот · Ромашка", planned_start: null, move_to_pilot: false,
+  });
 });

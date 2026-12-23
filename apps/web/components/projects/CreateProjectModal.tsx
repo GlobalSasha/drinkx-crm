@@ -55,7 +55,9 @@ export function CreateProjectModal({ lead, offer = false, onClose }: Props) {
 
   const stages = pipelines?.find((p) => p.id === lead.pipeline_id)?.stages ?? [];
   const pilot = movedTo ? null : pilotAhead(stages, lead.stage_id);
-  const refused = violations.length > 0;
+  // Переводить больше некуда — отказ уже не в силе (ответ на переход потерялся,
+  // а лид перечитался на новом этапе).
+  const refused = pilot !== null && violations.length > 0;
   const canSkip = refused && !violations.some((v) => v.hard);
 
   async function submit(moveLead: boolean) {
@@ -135,7 +137,7 @@ export function CreateProjectModal({ lead, offer = false, onClose }: Props) {
             </label>
           )}
           <GateRefusal
-            violations={violations}
+            violations={refused ? violations : []}
             reason={skipReason}
             onReason={(value) => {
               setSkipReason(value);
@@ -150,7 +152,7 @@ export function CreateProjectModal({ lead, offer = false, onClose }: Props) {
             <Button type="submit" className={TOUCH} disabled={busy}>
               {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
               {canSkip
-                ? "Перевести без проверки"
+                ? "Перевести и создать"
                 : refused
                   ? "Создать, не переводя лид"
                   : "Создать проект"}

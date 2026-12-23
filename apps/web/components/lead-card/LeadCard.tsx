@@ -286,6 +286,8 @@ function EditableLeadCard({ leadId }: Props) {
   const isLost = !!displayStage?.is_lost;
   const closedAt = isWon ? lead.won_at : isLost ? lead.lost_at : null;
   const isClosed = isWon || isLost;
+  // Пока этап не известен, лид может оказаться закрытым.
+  const projectsAllowed = !isClosed && (!!currentStage || !lead.stage_id);
   const canManage = canManageLead(me, lead);
   const ownerUser = usersQuery.data?.items.find((u) => u.id === lead.assigned_to);
   const ownerName = ownerUser?.name || ownerUser?.email || "ответственный";
@@ -336,7 +338,7 @@ function EditableLeadCard({ leadId }: Props) {
             onDelete={() => setDeleteOpen(true)}
             onStageSelect={handleStageSelect}
             onCreateProject={
-              projects.data && !hasLiveProject && !isClosed
+              projects.data && !hasLiveProject && projectsAllowed
                 ? () => setProjectDialog("create")
                 : undefined
             }
@@ -375,7 +377,7 @@ function EditableLeadCard({ leadId }: Props) {
       {/* Body — two columns: info (left, always visible) + activity (right, tabbed) */}
       {/* AppShell already provides the <main> landmark; this is a content wrapper. */}
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6">
-        <ProjectStrip leadId={lead.id} canManage={canManage} leadClosed={isClosed} />
+        <ProjectStrip leadId={lead.id} canManage={canManage && projectsAllowed} />
         {/* On md+ the tab strip takes its own row over the right column, so
             the first left card lines up with the top of the tab content. */}
         {!canManage && (
@@ -390,6 +392,7 @@ function EditableLeadCard({ leadId }: Props) {
               lead={lead}
               onOpenTab={(t) => setActiveTab(t as TabKey)}
               readOnly={!canManage}
+              onPipelineMoved={(stage) => void offerProject(stage)}
             />
           </div>
 
@@ -539,7 +542,8 @@ function EditableLeadCard({ leadId }: Props) {
       {/* Предложение ждёт, пока закроются остальные окна. */}
       {(projectDialog === "create" ||
         (projectDialog === "offer" &&
-          !gateTarget && !lostStage && !transferOpen && !dupOpen && !deleteOpen && !pendingHref)) && (
+          !gateTarget && !lostStage && !transferOpen && !dupOpen && !deleteOpen && !pendingHref &&
+          !callOutcomeOpen)) && (
         <CreateProjectModal
           lead={lead}
           offer={projectDialog === "offer"}

@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut } from "@/lib/types";
+import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut, type Stage } from "@/lib/types";
 import { useUpdateDealFields } from "@/lib/hooks/use-lead-v2";
 import { useUpdateLead } from "@/lib/hooks/use-lead";
 import { useProducts } from "@/lib/hooks/use-products";
@@ -58,6 +58,8 @@ interface Props {
   lead: LeadOut;
   /** Участник лида: поля не правятся, правит ответственный. */
   readOnly?: boolean;
+  /** Лид перенесён в другую воронку, на этот этап. */
+  onPipelineMoved?: (stage: Stage) => void;
 }
 
 const PRIORITY_OPTIONS = ["A", "B", "C", "D"] as const;
@@ -88,7 +90,7 @@ function formatRub(value: number | string | null | undefined): string {
   );
 }
 
-export function LeadInfoBlock({ lead, readOnly = false }: Props) {
+export function LeadInfoBlock({ lead, readOnly = false, onPipelineMoved }: Props) {
   const updateLead = useUpdateLead(lead.id);
   const updateDeal = useUpdateDealFields(lead.id);
   const { data: me } = useMe();
@@ -396,6 +398,7 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           leadId={lead.id}
           currentPipelineId={lead.pipeline_id}
           onClose={() => setPipelineMoveOpen(false)}
+          onSuccess={onPipelineMoved}
         />
       )}
     </Card>

@@ -11,13 +11,12 @@ import { ProjectStatusBadge } from "./ProjectList";
 
 interface Props {
   leadId: string;
-  /** Менять лид может ответственный и руководство; участник только смотрит. */
+  /** Лид открыт, и пользователь им управляет; участник только смотрит. */
   canManage: boolean;
-  leadClosed: boolean;
 }
 
 /** Проект лида под шапкой карточки. Завершённые — тихой строкой со ссылками. */
-export function ProjectStrip({ leadId, canManage, leadClosed }: Props) {
+export function ProjectStrip({ leadId, canManage }: Props) {
   const { data: projects, isError, isFetching, refetch } = useLeadProjects(leadId, true);
 
   if (!projects) {
@@ -50,7 +49,7 @@ export function ProjectStrip({ leadId, canManage, leadClosed }: Props) {
     >
       {live && <Live project={live} />}
       {finished.length > 0 && (
-        <Finished projects={finished} canResume={canManage && !leadClosed && !live} />
+        <Finished projects={finished} canResume={canManage && !live} />
       )}
     </section>
   );

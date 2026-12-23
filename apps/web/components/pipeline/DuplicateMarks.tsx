@@ -17,7 +17,14 @@ export function useDuplicateMark(leadId: string): DuplicateMark | undefined {
 }
 
 /** Маленькая метка «дубль» / «копия в базе» / «похож» на карточке. */
-export function DuplicateChip({ mark }: { mark: DuplicateMark }) {
+export function DuplicateChip({
+  mark,
+  fit = "full",
+}: {
+  mark: DuplicateMark;
+  /** Рядом метка проекта: подпись сжимается первой или остаётся один значок. */
+  fit?: "full" | "shrink" | "icon";
+}) {
   const strong = mark.kind !== "name";
   const title =
     (mark.kind === "pool" ? "В общей базе есть копия: " : "Похоже на тот же клиент: ") +
@@ -25,15 +32,18 @@ export function DuplicateChip({ mark }: { mark: DuplicateMark }) {
   return (
     <span
       title={title}
-      className={`shrink-0 inline-flex items-center gap-1 rounded px-1.5 text-xs font-semibold leading-4 ${
+      style={{ flexShrink: fit === "shrink" ? 99999 : 0 }}
+      className={`min-w-0 inline-flex items-center gap-1 rounded px-1.5 text-xs font-semibold leading-4 ${
         strong
           ? "bg-brand-soft text-brand-accent-text"
           : "border border-brand-accent/30 text-brand-accent-text"
       }`}
     >
-      <Copy size={10} aria-hidden />
-      {MARK_LABEL[mark.kind]}
-      {mark.partners.length > 1 && mark.kind !== "pool" ? ` ×${mark.partners.length + 1}` : ""}
+      <Copy size={10} className="shrink-0" aria-hidden />
+      <span className={fit === "icon" ? "sr-only" : "truncate"}>
+        {MARK_LABEL[mark.kind]}
+        {mark.partners.length > 1 && mark.kind !== "pool" ? ` ×${mark.partners.length + 1}` : ""}
+      </span>
     </span>
   );
 }

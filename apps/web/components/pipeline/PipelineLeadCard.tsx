@@ -3,7 +3,7 @@ import { memo } from "react";
 import { useRouter } from "next/navigation";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Bell, ClipboardList, Globe, Star } from "lucide-react";
+import { Bell, ClipboardList, Globe, Star, UserPlus } from "lucide-react";
 import type { LeadListItem } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { segmentShortLabel } from "@/lib/i18n";
@@ -73,11 +73,18 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
   // mostly defensive against future schema changes.
   const dateIso = lead.assigned_at ?? lead.created_at;
   const dateLabel = dateIso ? formatDDMMYY(dateIso) : "";
-  // Метка проекта длинная: сегмент ей уступает, а рядом с другими метками и
-  // счётчиками уступает и дата.
-  const showDate =
-    !projectMark ||
-    !(isParticipantOnly || dupMark || lead.open_tasks_count > 0 || lead.open_followups_count > 0);
+  // Метка проекта длинная, и день в ней должен читаться. Дата ей уступает
+  // всегда, сегмент — если рядом есть что-то ещё, а когда соседей двое и
+  // больше, «участник» и дубль остаются значками.
+  const neighbours = [
+    isParticipantOnly,
+    !!dupMark,
+    lead.open_tasks_count > 0 || lead.open_followups_count > 0,
+  ].filter(Boolean).length;
+  const compact = !!projectMark && neighbours > 1;
+  // Рядом с меткой проекта подпись сжимается раньше неё. Число большое, чтобы
+  // метка не теряла и доли пикселя: из-за них появляется многоточие.
+  const yields = projectMark ? { flexShrink: 99999 } : undefined;
 
   return (
     <div
@@ -90,7 +97,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
       aria-label={`Открыть лид ${lead.company_name}`}
       onClick={() => router.push(`/leads/${lead.id}`)}
       onKeyDown={handleKey}
-      className={`font-sans bg-white border ${dupMark ? "border-brand-accent/50" : "border-brand-border"} rounded-md p-3 h-24 flex flex-col justify-between cursor-pointer select-none transition-[opacity,border-color] duration-150 hover:border-brand-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg`}
+      className={`font-sans bg-white border ${dupMark ? "border-brand-accent/50" : "border-brand-border"} rounded-md p-3 h-24 shrink-0 flex flex-col justify-between cursor-pointer select-none transition-[opacity,border-color] duration-150 hover:border-brand-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg`}
     >
       {/* Row 1 — company name (bold, single line). Sprint 3.6 G7:
           attribution Globe icon for form-sourced leads — operationally
@@ -128,22 +135,33 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
 
       {/* Row 3 — bottom info bar */}
       <div className="flex items-center gap-1.5 text-xs text-brand-muted">
-        {lead.segment && !projectMark && (
-          <Badge className="min-w-0 max-w-24" title={lead.segment}>
+        {lead.segment && !(projectMark && neighbours > 0) && (
+          <Badge className="min-w-0 max-w-24" style={yields} title={lead.segment}>
             <span className="truncate">{segmentShortLabel(lead.segment)}</span>
           </Badge>
         )}
-        {isParticipantOnly && (
+        {isParticipantOnly && compact && (
+          <span
+            role="img"
+            aria-label="Вы участник этого лида"
+            title="Вы участник этого лида"
+            className="inline-flex shrink-0 text-brand-accent-text"
+          >
+            <UserPlus size={12} aria-hidden />
+          </span>
+        )}
+        {isParticipantOnly && !compact && (
           <Badge
             variant="accent"
-            className="shrink-0"
+            className={projectMark ? "min-w-0" : "shrink-0"}
+            style={yields}
             title="Вы участник этого лида"
           >
-            участник
+            <span className="truncate">участник</span>
           </Badge>
         )}
         {projectMark && <ProjectChipLink mark={projectMark} />}
-        {dupMark && <DuplicateChip mark={dupMark} />}
+        {dupMark && <DuplicateChip mark={dupMark} fit={compact ? "icon" : projectMark ? "shrink" : "full"} />}
         {lead.open_tasks_count > 0 && (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
@@ -162,7 +180,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
             {lead.open_followups_count}
           </span>
         )}
-        {showDate && (
+        {!projectMark && (
           <span className="ml-auto tabular-nums shrink-0">{dateLabel}</span>
         )}
       </div>
