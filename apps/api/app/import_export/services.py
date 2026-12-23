@@ -7,11 +7,12 @@ Confirm/apply uses the same pattern as Sprint 1.4 daily-plan regenerate
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.import_export.mapper import apply_mapping
@@ -33,6 +34,10 @@ class ImportJobNotFound(Exception):
 
 class ImportJobBadState(Exception):
     """Raised when a transition isn't legal from the current status."""
+
+
+class ImportQueueUnavailable(Exception):
+    """Задание не удалось поставить в очередь — импорт не начался."""
 
 
 class ExportJobNotFound(Exception):
@@ -208,19 +213,38 @@ async def request_apply(
     actor,
 ) -> ImportJob:
     """Flip the job into status='running' and dispatch the Celery task.
-    The task itself owns the per-row create/error accounting."""
-    job = await get_job(session, job_id=job_id, actor=actor)
-    if job.status != ImportJobStatus.previewed.value:
+    The task itself owns the per-row create/error accounting.
+
+    Прерванное задание запускается этим же вызовом: worker продолжит с
+    `processed`, уже обработанные строки не повторятся."""
+    await get_job(session, job_id=job_id, actor=actor)
+    # Под блокировкой: два нажатия подряд не должны запустить импорт дважды.
+    job = (
+        await session.execute(
+            select(ImportJob)
+            .where(ImportJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if job is None:
+        raise ImportJobNotFound(str(job_id))
+    if job.status != ImportJobStatus.previewed.value and not job.resumable:
         raise ImportJobBadState(
             f"apply illegal in status={job.status}"
         )
+    previous = {
+        "status": job.status,
+        "error_summary": job.error_summary,
+        "finished_at": job.finished_at,
+    }
     job.status = ImportJobStatus.running.value
+    job.error_summary = None
+    job.finished_at = None
+    job.progress_at = datetime.now(tz=timezone.utc)
     await session.commit()
     await session.refresh(job)
 
-    # Dispatch best-effort — Redis hiccup at request time should not
-    # surface a 5xx if the row is already saved. Both tasks are
-    # idempotent via the status guard inside their _run helpers.
     diff = job.diff_json or {}
     is_bulk_update = (
         isinstance(diff, dict) and diff.get("type") == "bulk_update"
@@ -240,7 +264,60 @@ async def request_apply(
             job_id=str(job.id),
             error=str(exc)[:200],
         )
+        # Возвращаем прежнее состояние и говорим об этом: раньше ошибка
+        # глоталась, и окно импорта вечно показывало «выполняется».
+        await session.execute(
+            update(ImportJob)
+            .where(
+                ImportJob.id == job.id,
+                ImportJob.status == ImportJobStatus.running.value,
+                ImportJob.processed == job.processed,
+            )
+            .values(**previous)
+        )
+        await session.commit()
+        raise ImportQueueUnavailable(str(job_id)) from exc
     return job
+
+
+# Строка импорта обрабатывается за доли секунды, поэтому пять минут без
+# движения означают, что worker умер или до задания не дошла очередь.
+STUCK_IMPORT_TIMEOUT = timedelta(minutes=5)
+
+
+async def expire_stuck_imports(session: AsyncSession) -> int:
+    """Закрыть задания, которые числятся `running`, но не двигаются.
+
+    Задание становится `failed`, и человек видит кнопку «Продолжить».
+    Если worker на самом деле жив, он заметит смену статуса перед
+    следующей строкой и остановится (`jobs._claim_import_row`). Строку,
+    которую worker обрабатывает прямо сейчас, пропускаем: она под замком.
+    """
+    now = datetime.now(tz=timezone.utc)
+    jobs = (
+        await session.execute(
+            select(ImportJob)
+            .where(
+                ImportJob.status == ImportJobStatus.running.value,
+                func.coalesce(ImportJob.progress_at, ImportJob.created_at)
+                < now - STUCK_IMPORT_TIMEOUT,
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).scalars().all()
+    for job in jobs:
+        # Все строки обработаны, worker не успел только поставить итог.
+        done = job.processed >= job.total_rows and job.failed == 0
+        job.status = (
+            ImportJobStatus.succeeded.value if done else ImportJobStatus.failed.value
+        )
+        if job.processed < job.total_rows:
+            job.error_summary = (
+                f"Импорт прервался: обработано {job.processed} из {job.total_rows} строк"
+            )
+        job.finished_at = now
+        log.warning("import.stuck_expired", job_id=str(job.id), processed=job.processed)
+    return len(jobs)
 
 
 # ---------------------------------------------------------------------------

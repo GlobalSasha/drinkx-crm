@@ -337,6 +337,11 @@ async def apply_job(
         job = await svc.request_apply(db, job_id=job_id, actor=user)
     except svc.ImportJobNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
+    except svc.ImportQueueUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Не удалось запустить импорт. Попробуйте ещё раз через минуту.",
+        )
     except svc.ImportJobBadState as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)

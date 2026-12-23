@@ -161,69 +161,111 @@ async def _fresh_session():
 
 
 # ===========================================================================
-# Q-1 (P1, ARCH-JOB-01 — ожидается нарушение). Повтор bulk_import_run
-# на задании в running заводит карточки второй раз.
+# Q-1 (P1, ARCH-JOB-01). Повторный запуск bulk_import_run на задании в
+# running. БЫЛО: строки применялись заново, карточки задваивались (F-7).
+# СТАЛО: worker продолжает с `processed`.
 # ===========================================================================
 
-@skip_no_pg
-@pytest.mark.asyncio
-async def test_q1_repeat_bulk_import_on_running_duplicates_leads(db):
+def _import_job(ws, owner, names, **over):
+    from app.import_export.models import ImportJob
+
+    fields = dict(
+        workspace_id=ws.id, user_id=owner.id, status="running", format="csv",
+        source_filename="q.csv", total_rows=len(names),
+        processed=0, succeeded=0, failed=0,
+        diff_json={"mapped_rows": [{"company_name": n} for n in names]},
+    )
+    return ImportJob(**(fields | over))
+
+
+async def _lead_names(db, ws_id):
     from sqlalchemy import select
 
-    from app.import_export.models import ImportJob
     from app.leads.models import Lead
 
-    ws = await _workspace(db, "Q1")
+    return sorted(
+        (
+            await db.execute(select(Lead.company_name).where(Lead.workspace_id == ws_id))
+        ).scalars().all()
+    )
+
+
+async def _import_setup(db, name):
+    ws = await _workspace(db, name)
     await _default_pipeline(db, ws)
     owner = await _user(db, ws.id, "Owner")
     await db.commit()
+    return ws, owner
 
-    job = ImportJob(
-        workspace_id=ws.id,
-        user_id=owner.id,
-        status="running",
-        format="csv",
-        source_filename="q1.csv",
-        total_rows=2,
-        processed=2,
-        succeeded=2,
-        failed=0,
-        diff_json={
-            "mapped_rows": [
-                {"company_name": "Ромашка"},
-                {"company_name": "Василёк"},
-            ]
-        },
-    )
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q1_repeat_continues_from_processed_without_duplicates(db):
+    ws, owner = await _import_setup(db, "Q1")
+    await _lead(db, ws.id, "Ромашка", owner.id)
+    job = _import_job(ws, owner, ["Ромашка", "Василёк"], processed=1, succeeded=1)
     db.add(job)
     await db.commit()
 
-    # Задача дёрнута второй раз (человек нажал «применить» ещё раз,
-    # либо это повторная доставка того же сообщения) — охранник
-    # (`jobs.py:1118-1121`) пускает статус `running`.
-    result = await run_import_worker(db, job.id)
+    await run_import_worker(db, job.id)
 
-    # Ожидаемое по контракту: повторный запуск должен либо ничего не
-    # делать (задание уже применено), либо продолжить с того места,
-    # где остановился курсор. Кода, который бы это обеспечивал, нет —
-    # F-7: строки применяются заново, счётчики наращиваются поверх.
-    leads = (
-        await db.execute(
-            select(Lead.company_name).where(
-                Lead.workspace_id == ws.id,
-                Lead.company_name.in_(["Ромашка", "Василёк"]),
-            )
-        )
-    ).scalars().all()
-    assert sorted(leads) == ["Василёк", "Ромашка"], "повтор не завёл карточки второй раз"
-
+    assert await _lead_names(db, ws.id) == ["Василёк", "Ромашка"]
     await db.refresh(job)
-    assert (job.succeeded, job.processed) == (4, 4), "счётчики не наросли поверх старых"
-    assert job.status == "succeeded"
-    # Возврат воркера — это уже наросшее состояние job (кумулятивное), а
-    # не «сколько сделала именно эта попытка»: тот же симптом F-7 виден
-    # и в форме ответа задачи, не только в таблице.
-    assert result["succeeded"] == 4
+    assert (job.status, job.succeeded, job.processed) == ("succeeded", 2, 2)
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q1_fully_processed_job_creates_nothing(db):
+    ws, owner = await _import_setup(db, "Q1-full")
+    job = _import_job(ws, owner, ["Ромашка"], processed=1, succeeded=1)
+    db.add(job)
+    await db.commit()
+
+    await run_import_worker(db, job.id)
+
+    assert await _lead_names(db, ws.id) == []
+    await db.refresh(job)
+    assert (job.status, job.succeeded, job.processed) == ("succeeded", 1, 1)
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q1_two_workers_at_once_do_not_duplicate(db):
+    """Настоящая гонка: два worker'а на разных соединениях."""
+    from app.import_export.models import ImportJob
+
+    ws, owner = await _import_setup(db, "Q1-race")
+    names = [f"Компания {i}" for i in range(8)]
+    job = _import_job(ws, owner, names)
+    db.add(job)
+    await db.commit()
+    job_id, ws_id = job.id, ws.id
+
+    from app.scheduled import jobs as jobs_mod
+    from tests.conftest import _test_session_factory
+
+    class _Engine:
+        async def dispose(self):
+            return None
+
+    orig = jobs_mod._build_task_engine_and_factory
+    jobs_mod._build_task_engine_and_factory = lambda: (_Engine(), _test_session_factory)
+    try:
+        results = await asyncio.gather(
+            jobs_mod._run_bulk_import(job_id), jobs_mod._run_bulk_import(job_id)
+        )
+    finally:
+        jobs_mod._build_task_engine_and_factory = orig
+    assert not [r for r in results if "error" in r], results
+
+    other = await _fresh_session()
+    try:
+        assert await _lead_names(other, ws_id) == names
+        stored = await other.get(ImportJob, job_id)
+        assert (stored.status, stored.processed, stored.succeeded) == ("succeeded", 8, 8)
+    finally:
+        await other.close()
 
 
 @skip_no_pg
@@ -810,98 +852,165 @@ async def test_q12_bonus_add_contact_op_maps_contact_field_names(db):
 
 
 # ===========================================================================
-# Q-3 (P2, ARCH-JOB-02 — ожидается нарушение). Обрыв bulk_import_run
-# посередине оставляет задание в `running` навсегда и без пути назад.
+# Q-3 (P2, ARCH-JOB-02). Обрыв импорта посередине. БЫЛО: задание навсегда
+# оставалось в `running`, `/apply` отвечал 409, а строка обрыва терялась.
+# СТАЛО: сторож закрывает задание, `/apply` продолжает с той же строки.
 # ===========================================================================
+
+async def _age_progress(db, job, minutes):
+    job.progress_at = datetime.now(tz=timezone.utc) - timedelta(minutes=minutes)
+    await db.commit()
+
+
+async def _run_dying_on_second_row(db, job_id, exc):
+    from app.import_export import validators as validators_mod
+
+    real = validators_mod.validate_row
+    calls = {"n": 0}
+
+    def dying(row):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise exc
+        return real(row)
+
+    validators_mod.validate_row = dying
+    try:
+        return await run_import_worker(db, job_id)
+    finally:
+        validators_mod.validate_row = real
+
 
 @skip_no_pg
 @pytest.mark.asyncio
-async def test_q3_bulk_import_interrupted_mid_run_leaves_job_stuck(db, no_queue):
-    from sqlalchemy import select
-
+async def test_q3_interrupted_import_is_closed_and_continues(db, no_queue):
     from app.import_export import services as import_svc
-    from app.import_export import validators as validators_mod
-    from app.import_export.models import ImportJob
-    from app.leads.models import Lead
 
-    ws = await _workspace(db, "Q3")
-    await _default_pipeline(db, ws)
-    owner = await _user(db, ws.id, "Owner")
+    ws, owner = await _import_setup(db, "Q3")
+    names = ["А первая", "Б вторая", "В третья", "Г четвёртая"]
+    job = _import_job(ws, owner, names, status="previewed")
+    db.add(job)
+    await db.commit()
+    path = f"/api/import/jobs/{job.id}/apply"
+
+    assert (await call(db, owner, "POST", path)).status_code == 202
+    with pytest.raises(KeyboardInterrupt):
+        await _run_dying_on_second_row(db, job.id, KeyboardInterrupt())
+
+    await db.refresh(job)
+    assert (job.status, job.processed) == ("running", 1), "строка обрыва не засчитана"
+    # Пока сторож не признал импорт мёртвым, второй запуск невозможен.
+    assert (await call(db, owner, "POST", path)).status_code == 409
+
+    await _age_progress(db, job, 1)
+    assert await import_svc.expire_stuck_imports(db) == 0, "свежий импорт не трогаем"
+    await _age_progress(db, job, 6)
+    assert await import_svc.expire_stuck_imports(db) == 1
+    await db.commit()
+    await db.refresh(job)
+    assert job.status == "failed" and "1 из 4" in job.error_summary
+
+    r = await call(db, owner, "POST", path)
+    assert r.status_code == 202 and r.json()["error_summary"] is None
+    assert len(no_queue) == 2
+    await run_import_worker(db, job.id)
+
+    await db.refresh(job)
+    assert (job.status, job.processed, job.succeeded) == ("succeeded", 4, 4)
+    assert await _lead_names(db, ws.id) == names
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q3_time_limit_closes_job_at_once_and_keeps_the_row(db):
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    ws, owner = await _import_setup(db, "Q3-limit")
+    job = _import_job(ws, owner, ["Первая", "Вторая", "Третья"])
+    db.add(job)
     await db.commit()
 
-    job = ImportJob(
-        workspace_id=ws.id, user_id=owner.id, status="previewed", format="csv",
-        source_filename="q3.csv", total_rows=4, processed=0, succeeded=0, failed=0,
-        diff_json={
-            "mapped_rows": [
-                {"company_name": "Первая"},
-                {"company_name": "Вторая — тут обрыв"},
-                {"company_name": "Третья"},
-                {"company_name": "Четвёртая"},
-            ]
-        },
+    await _run_dying_on_second_row(db, job.id, SoftTimeLimitExceeded())
+
+    await db.refresh(job)
+    assert (job.status, job.processed, job.failed) == ("failed", 1, 0)
+    assert job.resumable
+
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q3_finished_with_errors_is_not_resumable(db, no_queue):
+    ws, owner = await _import_setup(db, "Q3-done")
+    job = _import_job(
+        ws, owner, ["Первая", "Вторая"], status="failed", processed=2, succeeded=1, failed=1
     )
     db.add(job)
     await db.commit()
 
-    # `/apply` в реальности переводит в running ДО постановки задачи —
-    # воспроизводим тот же порядок напрямую.
-    await import_svc.request_apply(db, job_id=job.id, actor=owner)
-    assert no_queue, "apply должен был поставить задачу"
+    r = await call(db, owner, "POST", f"/api/import/jobs/{job.id}/apply")
+    assert r.status_code == 409
+    assert no_queue == []
 
-    real_validate_row = validators_mod.validate_row
-    call_count = {"n": 0}
 
-    def _validate_row_that_dies_on_second_row(row):
-        call_count["n"] += 1
-        if call_count["n"] == 2:
-            # BaseException, а не Exception — мимо `except Exception` в
-            # `_run_bulk_import`, как SIGKILL/`SoftTimeLimitExceeded`
-            # проходит мимо прикладного `try`. Сценарий из документа:
-            # «ядро на 2-й из 4 строк бросает исключение мимо except Exception».
-            raise KeyboardInterrupt("симуляция жёсткого обрыва")
-        return real_validate_row(row)
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_f1_queue_failure_is_reported_and_apply_can_be_retried(db, monkeypatch):
+    """БЫЛО: очередь недоступна — ответ 202 и вечное «выполняется» (F-1)."""
+    from app.scheduled.celery_app import celery_app
 
-    # `_run_bulk_import` делает `from app.import_export.validators import
-    # validate_row` ЛОКАЛЬНО при каждом вызове — патчить нужно исходный
-    # модуль, а не `app.scheduled.jobs` (там своего атрибута нет).
-    validators_mod.validate_row = _validate_row_that_dies_on_second_row
-    try:
-        with pytest.raises(KeyboardInterrupt):
-            await run_import_worker(db, job.id)
-    finally:
-        validators_mod.validate_row = real_validate_row
+    ws, owner = await _import_setup(db, "F1")
+    job = _import_job(ws, owner, ["Первая"], status="previewed")
+    db.add(job)
+    await db.commit()
+    path = f"/api/import/jobs/{job.id}/apply"
 
+    def broken(*a, **kw):
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr(celery_app, "send_task", broken)
+    r = await call(db, owner, "POST", path)
+    assert r.status_code == 503 and "Не удалось запустить импорт" in r.json()["detail"]
     await db.refresh(job)
-    # Первая строка прошла целиком (succeeded, processed=1, commit).
-    # Вторая: `validate_row` бросает мимо `except Exception` ДО того, как
-    # для неё создан Lead — но `finally: job.processed += 1; commit()`
-    # выполняется даже при пробросе BaseException, так что счётчик
-    # обработанных строк успевает вырасти до 2, а `succeeded`/`failed`
-    # для второй строки — нет (это честная фиксация того, что есть, а
-    # не подгонка): processed опережает succeeded+failed после обрыва.
-    assert job.processed == 2
-    assert job.succeeded == 1
-    assert job.failed == 0
-    # Ожидаемое по контракту: обрыв должен оставлять статус, который
-    # можно продолжить или перезапустить. Сейчас — тупик: status
-    # остаётся тем, что выставил `/apply` (running), терминальный
-    # переход (`succeeded`/`failed`) в конце функции не выполнился.
-    assert job.status == "running", "задание зависло в running — обрыв не оставляет честный статус"
+    assert job.status == "previewed"
 
-    created = (
-        await db.execute(
-            select(Lead.company_name).where(Lead.workspace_id == ws.id)
-        )
-    ).scalars().all()
-    assert created == ["Первая"], "только первая строка успела примениться"
+    monkeypatch.setattr(celery_app, "send_task", lambda *a, **kw: None)
+    assert (await call(db, owner, "POST", path)).status_code == 202
 
-    # Из UI выйти из этого состояния нельзя: `/apply` требует `previewed`.
-    r = await call(db, owner, "POST", f"/api/import/jobs/{job.id}/apply", raise_errors=False)
-    assert r.status_code == 409, (
-        "ожидаемое по контракту: должен быть путь возобновления/перезапуска — "
-        "сейчас 409 и тупик (F-1/F-7)"
+
+@skip_no_pg
+@pytest.mark.asyncio
+async def test_q3_bulk_update_continues_from_processed(db, monkeypatch):
+    from app.import_export import diff_engine
+    from app.import_export.diff_engine import DiffItem, diff_to_jsonable
+
+    ws, owner = await _import_setup(db, "Q3-bulk")
+    items = [
+        DiffItem(action="create", company_name=n, lead_id=None, changes=[], error=None)
+        for n in ("Первая", "Вторая", "Третья")
+    ]
+    job = _import_job(
+        ws, owner, ["Первая", "Вторая", "Третья"], processed=2, succeeded=2,
+        format="bulk_update_yaml",
+        diff_json={"type": "bulk_update", "items": diff_to_jsonable(items)},
     )
+    db.add(job)
+    await db.commit()
+
+    applied = []
+
+    async def record(session, *, item, **kw):
+        applied.append(item.company_name)
+        return True
+
+    monkeypatch.setattr(diff_engine, "apply_diff_item", record)
+    from app.scheduled import jobs as jobs_mod
+
+    monkeypatch.setattr(jobs_mod, "_run_bulk_import", jobs_mod._run_bulk_update)
+    await run_import_worker(db, job.id)
+
+    assert applied == ["Третья"]
+    await db.refresh(job)
+    assert (job.status, job.processed, job.succeeded) == ("succeeded", 3, 3)
 
 
 # ===========================================================================

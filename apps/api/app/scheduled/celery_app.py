@@ -94,6 +94,12 @@ celery_app.conf.beat_schedule = {
         "task": "app.scheduled.jobs.expire_stuck_enrichment_runs",
         "schedule": crontab(minute="*/5"),
     },
+    "expire-stuck-imports": {
+        # Прерванный импорт перестаёт числиться «выполняется» и его можно
+        # продолжить (порог — STUCK_IMPORT_TIMEOUT).
+        "task": "app.scheduled.jobs.expire_stuck_imports",
+        "schedule": crontab(minute="*/5"),
+    },
     "recompute-lead-rotting": {
         # Флаги застоя лидов (is_rotting_*) — виджет «Устаревает» на /today,
         # метка на карточке. Правила: app.leads.rotting.

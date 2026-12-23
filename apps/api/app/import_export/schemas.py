@@ -30,6 +30,8 @@ class ImportJobOut(BaseModel):
     diff_json: dict[str, Any] | None
     created_at: datetime
     finished_at: datetime | None
+    # Оборвался на середине — `/apply` продолжит с места остановки.
+    resumable: bool = False
 
 
 class ImportErrorOut(BaseModel):
