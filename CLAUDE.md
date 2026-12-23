@@ -75,7 +75,7 @@ CLAUDE.md      # this file
   `index-soft-full.html` for the pattern)
 - Mobile-first responsive — desktop-only is not acceptable
 - Маршруты — по `apps/web/app/(app)/`, а не по плану IA: `/today`, `/triage`,
-  `/incoming`, `/pipeline`, `/leads/[id]`, `/leads-pool`, `/forecast`, `/tasks`,
+  `/incoming`, `/pipeline`, `/projects`, `/leads/[id]`, `/leads-pool`, `/forecast`, `/tasks`,
   `/team`, `/companies`, `/client-folders`, `/automations`, `/forms`, `/knowledge`, `/audit`,
   `/guide`, `/settings`. Маршрутов `/inbox`, `/segments`, `/onboarding` нет
 - `/kp` и `/dealer-matrix` — разделы CRM с меню, внутри фрейм: готовые

@@ -142,3 +142,28 @@ describe("Руководство — версия руководителя", () 
     expect(pageText()).toContain("Как вести команду");
   });
 });
+
+describe("Руководство — проекты", () => {
+  afterEach(() => {
+    meMock.mockReset();
+    document.body.innerHTML = "";
+  });
+
+  it.each(["manager", "head"] as const)("%s: есть раздел и пункт в оглавлении", (role) => {
+    renderAs(role);
+    expect(document.querySelector("section#projects")).not.toBeNull();
+    expect(document.querySelector('a[href="#projects"]')).not.toBeNull();
+  });
+
+  it("говорит, что при незавершённом проекте передача не сбрасывает этап", () => {
+    renderAs("manager");
+    expect(pageText()).toContain("Пока у лида есть незавершённый проект, этап при передаче не меняется");
+  });
+
+  it("руководитель: лид с незавершённым проектом не застрял", () => {
+    renderAs("head");
+    expect(pageText()).toContain("Лиды на первом этапе воронки и с незавершённым проектом");
+    expect(pageText()).toContain("нет ни открытой задачи, ни незавершённого проекта");
+    expect(pageText()).toContain("не попадает в «Застряло», «Устаревает» и «Сделки без следующего шага»");
+  });
+});

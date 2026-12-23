@@ -56,6 +56,8 @@ MAX_NOTE = 5000
 MAX_URL = 2000
 MAX_LIST = 20
 MAX_ROWS = 100
+MIN_DATE = date(2020, 1, 1)
+MAX_DATE = date(2100, 12, 31)
 
 _HTTP_URL = re.compile(r"https?://[^\s/]\S*", re.IGNORECASE)
 
@@ -404,6 +406,7 @@ async def create_project(
     from app.leads.services import move_lead_stage
 
     name = required_text(name, "Название")
+    sane_date(planned_start)
     # Без блокировки закрытие лида и создание проекта одновременно оставили
     # бы у закрытого лида живой проект.
     await lock_lead(db, lead, actor)
@@ -446,6 +449,13 @@ def required_text(value: str | None, label: str, limit: int = MAX_TEXT) -> str:
     if text is None:
         raise ProjectInvalid(f"Заполните поле «{label}»")
     return text
+
+
+def sane_date(value: date | None) -> date | None:
+    """Опечатка в годе («0206») растянула бы общую шкалу на века."""
+    if value is not None and not MIN_DATE <= value <= MAX_DATE:
+        raise ProjectInvalid("Проверьте дату: год должен быть от 2020 до 2100")
+    return value
 
 
 def _equipment(item: dict) -> dict | None:
@@ -499,7 +509,7 @@ async def update_project(project: Project, data: dict[str, Any]) -> None:
     if "name" in data:
         values["name"] = required_text(data["name"], "Название")
     if "planned_start" in data:
-        values["planned_start"] = data["planned_start"]
+        values["planned_start"] = sane_date(data["planned_start"])
     if "started_on" in data:
         if project.status != "running":
             raise ProjectConflict("Пилот ещё не запущен")
@@ -507,7 +517,7 @@ async def update_project(project: Project, data: dict[str, Any]) -> None:
             raise ProjectInvalid("Укажите дату запуска")
         if data["started_on"] > msk_today():
             raise ProjectInvalid("Дата запуска не может быть в будущем")
-        values["started_on"] = data["started_on"]
+        values["started_on"] = sane_date(data["started_on"])
     for field, (clean, label) in _LISTS.items():
         if field in data:
             items = [item for item in map(clean, data[field]) if item is not None]
@@ -545,7 +555,7 @@ async def _child(db: AsyncSession, project: Project, model: Any, row_id: UUID, m
 
 
 def _apply_step(step: ProjectStep, data: dict[str, Any]) -> None:
-    values = {k: data[k] for k in ("starts_on", "ends_on") if k in data}
+    values = {k: sane_date(data[k]) for k in ("starts_on", "ends_on") if k in data}
     if "name" in data:
         values["name"] = required_text(data["name"], "Название этапа")
     if "responsible" in data:
@@ -582,6 +592,7 @@ async def delete_step(db: AsyncSession, project: Project, step_id: UUID) -> None
 
 def _apply_point(point: ProjectPoint, data: dict[str, Any]) -> None:
     values = {k: data[k] for k in ("status", "started_on") if k in data}
+    sane_date(values.get("started_on"))
     if "name" in data:
         values["name"] = required_text(data["name"], "Название точки")
     if "note" in data:

@@ -39,6 +39,11 @@ export function useMergeLeads(leadId: string) {
       qc.invalidateQueries({ queryKey: ["feed", leadId] });
       qc.invalidateQueries({ queryKey: ["lead-duplicates", leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
+      // Проекты дублей переехали в этот лид.
+      qc.invalidateQueries({ queryKey: ["project-marks"] });
+      qc.invalidateQueries({ queryKey: ["lead-projects", leadId] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["project"] });
     },
   });
 }
@@ -75,6 +80,10 @@ export function useMergePair() {
     onSuccess: (master, { masterId, duplicateId }) => {
       qc.setQueryData(["lead", masterId], master);
       qc.invalidateQueries({ queryKey: ["feed", masterId] });
+      qc.invalidateQueries({ queryKey: ["project-marks"] });
+      qc.invalidateQueries({ queryKey: ["lead-projects", masterId] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["project"] });
       qc.removeQueries({ queryKey: ["lead", duplicateId] });
     },
     // И после ошибки: слияние могло пройти, а ответ — потеряться. Тогда

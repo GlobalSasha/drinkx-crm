@@ -244,6 +244,10 @@ export function useMoveStage() {
       qc.invalidateQueries({ queryKey: ["lead", leadId] });
       qc.invalidateQueries({ queryKey: ["stage-durations", leadId] });
       qc.invalidateQueries({ queryKey: ["feed", leadId] });
+      // Закрытие лида завершает его проект.
+      for (const queryKey of [["project-marks"], ["lead-projects", leadId], ["projects"], ["project"]]) {
+        qc.invalidateQueries({ queryKey });
+      }
     },
   });
 }
@@ -270,6 +274,10 @@ export function useTransferLead() {
       qc.invalidateQueries({ queryKey: ["lead", vars.leadId] });
       qc.invalidateQueries({ queryKey: ["lead-participants", vars.leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
+      // Проект переходит к новому ответственному вместе с лидом.
+      for (const queryKey of [["projects"], ["project"], ["project-marks"]]) {
+        qc.invalidateQueries({ queryKey });
+      }
     },
   });
 }

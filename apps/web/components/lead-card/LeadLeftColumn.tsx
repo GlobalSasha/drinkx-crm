@@ -1,5 +1,5 @@
 "use client";
-import type { LeadOut } from "@/lib/types";
+import type { LeadOut, Stage } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { Badge, type BadgeProps } from "@/components/ui/Badge";
 import { LeadInfoBlock } from "./LeadInfoBlock";
@@ -32,10 +32,12 @@ export function LeadLeftColumn({
   lead,
   onOpenTab,
   readOnly = false,
+  onPipelineMoved,
 }: {
   lead: LeadOut;
   onOpenTab?: (tab: string) => void;
   readOnly?: boolean;
+  onPipelineMoved?: (stage: Stage) => void;
 }) {
   // У аренды deal_amount — плата в месяц, а не сумма сделки (как в LeadInfoBlock).
   const rental = lead.commercial_model === "rental";
@@ -64,7 +66,7 @@ export function LeadLeftColumn({
       />
 
       {/* Deal params (inline-editable) */}
-      <LeadInfoBlock lead={lead} readOnly={readOnly} />
+      <LeadInfoBlock lead={lead} readOnly={readOnly} onPipelineMoved={onPipelineMoved} />
 
       {/* Primary contact */}
       <PrimaryContactCard

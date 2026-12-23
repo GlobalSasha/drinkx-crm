@@ -3,7 +3,7 @@ import { memo } from "react";
 import { useRouter } from "next/navigation";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Bell, ClipboardList, Globe, Star } from "lucide-react";
+import { Bell, ClipboardList, Globe, Star, UserPlus } from "lucide-react";
 import type { LeadListItem } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { segmentShortLabel } from "@/lib/i18n";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DrinkXMark } from "@/components/layout/DrinkXLogo";
 import { useMe } from "@/lib/hooks/use-me";
 
+import { ProjectChipLink, useProjectMark } from "@/components/projects/ProjectMarks";
 import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
 
 interface Props {
@@ -42,6 +43,7 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
     me?.role === "manager" && !!lead.assigned_to && lead.assigned_to !== me.id;
   // Похожий лид в воронке или копия в общей базе — см. DuplicatesReviewModal.
   const dupMark = useDuplicateMark(lead.id);
+  const projectMark = useProjectMark(lead.id);
 
   const {
     attributes,
@@ -71,6 +73,18 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
   // mostly defensive against future schema changes.
   const dateIso = lead.assigned_at ?? lead.created_at;
   const dateLabel = dateIso ? formatDDMMYY(dateIso) : "";
+  // Метка проекта длинная, и день в ней должен читаться. Дата ей уступает
+  // всегда, сегмент — если рядом есть что-то ещё, а когда соседей двое и
+  // больше, «участник» и дубль остаются значками.
+  const neighbours = [
+    isParticipantOnly,
+    !!dupMark,
+    lead.open_tasks_count > 0 || lead.open_followups_count > 0,
+  ].filter(Boolean).length;
+  const compact = !!projectMark && neighbours > 1;
+  // Рядом с меткой проекта подпись сжимается раньше неё. Число большое, чтобы
+  // метка не теряла и доли пикселя: из-за них появляется многоточие.
+  const yields = projectMark ? { flexShrink: 99999 } : undefined;
 
   return (
     <div
@@ -121,24 +135,36 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
 
       {/* Row 3 — bottom info bar */}
       <div className="flex items-center gap-1.5 text-xs text-brand-muted">
-        {lead.segment && (
-          <Badge className="truncate max-w-24" title={lead.segment}>
-            {segmentShortLabel(lead.segment)}
+        {lead.segment && !(projectMark && neighbours > 0) && (
+          <Badge className="min-w-0 max-w-24" style={yields} title={lead.segment}>
+            <span className="truncate">{segmentShortLabel(lead.segment)}</span>
           </Badge>
         )}
-        {isParticipantOnly && (
+        {isParticipantOnly && compact && (
+          <span
+            role="img"
+            aria-label="Вы участник этого лида"
+            title="Вы участник этого лида"
+            className="inline-flex shrink-0 text-brand-accent-text"
+          >
+            <UserPlus size={12} aria-hidden />
+          </span>
+        )}
+        {isParticipantOnly && !compact && (
           <Badge
             variant="accent"
-            className="shrink-0"
+            className={projectMark ? "min-w-0" : "shrink-0"}
+            style={yields}
             title="Вы участник этого лида"
           >
-            участник
+            <span className="truncate">участник</span>
           </Badge>
         )}
-        {dupMark && <DuplicateChip mark={dupMark} />}
+        {projectMark && <ProjectChipLink mark={projectMark} />}
+        {dupMark && <DuplicateChip mark={dupMark} fit={compact ? "icon" : projectMark ? "shrink" : "full"} />}
         {lead.open_tasks_count > 0 && (
           <span
-            className="inline-flex items-center gap-0.5 tabular-nums"
+            className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
             title={`Открытых задач: ${lead.open_tasks_count}`}
           >
             <ClipboardList size={10} />
@@ -147,16 +173,16 @@ function PipelineLeadCardImpl({ lead, won }: Props) {
         )}
         {lead.open_followups_count > 0 && (
           <span
-            className="inline-flex items-center gap-0.5 tabular-nums"
+            className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
             title={`Открытых follow-up: ${lead.open_followups_count}`}
           >
             <Bell size={10} />
             {lead.open_followups_count}
           </span>
         )}
-        <span className="ml-auto tabular-nums shrink-0">
-          {dateLabel}
-        </span>
+        {!projectMark && (
+          <span className="ml-auto tabular-nums shrink-0">{dateLabel}</span>
+        )}
       </div>
     </div>
   );

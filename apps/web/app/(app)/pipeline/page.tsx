@@ -8,6 +8,7 @@ import { PipelineList } from "@/components/pipeline/PipelineList";
 import { SprintModal } from "@/components/pipeline/SprintModal";
 import { CreateLeadModal } from "@/components/pipeline/CreateLeadModal";
 import { DuplicateMarksProvider } from "@/components/pipeline/DuplicateMarks";
+import { ProjectMarksProvider } from "@/components/projects/ProjectMarks";
 import { DuplicatesBanner } from "@/components/pipeline/DuplicatesBanner";
 import { DuplicatesReviewModal } from "@/components/pipeline/DuplicatesReviewModal";
 import { useDuplicatePairs } from "@/lib/hooks/use-lead-duplicates";
@@ -18,6 +19,7 @@ import {
 } from "@/components/pipeline/OwnerScopeDropdown";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useAllLeads } from "@/lib/hooks/use-leads";
+import { useProjectMarks } from "@/lib/hooks/use-projects";
 import { useMe } from "@/lib/hooks/use-me";
 import { useUsers } from "@/lib/hooks/use-users";
 import { activeUsers } from "@/lib/active-users";
@@ -25,6 +27,7 @@ import { useDebouncedValue } from "@/lib/hooks/use-search";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
 
 const SEARCH_DEBOUNCE_MS = 250;
+const NO_MARKS = {};
 
 export default function PipelinePage() {
   // `useSearchParams` (deep-link `?stage=…` / `?filter=…` reader)
@@ -175,6 +178,7 @@ function PipelinePageInner() {
     () => duplicateMarks(viewPairs, visibleIds),
     [viewPairs, visibleIds],
   );
+  const projectMarks = useProjectMarks().data ?? NO_MARKS;
   const dupClients = useMemo(() => clientGroupCount(viewPairs), [viewPairs]);
 
   const isLoading =
@@ -257,6 +261,7 @@ function PipelinePageInner() {
 
       {!isLoading && !isError && (
         <DuplicateMarksProvider value={dupMarks}>
+        <ProjectMarksProvider value={projectMarks}>
           {/* List view for narrow viewports — touch drag-drop is out of
               scope per PRD §8.6, so the Kanban is replaced by a flat
               read-only grouped list below md. */}
@@ -267,6 +272,7 @@ function PipelinePageInner() {
           <div className="hidden md:flex flex-col flex-1 min-h-0">
             <PipelineBoard stages={stages} leads={allLeads} />
           </div>
+        </ProjectMarksProvider>
         </DuplicateMarksProvider>
       )}
 

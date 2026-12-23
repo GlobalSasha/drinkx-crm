@@ -1,14 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import {
   ArrowRightLeft,
+  ChartGantt,
   ClipboardList,
   Sparkles,
   User,
   Settings,
 } from "lucide-react";
 import type { FeedItemOut } from "@/lib/types";
+import { C } from "@/lib/design-system";
 import { formatTimeShort } from "./_time";
+
+/** События проекта в ленте лида — `log_event` в app/projects/services.py. */
+const PROJECT_EVENTS = new Map([
+  ["created", "Проект создан"],
+  ["launched", "Пилот запущен"],
+  ["won", "Проект завершён успешно"],
+  ["lost", "Проект завершён отказом"],
+  ["resumed", "Проект возвращён в работу"],
+]);
 
 interface Props {
   item: FeedItemOut;
@@ -35,7 +47,29 @@ export function FeedItemSystem({ item }: Props) {
   );
 }
 
-function render(item: FeedItemOut): { icon: React.ReactNode; text: string } {
+function render(item: FeedItemOut): { icon: React.ReactNode; text: React.ReactNode } {
+  const p = item.payload_json;
+  const projectEvent =
+    p?.source === "project" ? PROJECT_EVENTS.get(String(p.event)) : undefined;
+  if (projectEvent) {
+    // Сервер пишет «Создан проект: название».
+    const name = item.body?.split(": ").slice(1).join(": ");
+    return {
+      icon: <ChartGantt size={13} />,
+      text: (
+        <>
+          {projectEvent}
+          {name && `: ${name}`} ·{" "}
+          <Link
+            href={`/projects/${p?.project_id}`}
+            className={`rounded-md text-brand-primary underline underline-offset-4 ${C.focusRing}`}
+          >
+            Открыть проект
+          </Link>
+        </>
+      ),
+    };
+  }
   switch (item.type) {
     case "stage_change": {
       const from = (item.payload_json?.from_stage_name as string | null | undefined) || "—";

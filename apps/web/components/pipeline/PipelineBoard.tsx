@@ -14,9 +14,13 @@ import { useState, useCallback } from "react";
 import type { Stage, LeadListItem } from "@/lib/types";
 import { gateBlockDetail } from "@/lib/types";
 import { useMoveStage } from "@/lib/hooks/use-leads";
+import { useProjectMarks } from "@/lib/hooks/use-projects";
+import { gateViolationText } from "@/lib/gate";
+import { isPilotStage } from "@/lib/projects";
 import { ApiError } from "@/lib/api-client";
 import { PipelineColumn } from "./PipelineColumn";
 import { PipelineLeadCard } from "./PipelineLeadCard";
+import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { Toast } from "@/components/ui/Toast";
 
 interface Props {
@@ -36,6 +40,18 @@ export function PipelineBoard({ stages, leads }: Props) {
   const moveStage = useMoveStage();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastState[]>([]);
+  const projectMarks = useProjectMarks();
+  // Лид, для которого предлагаем создать проект.
+  const [offerFor, setOfferFor] = useState<LeadListItem | null>(null);
+  const closeOffer = useCallback(() => setOfferFor(null), []);
+
+  /** Лид перешёл на этап. Если это пилот без проекта — один раз предлагаем. */
+  async function offerProject(lead: LeadListItem, stageId: string) {
+    const stage = stages.find((s) => s.id === stageId);
+    if (!stage || !isPilotStage(stage)) return;
+    const { data, isSuccess } = await projectMarks.refetch({ cancelRefetch: false });
+    if (isSuccess && !data[lead.id]) setOfferFor((open) => open ?? { ...lead, stage_id: stageId });
+  }
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -86,12 +102,13 @@ export function PipelineBoard({ stages, leads }: Props) {
     moveStage.mutate(
       { leadId, body: { stage_id: targetStageId }, previousLead: lead },
       {
+        onSuccess: () => void offerProject(lead, targetStageId),
         onError: (err) => {
           if (err instanceof ApiError && err.status === 409) {
             const detail = gateBlockDetail(err.body);
             const msgs =
               (detail?.violations?.length
-                ? detail.violations.map((v) => v.message).join("; ")
+                ? detail.violations.map(gateViolationText).join("; ")
                 : null) ??
               detail?.message ??
               "Переход заблокирован";
@@ -126,6 +143,10 @@ export function PipelineBoard({ stages, leads }: Props) {
           {activeLead ? <PipelineLeadCard lead={activeLead} /> : null}
         </DragOverlay>
       </DndContext>
+
+      {offerFor && !activeId && (
+        <CreateProjectModal lead={offerFor} offer="board" onClose={closeOffer} />
+      )}
 
       {/* Toast container */}
       <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-50 pointer-events-none">

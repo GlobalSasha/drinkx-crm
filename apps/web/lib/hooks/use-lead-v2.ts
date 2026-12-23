@@ -82,6 +82,8 @@ export function useChangeLeadPipeline(leadId: string) {
       qc.setQueryData(["lead", leadId], lead);
       qc.invalidateQueries({ queryKey: ["leads"] });
       qc.invalidateQueries({ queryKey: ["stage-durations", leadId] });
+      qc.invalidateQueries({ queryKey: ["project-marks"] });
+      qc.invalidateQueries({ queryKey: ["lead-projects", leadId] });
     },
   });
 }

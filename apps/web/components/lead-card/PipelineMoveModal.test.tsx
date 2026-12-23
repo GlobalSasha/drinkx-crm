@@ -56,6 +56,19 @@ describe("PipelineMoveModal", () => {
     expect(h.mutateAsync).toHaveBeenCalledWith({ pipeline_id: "p2", stage_id: "p2-s1" });
   });
 
+  it("после переноса сообщает, на какой этап встал лид", async () => {
+    h.pipelines = [pipeline("p1", "Продажи"), pipeline("p2", "Сети")];
+    const onSuccess = vi.fn();
+    render(
+      <PipelineMoveModal leadId="l1" currentPipelineId="p1" onClose={() => {}} onSuccess={onSuccess} />,
+    );
+    fireEvent.change(screen.getByLabelText("Воронка"), { target: { value: "p2" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Перенести" }));
+    });
+    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: "p2-s1" }));
+  });
+
   it("других воронок нет — так и сказано", () => {
     h.pipelines = [pipeline("p1", "Продажи")];
     renderModal();

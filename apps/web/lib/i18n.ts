@@ -1,6 +1,8 @@
 // Shared label maps for Russian-friendly display of backend slugs.
 // Add new entries here; components import from this module, not define locally.
 
+import type { CommercialModel } from "@/lib/types";
+
 // Canonical Russian segment values (also stored verbatim in the DB).
 // Order is used by dropdown filters.
 export const SEGMENT_OPTIONS = [
@@ -44,6 +46,11 @@ export const SEGMENT_SHORT_LABELS: Record<string, string> = {
 export function segmentShortLabel(s: string): string {
   return SEGMENT_SHORT_LABELS[s] ?? s;
 }
+
+export const COMMERCIAL_MODEL_LABELS: Record<CommercialModel, string> = {
+  sale: "Продажа",
+  rental: "Аренда",
+};
 
 export const DEAL_TYPE_LABELS: Record<string, string> = {
   enterprise_direct:   "Enterprise",

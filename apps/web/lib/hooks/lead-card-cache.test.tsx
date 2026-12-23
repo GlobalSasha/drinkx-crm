@@ -20,7 +20,8 @@ vi.mock("@/lib/api-client", async () => {
 });
 
 import { ApiError } from "@/lib/api-client";
-import { useCreateLead, useMoveStage } from "./use-leads";
+import { useMergeLeads, useMergePair } from "./use-lead-duplicates";
+import { useCreateLead, useMoveStage, useTransferLead } from "./use-leads";
 
 const LEAD = "lead-1";
 
@@ -44,7 +45,7 @@ beforeEach(() => {
 });
 
 describe("useMoveStage", () => {
-  it("кладёт ответ в кэш карточки и сбрасывает все четыре ключа", async () => {
+  it("кладёт ответ в кэш карточки и сбрасывает всё, где виден этап", async () => {
     const moved = { id: LEAD, stage_id: "stage-2" };
     apiPost.mockResolvedValue(moved);
     const { qc, spy, wrapper } = setup();
@@ -56,7 +57,17 @@ describe("useMoveStage", () => {
 
     expect(qc.getQueryData(["lead", LEAD])).toEqual(moved);
     const keys = invalidatedKeys(spy);
-    for (const key of [["leads"], ["lead", LEAD], ["stage-durations", LEAD], ["feed", LEAD]]) {
+    for (const key of [
+      ["leads"],
+      ["lead", LEAD],
+      ["stage-durations", LEAD],
+      ["feed", LEAD],
+      // Закрыли лид — закрылся и его проект.
+      ["project-marks"],
+      ["lead-projects", LEAD],
+      ["projects"],
+      ["project"],
+    ]) {
       expect(keys).toContain(JSON.stringify(key));
     }
   });
@@ -104,4 +115,21 @@ describe("useCreateLead", () => {
 
     expect(invalidatedKeys(spy).some((k) => k.includes("company"))).toBe(false);
   });
+});
+
+it.each([
+  ["передача", () => useTransferLead(), { leadId: LEAD, to_user_id: "u2" }],
+  ["слияние в карточке", () => useMergeLeads(LEAD), ["lead-2"]],
+  ["слияние пары", () => useMergePair(), { masterId: LEAD, duplicateId: "lead-2" }],
+])("%s сбрасывает проекты", async (_name, hook, vars) => {
+  apiPost.mockResolvedValue({ id: LEAD });
+  const { spy, wrapper } = setup();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { result } = renderHook(hook as () => any, { wrapper });
+  result.current.mutate(vars);
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  const keys = invalidatedKeys(spy);
+  for (const key of [["projects"], ["project"], ["project-marks"]]) {
+    expect(keys).toContain(JSON.stringify(key));
+  }
 });

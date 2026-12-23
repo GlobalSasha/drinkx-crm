@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut } from "@/lib/types";
+import { DEAL_BRANDS, type CommercialModel, type DealBrand, type DealItem, type LeadOut, type Stage } from "@/lib/types";
 import { useUpdateDealFields } from "@/lib/hooks/use-lead-v2";
 import { useUpdateLead } from "@/lib/hooks/use-lead";
 import { useProducts } from "@/lib/hooks/use-products";
@@ -42,6 +42,7 @@ import { UserSelect } from "@/components/ui/UserSelect";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import {
+  COMMERCIAL_MODEL_LABELS,
   SEGMENT_OPTIONS,
   dealTypeLabel,
   DEAL_TYPE_LABELS,
@@ -50,19 +51,18 @@ import { C } from "@/lib/design-system";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
+import { equipmentNames } from "./DealItemsEditor";
 import { brandOfItems, DealItemsRow, dealItemsOf, itemsHaveAmounts } from "./DealItemsRow";
 
 interface Props {
   lead: LeadOut;
   /** Участник лида: поля не правятся, правит ответственный. */
   readOnly?: boolean;
+  /** Лид перенесён в другую воронку, на этот этап. */
+  onPipelineMoved?: (stage: Stage) => void;
 }
 
 const PRIORITY_OPTIONS = ["A", "B", "C", "D"] as const;
-const COMMERCIAL_MODEL_LABELS: Record<CommercialModel, string> = {
-  sale: "Продажа",
-  rental: "Аренда",
-};
 
 function asList(v: unknown): string[] {
   if (!v) return [];
@@ -90,7 +90,7 @@ function formatRub(value: number | string | null | undefined): string {
   );
 }
 
-export function LeadInfoBlock({ lead, readOnly = false }: Props) {
+export function LeadInfoBlock({ lead, readOnly = false, onPipelineMoved }: Props) {
   const updateLead = useUpdateLead(lead.id);
   const updateDeal = useUpdateDealFields(lead.id);
   const { data: me } = useMe();
@@ -154,15 +154,7 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
   const itemsBrand = brandOfItems(currentItems);
 
   const productsQuery = useProducts();
-  // Станции из каталога КП и AeroMilk (просьба 15.12), без повторов.
-  const equipmentSuggestions = Array.from(
-    new Set([
-      ...(productsQuery.data ?? [])
-        .filter((p) => p.category === "station" || /aeromilk/i.test(p.name))
-        .map((p) => p.name),
-      "AeroMilk",
-    ]),
-  );
+  const equipmentSuggestions = equipmentNames(productsQuery.data);
 
   const onCloseMonth = async (v: string | null) =>
     updateDeal.mutateAsync({ expected_close_month: v || null });
@@ -406,6 +398,7 @@ export function LeadInfoBlock({ lead, readOnly = false }: Props) {
           leadId={lead.id}
           currentPipelineId={lead.pipeline_id}
           onClose={() => setPipelineMoveOpen(false)}
+          onSuccess={onPipelineMoved}
         />
       )}
     </Card>

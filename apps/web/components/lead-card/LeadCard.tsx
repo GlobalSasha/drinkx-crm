@@ -37,6 +37,10 @@ import { OUTCOME_PREFILL, takePendingCall, type CallOutcome } from "@/lib/call-o
 import { useFeed } from "@/lib/hooks/use-feed";
 import { useLeadTasks } from "@/lib/hooks/use-lead-tasks";
 import { useLeaveGuard } from "@/lib/hooks/use-leave-guard";
+import { useLeadProjects } from "@/lib/hooks/use-projects";
+import { isPilotStage, isUnfinished } from "@/lib/projects";
+import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
+import { ProjectStrip } from "@/components/projects/ProjectStrip";
 import { C } from "@/lib/design-system";
 import { LoadingState } from "@/components/ui/LoadingState";
 
@@ -196,7 +200,28 @@ function EditableLeadCard({ leadId }: Props) {
     leadTasks.isPending || leadTasks.isError || (leadTasks.counts?.open ?? 0) > 0;
   const leadClosed = !!(currentStage?.is_won || currentStage?.is_lost);
   const handleIntercept = useCallback((href: string) => setPendingHref(href), []);
-  useLeaveGuard(!!lead && !leadClosed && !hasOpenTask, pathname, handleIntercept);
+
+  // Пока проект не завершён, работа видна в нём, и следующий шаг не спрашиваем.
+  // Данные ещё не пришли — тоже молчим.
+  const projects = useLeadProjects(leadId, true);
+  const hasLiveProject = !!projects.data?.some(isUnfinished);
+  const noStepNeeded = !projects.data || hasLiveProject;
+  useLeaveGuard(
+    !!lead && !leadClosed && !hasOpenTask && !noStepNeeded,
+    pathname,
+    handleIntercept,
+  );
+  // "offer" — предложила CRM после перехода на этап пилота.
+  const [projectDialog, setProjectDialog] = useState<"create" | "offer" | null>(null);
+  const closeProjectDialog = useCallback(() => setProjectDialog(null), []);
+
+  /** Лид перешёл на этап. Если это пилот, а проектов у лида ещё не было, один раз
+   *  предлагаем создать. Прежний проект виден в полосе, его можно вернуть там. */
+  async function offerProject(stage: Stage) {
+    if (!isPilotStage(stage) || stage.id === lead?.stage_id) return;
+    const { data, isSuccess } = await projects.refetch({ cancelRefetch: false });
+    if (isSuccess && data.length === 0) setProjectDialog((open) => open ?? "offer");
+  }
 
   function showToast(msg: string) {
     setToast(msg);
@@ -210,7 +235,10 @@ function EditableLeadCard({ leadId }: Props) {
     if (hasCriteria) {
       setGateTarget(stage);
     } else {
-      moveStage.mutate({ leadId, body: { stage_id: stage.id } });
+      moveStage.mutate(
+        { leadId, body: { stage_id: stage.id } },
+        { onSuccess: () => void offerProject(stage) },
+      );
     }
   }
 
@@ -259,6 +287,8 @@ function EditableLeadCard({ leadId }: Props) {
   const isLost = !!displayStage?.is_lost;
   const closedAt = isWon ? lead.won_at : isLost ? lead.lost_at : null;
   const isClosed = isWon || isLost;
+  // Пока этап не известен, лид может оказаться закрытым.
+  const projectsAllowed = !isClosed && (!!currentStage || !lead.stage_id);
   const canManage = canManageLead(me, lead);
   const ownerUser = usersQuery.data?.items.find((u) => u.id === lead.assigned_to);
   const ownerName = ownerUser?.name || ownerUser?.email || "ответственный";
@@ -308,6 +338,11 @@ function EditableLeadCard({ leadId }: Props) {
             onFindDuplicates={() => setDupOpen(true)}
             onDelete={() => setDeleteOpen(true)}
             onStageSelect={handleStageSelect}
+            onCreateProject={
+              projects.data && !hasLiveProject && projectsAllowed
+                ? () => setProjectDialog("create")
+                : undefined
+            }
             readOnly={!canManage}
             onRename={(name) =>
               updateLead.mutate(
@@ -329,6 +364,7 @@ function EditableLeadCard({ leadId }: Props) {
               <NextStepLine
                 leadId={lead.id}
                 ownerId={lead.assigned_to}
+                quiet={noStepNeeded}
                 onPlanTask={() => {
                   setActiveTab("activity");
                   setComposerModeRequest("task");
@@ -342,6 +378,7 @@ function EditableLeadCard({ leadId }: Props) {
       {/* Body — two columns: info (left, always visible) + activity (right, tabbed) */}
       {/* AppShell already provides the <main> landmark; this is a content wrapper. */}
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6">
+        <ProjectStrip leadId={lead.id} canManage={canManage && projectsAllowed} />
         {/* On md+ the tab strip takes its own row over the right column, so
             the first left card lines up with the top of the tab content. */}
         {!canManage && (
@@ -356,6 +393,7 @@ function EditableLeadCard({ leadId }: Props) {
               lead={lead}
               onOpenTab={(t) => setActiveTab(t as TabKey)}
               readOnly={!canManage}
+              onPipelineMoved={(stage) => void offerProject(stage)}
             />
           </div>
 
@@ -444,6 +482,7 @@ function EditableLeadCard({ leadId }: Props) {
           onClose={() => setGateTarget(null)}
           onSuccess={() => {
             if (gateTarget.is_won) showToast("Сделка отмечена выигранной");
+            void offerProject(gateTarget);
             setGateTarget(null);
           }}
         />
@@ -498,6 +537,18 @@ function EditableLeadCard({ leadId }: Props) {
           company={lead.company_name}
           onPick={applyCallOutcome}
           onClose={() => setCallOutcomeOpen(false)}
+        />
+      )}
+
+      {/* Предложение ждёт, пока закроются остальные окна. */}
+      {(projectDialog === "create" ||
+        (projectDialog === "offer" &&
+          !gateTarget && !lostStage && !transferOpen && !dupOpen && !deleteOpen && !pendingHref &&
+          !callOutcomeOpen)) && (
+        <CreateProjectModal
+          lead={lead}
+          offer={projectDialog === "offer" ? "lead" : undefined}
+          onClose={closeProjectDialog}
         />
       )}
 

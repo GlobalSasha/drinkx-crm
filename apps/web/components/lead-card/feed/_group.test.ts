@@ -38,6 +38,13 @@ describe("groupFeed", () => {
     expect(out.every((e) => e.kind === "item")).toBe(true);
   });
 
+  it("события проекта всегда на виду", () => {
+    const at = "2026-12-09T10:00:00Z";
+    const project = (id: string) => it_(id, "system", at, { source: "project", event: "created" });
+    const out = groupFeed([project("a"), project("b"), project("c")]);
+    expect(out.every((e) => e.kind === "item")).toBe(true);
+  });
+
   it("серия не переходит через границу дня", () => {
     const out = groupFeed([
       it_("a", "system", "2026-12-10T10:00:00Z"),
