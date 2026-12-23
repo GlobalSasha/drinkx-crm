@@ -128,9 +128,12 @@ function useProjectMutation<Vars>(
   const rereadIfRefused = useRereadIfRefused();
   return useMutation<ProjectOut, ApiError, Vars>({
     mutationFn: send,
-    onSuccess: (project) => {
+    onSuccess: async (project) => {
       qc.setQueryData(key(project.id), project);
       refreshAround(project.lead_id);
+      // Экран узнаёт о новом проекте через setTimeout(0). Ждём его: иначе после
+      // сохранения на миг вернулись бы старые значения, и форма открылась бы с ними.
+      await new Promise((resolve) => setTimeout(resolve));
     },
     onError: (err) => {
       if (projectId) rereadIfRefused(err, projectId);

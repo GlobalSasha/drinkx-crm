@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import {
@@ -16,6 +16,7 @@ import {
   changedFields,
   DateInput,
   DeleteRow,
+  EditRowButton,
   ErrorText,
   Field,
   FIELD,
@@ -24,7 +25,6 @@ import {
   MAX_DATE,
   MIN_DATE,
   TOUCH,
-  TOUCH_ICON,
   useDateDraft,
   useSave,
 } from "./form";
@@ -99,7 +99,7 @@ function StepRow({
         <StepForm
           step={step}
           // Дату из строки сервер не принял — правят её дальше здесь.
-          endsOn={date.draft || undefined}
+          endsOn={date.typed}
           refusal={date.error ?? tick.error}
           onSave={(body) => update.mutateAsync({ stepId: step.id, body })}
           onClose={() => {
@@ -155,16 +155,11 @@ function StepRow({
               />
               Готово
             </label>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={`border-transparent ${TOUCH_ICON}`}
-              aria-label={`Изменить этап: ${step.name}`}
-              disabled={date.busy || tick.busy}
-              onClick={() => setEditing(true)}
-            >
-              <Pencil size={14} aria-hidden />
-            </Button>
+            <EditRowButton
+              label={`Изменить этап: ${step.name}`}
+              saving={date.busy || tick.busy}
+              onEdit={() => setEditing(true)}
+            />
           </>
         ) : (
           step.done && <span className="type-label text-success">Готово</span>
@@ -185,7 +180,7 @@ function StepForm({
   onDelete,
 }: {
   step?: ProjectStep;
-  endsOn?: string;
+  endsOn?: string | null;
   refusal?: string | null;
   saveLabel?: string;
   /** Изменённые поля и все поля. */

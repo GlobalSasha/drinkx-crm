@@ -289,30 +289,38 @@ describe("steps", () => {
     await changeDateThenPencil(user);
     expect(h.patch).toHaveBeenCalledWith("/projects/p1/steps/s1", { ends_on: "2027-01-15" });
     expect(screen.queryByLabelText("Название этапа")).toBeNull();
-    expect(button("Изменить этап: Документы")).toBeDisabled();
     current = testProject({ steps: [{ ...STEP, ends_on: "2027-01-15" }] });
     await settle(() => first.resolve(current));
-    await user.click(button("Изменить этап: Документы")!);
-    expect(screen.getByLabelText("Срок")).toHaveValue("2027-01-15");
+    // Второй раз нажимать не нужно.
+    expect(await screen.findByLabelText("Срок")).toHaveValue("2027-01-15");
     await user.type(screen.getByLabelText(/Ответственный/), "Иван");
     await user.click(button("Сохранить")!);
     expect(h.patch).toHaveBeenLastCalledWith("/projects/p1/steps/s1", { responsible: "Иван" });
   });
 
-  it("a refused date keeps its reason and the typed value, in the row and in the form", async () => {
+  it("a refused date keeps its reason and the typed value in the form", async () => {
     const user = userEvent.setup();
     await open({ steps: [STEP] });
     const first = later<ProjectOut>();
     h.patch.mockReturnValueOnce(first.promise);
     await changeDateThenPencil(user);
     await settle(() => first.reject(new ApiError(422, { detail: "Срок раньше начала" })));
-    expect(screen.getByText("Срок раньше начала")).toBeInTheDocument();
-    expect(screen.getByLabelText("Срок: Документы")).toHaveValue("2027-01-15");
-    await user.click(button("Изменить этап: Документы")!);
-    expect(screen.getByText("Срок раньше начала")).toBeInTheDocument();
+    expect(await screen.findByText("Срок раньше начала")).toBeInTheDocument();
     expect(screen.getByLabelText("Срок")).toHaveValue("2027-01-15");
     await user.click(button("Сохранить")!);
     expect(h.patch).toHaveBeenLastCalledWith("/projects/p1/steps/s1", { ends_on: "2027-01-15" });
+  });
+
+  it("a refused clearing stays cleared in the form", async () => {
+    const user = userEvent.setup();
+    await open({ steps: [STEP] });
+    h.patch.mockRejectedValueOnce(new ApiError(422, { detail: "Срок нужен" }));
+    const date = screen.getByLabelText("Срок: Документы");
+    await user.click(date);
+    fireEvent.change(date, { target: { value: "" } });
+    await user.click(button("Изменить этап: Документы")!);
+    expect(await screen.findByLabelText("Срок")).toHaveValue("");
+    expect(screen.getByText("Срок нужен")).toBeInTheDocument();
   });
 
   it("nothing changed: the form closes without a request", async () => {
@@ -370,10 +378,10 @@ describe("points", () => {
     h.patch.mockReturnValueOnce(first.promise);
     await user.selectOptions(screen.getByLabelText("Статус: Склад"), "ready");
     await user.click(button("Изменить точку: Склад")!);
-    expect(button("Изменить точку: Склад")).toBeDisabled();
+    expect(screen.queryByLabelText("Название или адрес")).toBeNull();
     current = testProject({ points: [{ ...POINT, status: "ready" }] });
     await settle(() => first.resolve(current));
-    await user.click(button("Изменить точку: Склад")!);
+    expect(await screen.findByLabelText("Статус")).toHaveValue("ready");
     // Пока форма открыта, статус сменил кто-то другой.
     current = testProject({ points: [{ ...POINT, status: "working" }] });
     await actAsync(() => client.refetchQueries({ queryKey: ["project", "p1"] }));

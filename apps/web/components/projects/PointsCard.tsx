@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil } from "lucide-react";
 import { Badge, type BadgeProps } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -20,6 +19,7 @@ import type {
 import {
   changedFields,
   DeleteRow,
+  EditRowButton,
   ErrorText,
   Field,
   FIELD,
@@ -30,7 +30,6 @@ import {
   Select,
   TEXTAREA,
   TOUCH,
-  TOUCH_ICON,
   useSave,
 } from "./form";
 
@@ -196,16 +195,11 @@ function PointRow({
             >
               {STATUS_OPTIONS}
             </Select>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={`border-transparent ${TOUCH_ICON}`}
-              aria-label={`Изменить точку: ${point.name}`}
-              disabled={busy}
-              onClick={() => setEditing(point.status)}
-            >
-              <Pencil size={14} aria-hidden />
-            </Button>
+            <EditRowButton
+              label={`Изменить точку: ${point.name}`}
+              saving={busy}
+              onEdit={() => setEditing(point.status)}
+            />
           </>
         ) : (
           <Badge variant={STATUS[point.status].variant}>{STATUS[point.status].label}</Badge>

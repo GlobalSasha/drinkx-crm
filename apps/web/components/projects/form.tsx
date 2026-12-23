@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Component,
+  createRef,
   useCallback,
   useEffect,
   useRef,
@@ -8,7 +10,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { ChevronDown, Loader2, X } from "lucide-react";
+import { ChevronDown, Loader2, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
 import { Modal } from "@/components/ui/Modal";
@@ -70,13 +72,44 @@ export function changedFields<T extends object>(next: T, opened: T): Partial<T> 
   ) as Partial<T>;
 }
 
-/** Поля и кнопки формы: пока она сохраняется, править нечего. */
-export function FormFields({ busy, children }: { busy: boolean; children: ReactNode }) {
-  return (
-    <fieldset disabled={busy} className="contents">
-      {children}
-    </fieldset>
-  );
+/** Поля и кнопки формы: пока она сохраняется, править нечего.
+ *
+ *  Chromium уводит фокус из поля в тот же миг, как его выключили, — эффекты
+ *  его уже не застают. Поэтому класс: `getSnapshotBeforeUpdate` смотрит до
+ *  правки страницы. После ответа возвращаем фокус, если человек сам никуда не
+ *  перешёл. */
+export class FormFields extends Component<{ busy: boolean; children: ReactNode }> {
+  private fields = createRef<HTMLFieldSetElement>();
+  private focused: Element | null = null;
+
+  getSnapshotBeforeUpdate(prev: { busy: boolean }) {
+    if (this.props.busy && !prev.busy) {
+      const active = document.activeElement;
+      this.focused = this.fields.current?.contains(active) ? active : null;
+    }
+    return null;
+  }
+
+  componentDidUpdate(prev: { busy: boolean }) {
+    if (this.props.busy || !prev.busy) return;
+    const { focused } = this;
+    this.focused = null;
+    if (
+      focused instanceof HTMLElement &&
+      focused.isConnected &&
+      document.activeElement === document.body
+    ) {
+      focused.focus();
+    }
+  }
+
+  render() {
+    return (
+      <fieldset ref={this.fields} disabled={this.props.busy} className="contents">
+        {this.props.children}
+      </fieldset>
+    );
+  }
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
@@ -145,6 +178,36 @@ export function FormActions({
   );
 }
 
+/** Карандаш строки. Нажали, пока строка сохраняется, — форма откроется, когда
+ *  придёт ответ: раньше в ней были бы старые значения. */
+export function EditRowButton({
+  label,
+  saving,
+  onEdit,
+}: {
+  label: string;
+  saving: boolean;
+  onEdit: () => void;
+}) {
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    if (wanted && !saving) onEdit();
+  }, [wanted, saving, onEdit]);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className={cn("border-transparent aria-disabled:opacity-40", TOUCH_ICON)}
+      aria-label={label}
+      aria-disabled={saving}
+      onClick={() => setWanted(true)}
+    >
+      <Pencil size={14} aria-hidden />
+    </Button>
+  );
+}
+
 export function DeleteRow({
   prompt,
   busy,
@@ -172,8 +235,10 @@ export function DeleteRow({
   );
 }
 
+const INCOMPLETE = "Введите дату целиком";
+
 function dateProblem(input: HTMLInputElement, max: string): string | null {
-  if (input.validity.badInput) return "Введите дату целиком";
+  if (input.validity.badInput) return INCOMPLETE;
   if (!input.value) return null;
   if (input.value < MIN_DATE || input.value > MAX_DATE) {
     return "Проверьте дату: год должен быть от 2020 до 2100";
@@ -218,7 +283,9 @@ export function useDateDraft({ value, max = MAX_DATE, onSave }: DateDraftOptions
     },
     onBlur: (e: React.FocusEvent<HTMLInputElement>) => void commit(e.target),
   };
-  return { draft, busy, error, reset, input };
+  // Набранное целиком, в том числе «» — дату стёрли; null — нечего продолжать.
+  const typed = error === INCOMPLETE ? null : draft;
+  return { typed, busy, error, reset, input };
 }
 
 export function DateInput({
