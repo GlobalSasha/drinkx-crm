@@ -1,8 +1,9 @@
 """Жизнь проекта: запуск, перевод в сделку, отказ, возврат в работу.
 
 Commit делает маршрут, поэтому отказ на любом шаге не оставляет ничего.
-Статус проверяется под блокировкой строки лида: из двух одновременных
-запросов второй увидит результат первого.
+Проект и лид должны прийти из `ensure_project_access(write=True)`: она
+блокирует строку лида, и из двух одновременных запросов второй видит
+результат первого.
 """
 from __future__ import annotations
 
@@ -26,25 +27,18 @@ from app.projects.services import (
     ProjectConflict,
     ProjectInvalid,
     RowNotFound,
+    ensure_lead_active,
     ensure_may_open,
-    lock_lead,
     log_event,
     one_open_project,
     required_text,
 )
 
 
-async def _lock(db: AsyncSession, project: Project, lead: Lead) -> None:
-    await lock_lead(db, lead)
-    await db.refresh(project)
-    if lead.archived_at is not None:
-        raise ProjectConflict("Лид в архиве")
-
-
-async def _lock_open(db: AsyncSession, project: Project, lead: Lead) -> None:
-    await _lock(db, project, lead)
+async def _ensure_unfinished(db: AsyncSession, project: Project, lead: Lead) -> None:
     if project.status not in OPEN_STATUSES:
         raise ProjectConflict("Проект уже завершён")
+    await ensure_lead_active(db, lead)
 
 
 async def launch(
@@ -55,9 +49,9 @@ async def launch(
     working_point_ids: list[UUID],
     actor: User,
 ) -> Project:
-    await _lock(db, project, await db.get_one(Lead, project.lead_id))
     if project.status != "preparation":
         raise ProjectConflict("Пилот уже запущен или завершён")
+    await ensure_lead_active(db, await db.get_one(Lead, project.lead_id))
     if started_on > msk_today():
         raise ProjectInvalid("Дата запуска не может быть в будущем")
     wanted = set(working_point_ids)
@@ -155,7 +149,7 @@ async def convert(
 ) -> Project:
     """Сделка — тот же лид. Не пустила проверка этапа
     (`StageTransitionBlocked`) — вызывающий не делает commit."""
-    await _lock_open(db, project, lead)
+    await _ensure_unfinished(db, project, lead)
     target_id = await _deal_stage_id(db, lead, stage_id)
     if gate_skipped:
         skip_reason = required_text(skip_reason, "Причина пропуска проверки", MAX_LONG_TEXT)
@@ -177,7 +171,7 @@ async def decline(
     db: AsyncSession, project: Project, lead: Lead, *, reason: str, close_lead: bool, actor: User
 ) -> Project:
     reason = required_text(reason, "Причина отказа", MAX_LONG_TEXT)
-    await _lock_open(db, project, lead)
+    await _ensure_unfinished(db, project, lead)
     if close_lead:
         lost = next((s for s in await _stages(db, lead) if s.is_lost), None)
         if lost is None:
@@ -191,7 +185,6 @@ async def decline(
 
 async def resume(db: AsyncSession, project: Project, lead: Lead, *, actor: User) -> Project:
     """Дни считаются от прежней даты запуска, включая перерыв."""
-    await _lock(db, project, lead)
     if project.status in OPEN_STATUSES:
         raise ProjectConflict("Проект уже в работе")
     await ensure_may_open(db, lead)

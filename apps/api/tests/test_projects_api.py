@@ -160,7 +160,7 @@ async def test_unique_index_catches_race(db, workspace, user, monkeypatch):
 async def test_other_integrity_errors_are_not_masked(db, workspace, user):
     lead = await _lead(db, workspace, user)
     ghost = User(id=uuid.uuid4(), workspace_id=workspace.id, email="x@example.com",
-                 name="Нет в базе", role="manager")
+                 name="Нет в базе", role="admin")
     with pytest.raises(IntegrityError, match="created_by"):
         await services.create_project(db, lead, actor=ghost, name="Пилот",
                                       planned_start=None, move_to_pilot=False)

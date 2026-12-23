@@ -11,18 +11,21 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.activity.models import Activity
 from app.auth.models import Workspace
 from app.automation import stage_change
+from app.automation_builder import dispatch
+from app.automation_builder.models import Automation
 from app.contacts.models import Contact
 from app.leads.models import Lead
 from app.pipelines.models import Pipeline
 from app.projects import lifecycle, services
 from app.projects.models import Project
 from app.projects.rules import OPEN_STATUSES, msk_today
-from tests.conftest import POSTGRES_AVAILABLE
+from app.template.models import MessageTemplate
+from tests.conftest import POSTGRES_AVAILABLE, _test_session_factory
 from tests.test_projects_api import _create, _join, _lead, _set, _stage, _user, call
 
 pytestmark = [
@@ -275,26 +278,108 @@ async def test_convert_rental_kept(db, workspace, user, pipeline, stages):
     assert (await _row(db, lead.id)).commercial_model == "rental"
 
 
-async def test_parallel_convert_one_wins(db, workspace, user, pipeline, stages):
-    from tests.conftest import _test_session_factory
+async def _convert_in(session, project_id, actor):
+    """Сделка в соседней сессии, без commit: строка лида остаётся занятой."""
+    project, lead = await services.ensure_project_access(
+        session, project_id=uuid.UUID(project_id), user=actor, write=True)
+    await lifecycle.convert(session, project, lead, deal_items=[], commercial_model="sale",
+                            stage_id=None, gate_skipped=False, skip_reason=None, actor=actor)
 
+
+@pytest.mark.parametrize("method, tail, body", [
+    ("POST", "/convert", SALE),
+    ("PATCH", "", {"name": "Другое"}),
+    ("DELETE", "", None),
+])
+async def test_second_request_waits_and_sees_finished_project(
+    db, workspace, user, pipeline, stages, method, tail, body
+):
     lead = await _in_pipe(db, workspace, user, pipeline, stages["pilot"])
-    out = await _create(db, user, lead)  # commit внутри
-    project = await db.get(Project, uuid.UUID(out["id"]))
-
-    def convert(session, p, ld):
-        return lifecycle.convert(session, p, ld, deal_items=[], commercial_model="sale",
-                                 stage_id=None, gate_skipped=False, skip_reason=None, actor=user)
-
+    lead_id = lead.id
+    out = await _create(db, user, lead)
     async with _test_session_factory() as rival:
-        await convert(rival, await rival.get(Project, project.id), await rival.get(Lead, lead.id))
-        second = asyncio.create_task(convert(db, project, lead))
+        await _convert_in(rival, out["id"], user)
+        second = asyncio.create_task(call(db, user, method, f"/projects/{out['id']}{tail}", body))
         done, _ = await asyncio.wait({second}, timeout=0.3)
         assert not done  # ждёт первого
         await rival.commit()
-    with pytest.raises(services.ProjectConflict, match="уже завершён"):
-        await second
-    assert await _events(db, lead.id) == ["created", "won"]
+    # удалить завершённый проект менеджеру нельзя, изменить — никому
+    assert (await second)[0] == (403 if method == "DELETE" else 409)
+    await db.rollback()
+    assert await _status(db, out) == "won"
+    assert await _events(db, lead_id) == ["created", "won"]
+
+
+async def _meanwhile(lead_id, **values):
+    """Соседний запрос меняет лид, который сессия `db` уже прочитала."""
+    async with _test_session_factory() as rival:
+        await rival.execute(update(Lead).where(Lead.id == lead_id).values(**values))
+        await rival.commit()
+
+
+@pytest.mark.parametrize("start", ["pilot", "supply"])
+async def test_convert_overwrites_parallel_deal_edit(
+    db, workspace, user, pipeline, stages, start
+):
+    item = {"equipment": "S400", "quantity": 1, "amount": 100.0}
+    lead = await _in_pipe(db, workspace, user, pipeline, stages[start],
+                          deal_items=[item], deal_amount=100, commercial_model="sale")
+    out = await _create(db, user, lead)
+    await _meanwhile(lead.id, deal_amount=900, commercial_model="rental",
+                     deal_items=[{**item, "amount": 900.0}])
+
+    status, _ = await _act(db, user, out, "convert",
+                           {"deal_items": [item], "commercial_model": "sale"})
+    row = await _row(db, lead.id)
+    assert (status, row.deal_items, float(row.deal_amount), row.commercial_model) == (
+        200, [item], 100.0, "sale")
+
+
+@pytest.mark.parametrize("change", ["trashed", "reassigned"])
+async def test_lead_lost_before_the_lock_is_refused(
+    db, workspace, user, pipeline, stages, change
+):
+    other = await _user(db, workspace)
+    lead = await _in_pipe(db, workspace, user, pipeline, stages["pilot"])
+    lead_id = lead.id
+    out = await _create(db, user, lead)
+    await _meanwhile(lead_id, **(
+        {"deleted_at": datetime.now(timezone.utc)} if change == "trashed"
+        else {"assigned_to": other.id}))
+
+    assert await _act(db, user, out, "convert", SALE) == (404, {"detail": "Проект не найден"})
+    await db.rollback()
+    row = await _row(db, lead_id)
+    assert (row.stage_id, row.deal_items, row.commercial_model) == (stages["pilot"], [], None)
+    assert await _status(db, out) == "preparation"
+
+
+async def test_create_on_lead_lost_before_the_lock_is_refused(db, workspace, user):
+    lead = await _lead(db, workspace, user)
+    await db.refresh(lead)
+    await db.commit()
+    await _meanwhile(lead.id, deleted_at=datetime.now(timezone.utc))
+    assert await call(db, user, "POST", f"/leads/{lead.id}/projects",
+                      {"name": "Пилот", "move_to_pilot": False}) == (
+        404, {"detail": "Lead not found"})
+
+
+@pytest.mark.parametrize("end", ["won", "lost"])
+async def test_closed_lead_refuses_every_action(db, workspace, user, pipeline, stages, end):
+    lead = await _in_pipe(db, workspace, user, pipeline, stages["pilot"])
+    out = await _create(db, user, lead)
+    lead.stage_id = stages[end]
+    await db.flush()
+    for action, body in [
+        ("launch", {"started_on": str(msk_today()), "working_point_ids": []}),
+        ("convert", SALE),
+        ("decline", {"reason": "Нет бюджета", "close_lead": True}),
+        ("decline", {"reason": "Нет бюджета", "close_lead": False}),
+    ]:
+        assert await _act(db, user, out, action, body) == (
+            409, {"detail": "Лид закрыт. Сначала верните его в работу"}), action
+    assert await _status(db, out) == "preparation"
+    assert (await _row(db, lead.id)).stage_id == stages[end]
 
 
 @pytest.mark.parametrize("action, body, event", [
@@ -315,22 +400,34 @@ async def test_project_closed_by_stage_engine_is_logged_once(
     assert await _events(db, lead.id) == ["created", event]
 
 
-@pytest.mark.parametrize("action, body", [
-    ("convert", SALE), ("decline", {"reason": "Нет бюджета", "close_lead": True})])
-async def test_emails_go_after_commit(
-    db, workspace, user, pipeline, stages, monkeypatch, action, body
+async def test_automation_email_goes_after_commit(
+    db, workspace, user, pipeline, stages, monkeypatch
 ):
-    from app.automation_builder import dispatch
+    template = MessageTemplate(workspace_id=workspace.id, name="Договор", channel="email",
+                               text="Готовим договор")
+    db.add(template)
+    await db.flush()
+    db.add(Automation(workspace_id=workspace.id, name="Письмо о договоре",
+                      trigger="stage_change", action_type="send_template",
+                      action_config_json={"template_id": str(template.id)}))
+    lead = await _in_pipe(db, workspace, user, pipeline, stages["pilot"], buyer=False,
+                          email="client@example.com")
+    out = await _create(db, user, lead)
+    sent = []
 
-    out = await _create(db, user, await _in_pipe(db, workspace, user, pipeline, stages["pilot"]))
-    flushed = []
+    async def send(*, to, **_kw):
+        async with _test_session_factory() as outside:  # видит только закоммиченное
+            sent.append((to, await _status(outside, out)))
+        return True
 
-    async def flush(pending):
-        flushed.append((pending, db.in_transaction()))
+    monkeypatch.setattr(dispatch, "send_email", send)
+    monkeypatch.setattr(dispatch, "get_session_factory", lambda: _test_session_factory)
 
-    monkeypatch.setattr(dispatch, "flush_pending_email_dispatches", flush)
-    assert (await _act(db, user, out, action, body))[0] == 200
-    assert flushed == [([], False)]
+    assert (await _act(db, user, out, "convert", SALE))[0] == 409  # проверка этапа
+    assert sent == []
+    status, _ = await _act(db, user, out, "convert",
+                           {**SALE, "gate_skipped": True, "skip_reason": "Подпишет директор"})
+    assert (status, sent) == (200, [("client@example.com", "won")])
 
 
 # --- отказ ------------------------------------------------------------------

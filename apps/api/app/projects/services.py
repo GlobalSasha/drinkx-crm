@@ -103,18 +103,36 @@ class RowNotFound(ProjectError):
 async def ensure_project_access(
     db: AsyncSession, *, project_id: UUID, user: User, write: bool = False
 ) -> tuple[Project, Lead]:
-    """Правило лида. Нет проекта и нет права отвечают одинаково."""
+    """Правило лида. Нет проекта и нет права отвечают одинаково.
+
+    `write=True` ещё и блокирует строку лида до конца транзакции: проект и
+    лид возвращаются такими, какими их оставил предыдущий запрос."""
     not_found = HTTPException(status.HTTP_404_NOT_FOUND, detail="Проект не найден")
     project = await db.get(Project, project_id)
     if project is None:
         raise not_found
     try:
         lead = await ensure_lead_access(db, lead_id=project.lead_id, user=user, write=write)
+        if write:
+            await lock_lead(db, lead, user)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_404_NOT_FOUND:
             raise not_found from None
         raise
+    if write:
+        project = await db.get(Project, project_id, populate_existing=True)
+        # Удалили или перенесли в другой лид, пока ждали.
+        if project is None or project.lead_id != lead.id:
+            raise not_found
     return project, lead
+
+
+async def lock_lead(db: AsyncSession, lead: Lead, user: User) -> None:
+    """Блокирует строку лида, перечитывает её целиком и проверяет право ещё
+    раз. Пока ждали, лид могли закрыть, удалить, передать или поправить сделку;
+    а правку, равную устаревшему значению, SQLAlchemy не записал бы."""
+    await db.refresh(lead, with_for_update=True)
+    await ensure_lead_access(db, lead_id=lead.id, user=user, write=True)
 
 
 def ensure_open(project: Project) -> None:
@@ -345,20 +363,16 @@ async def _pilot_stage(db: AsyncSession, lead: Lead) -> Stage | None:
     return pilot
 
 
-async def lock_lead(db: AsyncSession, lead: Lead) -> None:
-    """Блокировка строки лида: закрытие лида и создание проекта одновременно
-    оставили бы у закрытого лида живой проект."""
-    await db.refresh(
-        lead, ["stage_id", "pipeline_id", "archived_at"], with_for_update=True
-    )
-
-
-async def ensure_may_open(db: AsyncSession, lead: Lead) -> None:
-    """Можно ли лиду получить незавершённый проект — новый или прежний."""
+async def ensure_lead_active(db: AsyncSession, lead: Lead) -> None:
     if _is_closed(await _stage(db, lead)):
         raise ProjectConflict("Лид закрыт. Сначала верните его в работу")
     if lead.archived_at is not None:
         raise ProjectConflict("Лид в архиве")
+
+
+async def ensure_may_open(db: AsyncSession, lead: Lead) -> None:
+    """Можно ли лиду получить незавершённый проект — новый или прежний."""
+    await ensure_lead_active(db, lead)
     if await has_open_project(db, lead.id):
         raise ProjectConflict(ALREADY_OPEN)
 
@@ -389,7 +403,9 @@ async def create_project(
     from app.leads.services import move_lead_stage
 
     name = required_text(name, "Название")
-    await lock_lead(db, lead)
+    # Без блокировки закрытие лида и создание проекта одновременно оставили
+    # бы у закрытого лида живой проект.
+    await lock_lead(db, lead, actor)
     await ensure_may_open(db, lead)
     async with one_open_project(db):
         project = Project(
