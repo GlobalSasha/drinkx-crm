@@ -40,7 +40,7 @@ function Status({ project: p, today }: Omit<SignalsProps, "showManager">) {
 function Deadline({ project: p, today }: Omit<SignalsProps, "showManager">) {
   if (!p.next_step) return null;
   return (
-    <span className="type-caption text-brand-muted-strong [overflow-wrap:anywhere]">
+    <span className="type-caption block text-brand-muted-strong [overflow-wrap:anywhere]">
       Срок: {p.next_step.name}, {dateLabel(p.next_step.ends_on, today)}
     </span>
   );
@@ -102,10 +102,10 @@ export function ProjectList({
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               href={`/projects/${p.id}` as any}
               className={cn(
-                "grid gap-2 px-4 py-4 transition-colors hover:bg-brand-bg sm:px-6 md:items-baseline md:gap-4",
+                "grid gap-2 px-4 py-4 transition-colors hover:bg-brand-bg sm:px-6 xl:items-baseline xl:gap-4",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-accent",
                 "group-first:rounded-t-card group-last:rounded-b-card",
-                showManager ? "md:grid-cols-5" : "md:grid-cols-4",
+                showManager ? "xl:grid-cols-5" : "xl:grid-cols-4",
               )}
             >
               <span className="flex min-w-0 flex-col gap-1">
@@ -117,10 +117,10 @@ export function ProjectList({
                 )}
               </span>
               <Status project={p} today={today} />
-              <span className="min-w-0 empty:hidden md:empty:block">
+              <span className="min-w-0 empty:hidden xl:empty:block">
                 <Deadline project={p} today={today} />
               </span>
-              <span className="flex min-w-0 flex-col gap-1 empty:hidden md:empty:flex">
+              <span className="flex min-w-0 flex-col gap-1 empty:hidden xl:empty:flex">
                 <Attention project={p} note={overdueText(p.overdue_steps)} />
               </span>
               {showManager && (

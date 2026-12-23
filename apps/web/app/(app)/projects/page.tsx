@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChartGantt } from "lucide-react";
 import { ProjectList, ProjectSignals } from "@/components/projects/ProjectList";
@@ -27,7 +27,7 @@ import { useProjects } from "@/lib/hooks/use-projects";
 import { useUsers } from "@/lib/hooks/use-users";
 import { overviewRow, timelineRange } from "@/lib/project-timeline";
 import { mskDate } from "@/lib/projects";
-import type { ProjectBrief } from "@/lib/types";
+import type { ProjectBrief, UserListItemOut } from "@/lib/types";
 
 type Tab = "active" | "finished";
 
@@ -56,9 +56,21 @@ function Projects() {
   const isLead = me?.role === "admin" || me?.role === "head";
   const tab: Tab = params.get("tab") === "finished" ? "finished" : "active";
   const view = params.get("view") === "list" ? "list" : "timeline";
-  const managerId = isLead ? params.get("manager") : null;
   const desktop = useDesktop();
-  const projects = useProjects(tab, managerId ?? undefined);
+
+  // Менеджер из адреса действует, только если он есть в списке сотрудников:
+  // ссылка могла устареть. Пока это неизвестно, список не запрашиваем.
+  const users = useUsers();
+  const staff = activeUsers(users.data?.items);
+  const wanted = params.get("manager");
+  const managerId = isLead && staff.some((u) => u.id === wanted) ? wanted : null;
+  const filterKnown = !wanted || (!!me && (!isLead || !users.isPending));
+  const projects = useProjects(tab, managerId ?? undefined, filterKnown);
+  const staleFilter = !!wanted && !managerId && !!me && (!isLead || !!users.data);
+  useEffect(() => {
+    if (staleFilter) setParam("manager", null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staleFilter]);
 
   return (
     <PageContainer>
@@ -66,7 +78,7 @@ function Projects() {
         icon={<ChartGantt size={20} />}
         title="Проекты"
         actions={
-          <div className="hidden md:block">
+          <div className="hidden md:block coarse:[&_button]:h-11">
             <SegmentedControl
               ariaLabel="Вид"
               options={[
@@ -88,6 +100,7 @@ function Projects() {
           <ManagerFilter
             value={managerId}
             onChange={(id) => setParam("manager", id)}
+            users={staff}
             meId={me?.id}
           />
         )}
@@ -123,20 +136,21 @@ function Projects() {
 function ManagerFilter({
   value,
   onChange,
+  users,
   meId,
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
+  users: UserListItemOut[];
   meId?: string;
 }) {
-  const { data } = useUsers();
   return (
     <div className="mb-4 sm:w-64">
       <UserSelect
         aria-label="Менеджер"
         value={value}
         onChange={onChange}
-        users={activeUsers(data?.items)}
+        users={users}
         meId={meId}
         allowEmpty
         emptyLabel="Все менеджеры"

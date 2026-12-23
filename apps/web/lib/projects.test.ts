@@ -32,6 +32,7 @@ describe("markLabel", () => {
 it("dateLabel names the year only when it is not the current one", () => {
   expect(dateLabel("2026-03-08", "2026-12-23")).toBe("8 марта");
   expect(dateLabel("2027-01-15", "2026-12-23")).toBe("15 января 2027");
+  expect(dateLabel("2026-03-08")).toBe("8 марта 2026");
 });
 
 describe("mskDate", () => {

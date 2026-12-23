@@ -22,13 +22,14 @@ import type {
 const key = (projectId: string) => ["project", projectId] as const;
 
 /** Список раздела. `managerId` действует только у руководителя и админа. */
-export function useProjects(tab: "active" | "finished", managerId?: string) {
+export function useProjects(tab: "active" | "finished", managerId?: string, enabled = true) {
   const params = new URLSearchParams({ tab });
   if (managerId) params.set("manager_id", managerId);
   const qs = params.toString();
   return useQuery<ProjectListOut, ApiError>({
     queryKey: ["projects", qs],
     queryFn: () => api.get<ProjectListOut>(`/projects?${qs}`),
+    enabled,
   });
 }
 

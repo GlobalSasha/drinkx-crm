@@ -5,7 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectBrief } from "@/lib/types";
 
-const h = vi.hoisted(() => ({ get: vi.fn(), push: vi.fn(), role: "manager" }));
+const h = vi.hoisted(() => ({
+  get: vi.fn(),
+  push: vi.fn(),
+  role: "manager",
+  meReady: true,
+  usersReady: true,
+}));
 
 vi.mock("@/lib/api-client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api-client")>("@/lib/api-client");
@@ -24,10 +30,15 @@ vi.mock("next/navigation", async () => {
       new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
   };
 });
-vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => ({ data: { id: "me", role: h.role } }) }));
+vi.mock("@/lib/hooks/use-me", () => ({
+  useMe: () => ({ data: h.meReady ? { id: "me", role: h.role } : undefined }),
+}));
 vi.mock("@/lib/hooks/use-users", () => ({
   useUsers: () => ({
-    data: { items: [{ id: "u1", name: "Анна", email: "a@example.com", role: "manager" }] },
+    isPending: !h.usersReady,
+    data: h.usersReady
+      ? { items: [{ id: "u1", name: "Анна", email: "a@example.com", role: "manager" }] }
+      : undefined,
   }),
 }));
 
@@ -78,11 +89,13 @@ let widthChanged: () => void;
 function open(url = "/projects") {
   window.history.replaceState(null, "", url);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = () => (
     <QueryClientProvider client={client}>
       <ProjectsPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(page());
+  return { rerender: () => rerender(page()) };
 }
 
 const serve = (...items: ProjectBrief[]) => h.get.mockResolvedValue({ items });
@@ -92,6 +105,8 @@ beforeEach(() => {
   h.get.mockReset();
   h.push.mockReset();
   h.role = "manager";
+  h.meReady = true;
+  h.usersReady = true;
   desktop = false;
   window.matchMedia = vi.fn().mockImplementation(() => ({
     get matches() {
@@ -264,6 +279,44 @@ describe("tabs and the manager filter", () => {
     );
     expect(window.location.search).toBe("?manager=u1&tab=finished");
     expect(await screen.findByText("У этого менеджера нет завершённых проектов")).toBeInTheDocument();
+  });
+
+  it("waits for the role and the staff list before asking for a filtered list", async () => {
+    h.role = "head";
+    h.meReady = h.usersReady = false;
+    serve(LATE);
+    const { rerender } = open("/projects?manager=u1");
+    expect(screen.getByRole("status")).toHaveTextContent("Загружаем проекты…");
+    h.meReady = true;
+    rerender();
+    expect(screen.getByRole("status")).toHaveTextContent("Загружаем проекты…");
+    expect(h.get).not.toHaveBeenCalled();
+    h.usersReady = true;
+    rerender();
+    expect(await screen.findByText("Ромашка")).toBeInTheDocument();
+    expect(h.get.mock.calls).toEqual([["/projects?tab=active&manager_id=u1"]]);
+  });
+
+  it.each(["gone", "00000000-0000-0000-0000-000000000009"])(
+    "drops an unknown manager from the address: %s",
+    async (id) => {
+      h.role = "head";
+      serve(LATE);
+      open(`/projects?view=list&manager=${id}`);
+      expect(await screen.findByText("Ромашка")).toBeInTheDocument();
+      expect(screen.getByRole("combobox")).toHaveValue("");
+      expect(window.location.search).toBe("?view=list");
+      expect(h.get.mock.calls).toEqual([["/projects?tab=active"]]);
+    },
+  );
+
+  it("ignores the filter in a manager's address", async () => {
+    h.usersReady = false;
+    serve(LATE);
+    open("/projects?manager=u1");
+    expect(await screen.findByText("Ромашка")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+    expect(h.get.mock.calls).toEqual([["/projects?tab=active"]]);
   });
 
   it("restores everything from the address", async () => {

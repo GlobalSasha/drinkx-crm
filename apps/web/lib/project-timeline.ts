@@ -1,4 +1,4 @@
-import { mskDate, overdueText } from "@/lib/projects";
+import { dateLabel, mskDate, overdueText } from "@/lib/projects";
 import type { ProjectBrief, ProjectStep } from "@/lib/types";
 
 /**
@@ -47,10 +47,6 @@ const MIN_MONTHS = 3;
 
 const toDay = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
 const fromDay = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
-const dateText = (date: string) =>
-  new Date(`${date}T00:00:00Z`)
-    .toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
-    .replace(/\s*г\.$/, "");
 
 const isFinished = (p: ProjectBrief) => p.status === "won" || p.status === "lost";
 
@@ -133,7 +129,7 @@ const STEP_WORD: Record<BarState, string> = {
 };
 
 function describe(name: string, { from, to }: Segment, state: string): string {
-  const dates = from === to ? dateText(from) : `${dateText(from)} — ${dateText(to)}`;
+  const dates = from === to ? dateLabel(from) : `${dateLabel(from)} — ${dateLabel(to)}`;
   return `${name}: ${dates}, ${state}.`;
 }
 
@@ -150,7 +146,7 @@ function mainRow(p: ProjectBrief, range: TimelineRange, today: string): Omit<Tim
       ? describe("Подготовка", s, s.state === "done" ? "завершена" : "идёт")
       : describe("Пилот", s, s.state === "done" ? "завершён" : "идёт"),
   );
-  if (planned) words.push(`Плановый запуск: ${dateText(planned)}.`);
+  if (planned) words.push(`Плановый запуск: ${dateLabel(planned)}.`);
   return {
     id: p.id,
     bars: segments.map((s) => toBar(s, range)),
