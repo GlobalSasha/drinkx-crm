@@ -21,9 +21,12 @@ from app.db import get_db
 from app.leads.access import ensure_lead_access, lead_access_guard
 from app.leads.models import Lead
 from app.leads.schemas import GateViolationOut, MoveStageBlockedDetail
-from app.projects import services
+from app.projects import lifecycle, services
 from app.projects.models import Project
 from app.projects.schemas import (
+    ConvertIn,
+    DeclineIn,
+    LaunchIn,
     Person,
     PointCreateIn,
     PointPatchIn,
@@ -73,13 +76,23 @@ async def _change(
     project_id: UUID,
     change: Callable[[Project, Lead], Awaitable[object]],
 ) -> ProjectOut:
-    """Общий путь правки: право на запись, изменение, commit, свежий проект."""
+    """Общий путь правки: право на запись, изменение, commit, свежий проект.
+    Сделка и отказ двигают лид по этапам, а письма автоматизаций, как в
+    move_stage, уходят после commit."""
+    from app.automation_builder.dispatch import (
+        collect_pending_email_dispatches,
+        flush_pending_email_dispatches,
+    )
+
     project, lead = await services.ensure_project_access(
         db, project_id=project_id, user=user, write=True
     )
-    with http_errors():
-        await change(project, lead)
-    await db.commit()
+    async with collect_pending_email_dispatches() as pending_emails:
+        with http_errors():
+            await change(project, lead)
+        await db.commit()
+
+    await flush_pending_email_dispatches(pending_emails)
     return await services.project_out(db, project, lead, user)
 
 
@@ -213,3 +226,35 @@ async def patch_point(
 @router.delete("/{project_id}/points/{point_id}", response_model=ProjectOut)
 async def delete_point(project_id: UUID, point_id: UUID, db: Db, user: CurrentUser) -> ProjectOut:
     return await _change(db, user, project_id, lambda p, _: services.delete_point(db, p, point_id))
+
+
+@router.post("/{project_id}/launch", response_model=ProjectOut)
+async def launch(project_id: UUID, payload: LaunchIn, db: Db, user: CurrentUser) -> ProjectOut:
+    return await _change(
+        db, user, project_id,
+        lambda p, _: lifecycle.launch(db, p, actor=user, **dict(payload)),
+    )
+
+
+@router.post("/{project_id}/convert", response_model=ProjectOut)
+async def convert(project_id: UUID, payload: ConvertIn, db: Db, user: CurrentUser) -> ProjectOut:
+    """409 с `violations` — проверка этапа не пустила, не изменилось ничего."""
+    return await _change(
+        db, user, project_id,
+        lambda p, lead: lifecycle.convert(db, p, lead, actor=user, **dict(payload)),
+    )
+
+
+@router.post("/{project_id}/decline", response_model=ProjectOut)
+async def decline(project_id: UUID, payload: DeclineIn, db: Db, user: CurrentUser) -> ProjectOut:
+    return await _change(
+        db, user, project_id,
+        lambda p, lead: lifecycle.decline(db, p, lead, actor=user, **dict(payload)),
+    )
+
+
+@router.post("/{project_id}/resume", response_model=ProjectOut)
+async def resume(project_id: UUID, db: Db, user: CurrentUser) -> ProjectOut:
+    return await _change(
+        db, user, project_id, lambda p, lead: lifecycle.resume(db, p, lead, actor=user)
+    )

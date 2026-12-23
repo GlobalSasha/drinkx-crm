@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -45,6 +47,7 @@ from app.projects.schemas import (
 DEFAULT_STEPS = (DOCUMENTS_STEP, "Локации")
 PILOT_STAGE_MARKER = "пилот"
 OPEN_LEAD_INDEX = "uq_projects_open_lead"
+ALREADY_OPEN = "У лида уже есть незавершённый проект"
 
 MAX_TEXT = 200
 MAX_LONG_TEXT = 500
@@ -322,7 +325,7 @@ def _is_closed(stage: Stage | None) -> bool:
     return stage is not None and (stage.is_won or stage.is_lost)
 
 
-async def _pilot_stage(db: AsyncSession, lead: Lead, current: Stage | None) -> Stage | None:
+async def _pilot_stage(db: AsyncSession, lead: Lead) -> Stage | None:
     """Этап пилота, если лид до него ещё не дошёл."""
     if lead.pipeline_id is None:
         return None
@@ -335,10 +338,41 @@ async def _pilot_stage(db: AsyncSession, lead: Lead, current: Stage | None) -> S
         )
         .order_by(Stage.position)
     )).scalars()
+    current = await _stage(db, lead)
     pilot = next((s for s in stages if PILOT_STAGE_MARKER in s.name.casefold()), None)
     if pilot is None or (current is not None and current.position >= pilot.position):
         return None
     return pilot
+
+
+async def lock_lead(db: AsyncSession, lead: Lead) -> None:
+    """Блокировка строки лида: закрытие лида и создание проекта одновременно
+    оставили бы у закрытого лида живой проект."""
+    await db.refresh(
+        lead, ["stage_id", "pipeline_id", "archived_at"], with_for_update=True
+    )
+
+
+async def ensure_may_open(db: AsyncSession, lead: Lead) -> None:
+    """Можно ли лиду получить незавершённый проект — новый или прежний."""
+    if _is_closed(await _stage(db, lead)):
+        raise ProjectConflict("Лид закрыт. Сначала верните его в работу")
+    if lead.archived_at is not None:
+        raise ProjectConflict("Лид в архиве")
+    if await has_open_project(db, lead.id):
+        raise ProjectConflict(ALREADY_OPEN)
+
+
+@asynccontextmanager
+async def one_open_project(db: AsyncSession) -> AsyncIterator[None]:
+    """Запись под savepoint: второй незавершённый проект не пускает индекс."""
+    try:
+        async with db.begin_nested():
+            yield
+    except IntegrityError as exc:
+        if OPEN_LEAD_INDEX in str(exc.orig):
+            raise ProjectConflict(ALREADY_OPEN) from exc
+        raise
 
 
 async def create_project(
@@ -354,44 +388,27 @@ async def create_project(
     (`StageTransitionBlocked`) — не остаётся ничего."""
     from app.leads.services import move_lead_stage
 
-    name = _required(name, "Название")
-    # Блокировка строки лида: закрытие лида и создание проекта одновременно
-    # оставили бы у закрытого лида живой проект.
-    await db.refresh(
-        lead, ["stage_id", "pipeline_id", "archived_at"], with_for_update=True
-    )
-    stage = await _stage(db, lead)
-    if _is_closed(stage):
-        raise ProjectConflict("Лид закрыт. Сначала верните его в работу")
-    if lead.archived_at is not None:
-        raise ProjectConflict("Лид в архиве, проект создать нельзя")
-    already_open = ProjectConflict("У лида уже есть незавершённый проект")
-    if await has_open_project(db, lead.id):
-        raise already_open
-
-    try:
-        async with db.begin_nested():
-            project = Project(
-                workspace_id=lead.workspace_id,
-                lead_id=lead.id,
-                name=name,
-                planned_start=planned_start,
-                created_by=actor.id,
-            )
-            db.add(project)
-            await db.flush()
-            db.add_all(
-                ProjectStep(project_id=project.id, name=step, position=i)
-                for i, step in enumerate(DEFAULT_STEPS)
-            )
-            log_event(db, project, event="created", actor_id=actor.id)
-            pilot = await _pilot_stage(db, lead, stage) if move_to_pilot else None
-            if pilot is not None:
-                await move_lead_stage(db, lead.workspace_id, actor.id, lead.id, pilot.id)
-    except IntegrityError as exc:
-        if OPEN_LEAD_INDEX in str(exc.orig):
-            raise already_open from exc
-        raise
+    name = required_text(name, "Название")
+    await lock_lead(db, lead)
+    await ensure_may_open(db, lead)
+    async with one_open_project(db):
+        project = Project(
+            workspace_id=lead.workspace_id,
+            lead_id=lead.id,
+            name=name,
+            planned_start=planned_start,
+            created_by=actor.id,
+        )
+        db.add(project)
+        await db.flush()
+        db.add_all(
+            ProjectStep(project_id=project.id, name=step, position=i)
+            for i, step in enumerate(DEFAULT_STEPS)
+        )
+        log_event(db, project, event="created", actor_id=actor.id)
+        pilot = await _pilot_stage(db, lead) if move_to_pilot else None
+        if pilot is not None:
+            await move_lead_stage(db, lead.workspace_id, actor.id, lead.id, pilot.id)
     return project
 
 
@@ -405,7 +422,7 @@ def _optional(value: str | None, label: str, limit: int = MAX_TEXT) -> str | Non
     return text or None
 
 
-def _required(value: str | None, label: str, limit: int = MAX_TEXT) -> str:
+def required_text(value: str | None, label: str, limit: int = MAX_TEXT) -> str:
     text = _optional(value, label, limit)
     if text is None:
         raise ProjectInvalid(f"Заполните поле «{label}»")
@@ -426,7 +443,7 @@ def _equipment(item: dict) -> dict | None:
 
 def _criterion(item: dict) -> dict:
     return {
-        "name": _required(item.get("name"), "Показатель"),
+        "name": required_text(item.get("name"), "Показатель"),
         "target": _optional(item.get("target"), "Цель", MAX_LONG_TEXT),
         "fact": _optional(item.get("fact"), "Факт", MAX_LONG_TEXT),
         "source": _optional(item.get("source"), "Откуда цифры", MAX_LONG_TEXT),
@@ -435,7 +452,7 @@ def _criterion(item: dict) -> dict:
 
 def _person(item: dict) -> dict:
     return {
-        "name": _required(item.get("name"), "Имя"),
+        "name": required_text(item.get("name"), "Имя"),
         "role": _optional(item.get("role"), "Роль"),
         "phone": _optional(item.get("phone"), "Телефон"),
     }
@@ -461,7 +478,7 @@ async def update_project(project: Project, data: dict[str, Any]) -> None:
     ensure_open(project)
     values: dict[str, Any] = {}
     if "name" in data:
-        values["name"] = _required(data["name"], "Название")
+        values["name"] = required_text(data["name"], "Название")
     if "planned_start" in data:
         values["planned_start"] = data["planned_start"]
     if "started_on" in data:
@@ -511,7 +528,7 @@ async def _child(db: AsyncSession, project: Project, model: Any, row_id: UUID, m
 def _apply_step(step: ProjectStep, data: dict[str, Any]) -> None:
     values = {k: data[k] for k in ("starts_on", "ends_on") if k in data}
     if "name" in data:
-        values["name"] = _required(data["name"], "Название этапа")
+        values["name"] = required_text(data["name"], "Название этапа")
     if "responsible" in data:
         values["responsible"] = _optional(data["responsible"], "Ответственный")
     if "done" in data:
@@ -547,7 +564,7 @@ async def delete_step(db: AsyncSession, project: Project, step_id: UUID) -> None
 def _apply_point(point: ProjectPoint, data: dict[str, Any]) -> None:
     values = {k: data[k] for k in ("status", "started_on") if k in data}
     if "name" in data:
-        values["name"] = _required(data["name"], "Название точки")
+        values["name"] = required_text(data["name"], "Название точки")
     if "note" in data:
         values["note"] = _optional(data["note"], "Заметка", MAX_NOTE)
     # Текст проблемы живёт, только пока статус — «Есть проблема».

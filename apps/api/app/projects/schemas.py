@@ -11,6 +11,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.leads.models import CommercialModel
+from app.leads.schemas import DealItem
+
 ProjectStatus = Literal["preparation", "running", "won", "lost"]
 PointStatus = Literal["preparing", "problem", "ready", "working", "stopped"]
 
@@ -82,6 +85,27 @@ class PointPatchIn(BaseModel):
 
 class PointCreateIn(PointPatchIn):
     name: str
+
+
+class LaunchIn(BaseModel):
+    started_on: date
+    # Какие точки заработали: получат статус «Работает» и дату запуска.
+    working_point_ids: list[UUID] = Field(default_factory=list)
+
+
+class ConvertIn(BaseModel):
+    # Пусто — у лида остаются его прежние позиции и сумма.
+    deal_items: list[DealItem] = Field(default_factory=list, max_length=20)
+    commercial_model: CommercialModel
+    # Без него — этап договора.
+    stage_id: UUID | None = None
+    gate_skipped: bool = False
+    skip_reason: str | None = None
+
+
+class DeclineIn(BaseModel):
+    reason: str
+    close_lead: bool
 
 
 # --- ответы -----------------------------------------------------------------
