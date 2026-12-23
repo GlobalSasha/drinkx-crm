@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.db import get_session_factory  # noqa: F401  # kept for tests that monkeypatch this symbol
 from app.enrichment.providers.factory import complete_with_fallback  # noqa: F401 — patched in tests
@@ -296,6 +297,24 @@ def expire_stuck_enrichment_runs() -> dict:
     return asyncio.run(_core())
 
 
+@celery_app.task(name="app.scheduled.jobs.expire_stuck_imports")
+def expire_stuck_imports() -> dict:
+    """Сторож импорта: задания без движения перестают числиться `running`."""
+    from app.import_export.services import expire_stuck_imports as _expire
+
+    async def _core():
+        engine, factory = _build_task_engine_and_factory()
+        try:
+            async with factory() as db:
+                expired = await _expire(db)
+                await db.commit()
+            return {"job": "expire_stuck_imports", "expired": expired}
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(_core())
+
+
 @celery_app.task(name="app.scheduled.jobs.recompute_lead_rotting")
 def recompute_lead_rotting() -> dict:
     """Раз в час: выставить и снять флаги застоя лидов
@@ -475,6 +494,34 @@ async def _reload_after_failure(session, model, pk):
     """
     await session.rollback()
     return await session.get(model, pk)
+
+
+async def _claim_import_row(session, job_id: UUID, row_number: int) -> bool:
+    """Занять строку импорта. True — её очередь, задание под замком до
+    ближайшего commit.
+
+    Карточка и `processed` сохраняются одним commit, поэтому счётчик точно
+    говорит, какие строки уже записаны. Замок нужен на случай двух
+    запусков сразу: второй увидит сдвинутый счётчик и остановится, а не
+    создаст ту же карточку ещё раз. Читаются два поля, а не весь объект:
+    в `diff_json` лежит весь файл.
+    """
+    from sqlalchemy import select
+
+    from app.import_export.models import ImportJob, ImportJobStatus
+
+    row = (
+        await session.execute(
+            select(ImportJob.status, ImportJob.processed)
+            .where(ImportJob.id == job_id)
+            .with_for_update()
+        )
+    ).first()
+    return (
+        row is not None
+        and row.status == ImportJobStatus.running.value
+        and row.processed == row_number
+    )
 
 
 def _build_task_engine_and_factory():
@@ -897,7 +944,12 @@ async def _run_bulk_update(job_id: UUID) -> dict:
                 ).scalar_one_or_none()
                 return _may_access(author, target)
 
-            for idx, item in enumerate(items):
+            # Продолжаем с места остановки: см. `_claim_import_row`.
+            start = job.processed
+            for idx, item in enumerate(items[start:], start=start):
+                if not await _claim_import_row(session, job_id, idx):
+                    log.info("bulk_update.taken_over", job_id=str(job_id), row=idx)
+                    return {"job": "run_bulk_update", "skipped": "taken_over"}
                 try:
                     if not item.error and not await _target_allowed(item):
                         session.add(ImportError(
@@ -946,8 +998,17 @@ async def _run_bulk_update(job_id: UUID) -> dict:
                                 ),
                             ))
                             job.failed += 1
+                except SoftTimeLimitExceeded:
+                    # Время задачи вышло — виновата не строка. Не считаем
+                    # её обработанной: её повторит следующий запуск.
+                    job = None
+                    raise
                 except Exception as exc:
                     job = await _reload_after_failure(session, ImportJob, job_id)
+                    # Откат снял замок — занимаем строку заново.
+                    if not await _claim_import_row(session, job_id, idx):
+                        job = None
+                        return {"job": "run_bulk_update", "skipped": "taken_over"}
                     session.add(ImportError(
                         job_id=job_id,
                         row_number=idx,
@@ -955,9 +1016,15 @@ async def _run_bulk_update(job_id: UUID) -> dict:
                         message=f"{type(exc).__name__}: {exc}"[:1000],
                     ))
                     job.failed += 1
+                except BaseException:
+                    # Процесс останавливают посреди строки — то же самое.
+                    job = None
+                    raise
                 finally:
-                    job.processed += 1
-                    await session.commit()
+                    if job is not None:
+                        job.processed += 1
+                        job.progress_at = datetime.now(tz=_tz.utc)
+                        await session.commit()
 
             job.status = (
                 ImportJobStatus.succeeded.value
@@ -1234,7 +1301,12 @@ async def _run_bulk_import(job_id: UUID) -> dict:
                 ).first()
                 return row is not None and row.workspace_id == workspace_id
 
-            for i, row in enumerate(mapped_rows):
+            # Продолжаем с места остановки: см. `_claim_import_row`.
+            start = job.processed
+            for i, row in enumerate(mapped_rows[start:], start=start):
+                if not await _claim_import_row(session, job_id, i):
+                    log.info("bulk_import.taken_over", job_id=str(job_id), row=i)
+                    return {"job": "bulk_import_run", "skipped": "taken_over"}
                 try:
                     if not await _author_may_write():
                         session.add(
@@ -1353,9 +1425,18 @@ async def _run_bulk_import(job_id: UUID) -> dict:
                     # abort the whole job.
                     await session.flush()
                     job.succeeded += 1
+                except SoftTimeLimitExceeded:
+                    # Время задачи вышло — виновата не строка. Не считаем
+                    # её обработанной: её повторит следующий запуск.
+                    job = None
+                    raise
                 except Exception as exc:
                     # Roll back this row only, don't poison subsequent rows.
                     job = await _reload_after_failure(session, ImportJob, job_id)
+                    # Откат снял замок — занимаем строку заново.
+                    if not await _claim_import_row(session, job_id, i):
+                        job = None
+                        return {"job": "bulk_import_run", "skipped": "taken_over"}
                     session.add(
                         ImportError(
                             job_id=job_id,
@@ -1365,9 +1446,15 @@ async def _run_bulk_import(job_id: UUID) -> dict:
                         )
                     )
                     job.failed += 1
+                except BaseException:
+                    # Процесс останавливают посреди строки — то же самое.
+                    job = None
+                    raise
                 finally:
-                    job.processed += 1
-                    await session.commit()
+                    if job is not None:
+                        job.processed += 1
+                        job.progress_at = datetime.now(tz=_tz.utc)
+                        await session.commit()
 
             job.status = (
                 ImportJobStatus.succeeded.value
@@ -1409,7 +1496,15 @@ async def _fail_import_job(factory, job_id: UUID, exc: Exception) -> None:
             if job is None or job.status != ImportJobStatus.running.value:
                 return
             job.status = ImportJobStatus.failed.value
-            job.error_summary = f"{type(exc).__name__}: {exc}"[:1000]
+            reason = (
+                "вышло время на одну задачу"
+                if isinstance(exc, SoftTimeLimitExceeded)
+                else f"{type(exc).__name__}: {exc}"
+            )
+            job.error_summary = (
+                f"Импорт прервался: обработано {job.processed} из "
+                f"{job.total_rows} строк. Причина: {reason}"
+            )[:1000]
             job.finished_at = _dt.now(tz=_tz.utc)
             await session.commit()
     except Exception:

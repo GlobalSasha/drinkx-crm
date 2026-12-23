@@ -23,6 +23,23 @@ export function useImportJob(jobId: string | null) {
   });
 }
 
+/** Последний импорт, если он ещё идёт или оборвался. Без него человек,
+ *  закрывший окно, загрузил бы файл заново и получил дубли. */
+export function useUnfinishedImport() {
+  return useQuery<ImportJobOut | null>({
+    queryKey: ["import-job", "unfinished"],
+    queryFn: async () => {
+      const page = await api.get<{ items: ImportJobOut[] }>(
+        "/api/import/jobs?page_size=1",
+      );
+      const last = page.items[0];
+      return last && (last.status === "running" || last.resumable) ? last : null;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Upload — multipart, can't reuse the JSON api-client wrapper
 // ---------------------------------------------------------------------------

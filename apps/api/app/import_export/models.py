@@ -103,6 +103,20 @@ class ImportJob(Base, UUIDPrimaryKeyMixin):
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Запуск или последняя обработанная строка: по нему сторож находит
+    # задания, чей worker умер (`services.expire_stuck_imports`).
+    progress_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    @property
+    def resumable(self) -> bool:
+        """Импорт оборвался, не дойдя до конца файла. `failed` сам по себе
+        этого не значит: так же помечен импорт, где часть строк с ошибками."""
+        return (
+            self.status == ImportJobStatus.failed.value
+            and self.processed < self.total_rows
+        )
 
 
 class ExportJobStatus(str, Enum):

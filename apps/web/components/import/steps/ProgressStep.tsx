@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { clsx } from "clsx";
 
 import { Button } from "@/components/ui/Button";
-import { useImportJob } from "@/lib/hooks/use-import";
+import { useApplyImport, useImportJob } from "@/lib/hooks/use-import";
 import { POOL_FACETS_KEY } from "@/lib/hooks/use-leads";
 import type { ImportJobOut } from "@/lib/types";
 
@@ -29,6 +29,24 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
   const isRunning = job.status === "running";
   const isSucceeded = job.status === "succeeded";
   const isFailed = job.status === "failed";
+  const isInterrupted = isFailed && job.resumable;
+
+  const resume = useApplyImport();
+  const [resumeError, setResumeError] = useState<string | null>(null);
+
+  function startResume() {
+    setResumeError(null);
+    resume.mutate(jobId, {
+      onError: (err) => {
+        // 409 — импорт уже продолжили в другом окне: покажем, что с ним.
+        if (err.status === 409) {
+          void query.refetch();
+          return;
+        }
+        setResumeError("Не удалось продолжить импорт. Попробуйте ещё раз через минуту.");
+      },
+    });
+  }
 
   // Новые карточки легли в базу — списки и счётчики фильтров должны их
   // увидеть сразу, а не после истечения кэша (BUG-50). Импорт «с ошибками»
@@ -53,12 +71,15 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
         <h3 className="text-base font-semibold tracking-tight text-brand-primary">
           {isRunning && "Импорт выполняется"}
           {isSucceeded && "Импорт завершён"}
-          {isFailed && "Импорт завершён с ошибками"}
+          {isInterrupted && "Импорт прервался"}
+          {isFailed && !isInterrupted && "Импорт завершён с ошибками"}
         </h3>
         <p className="text-md text-brand-muted mt-1">
           {isRunning &&
             "Не закрывайте окно — мы создаём карточки одну за другой и обновляем счётчики каждые две секунды."}
-          {(isSucceeded || isFailed) && "Можно перейти к базе лидов."}
+          {isInterrupted &&
+            "Нажмите «Продолжить» — импорт пойдёт с места остановки, готовые карточки не повторятся. Не загружайте файл заново."}
+          {(isSucceeded || (isFailed && !isInterrupted)) && "Можно перейти к базе лидов."}
         </p>
       </div>
 
@@ -126,6 +147,8 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
         </div>
       )}
 
+      {resumeError && <p className="text-md text-rose">{resumeError}</p>}
+
       <div className="flex items-center justify-end pt-1">
         {isRunning && (
           <span className="inline-flex items-center gap-2 text-sm text-brand-muted">
@@ -144,7 +167,14 @@ export function ProgressStep({ jobId, initialJob, onClose }: Props) {
             >
               К базе лидов
             </button>
-            <Button onClick={onClose}>Закрыть</Button>
+            {isInterrupted ? (
+              <Button onClick={startResume} disabled={resume.isPending}>
+                {resume.isPending && <Loader2 size={14} className="animate-spin" />}
+                Продолжить
+              </Button>
+            ) : (
+              <Button onClick={onClose}>Закрыть</Button>
+            )}
           </div>
         )}
       </div>

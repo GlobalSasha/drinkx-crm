@@ -1644,6 +1644,8 @@ export interface ImportJobOut {
   diff_json: ImportDiffPayload | null;
   created_at: string;
   finished_at: string | null;
+  /** Импорт оборвался на середине — «Продолжить» доделает остаток. */
+  resumable: boolean;
 }
 
 // ---- Export ----

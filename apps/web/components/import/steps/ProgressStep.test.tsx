@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImportJobOut } from "@/lib/types";
@@ -7,12 +7,15 @@ import type { ImportJobOut } from "@/lib/types";
 // пока не истечёт кэш.
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-const h = vi.hoisted(() => ({ job: null as unknown }));
-vi.mock("@/lib/hooks/use-import", () => ({ useImportJob: () => ({ data: h.job }) }));
+const h = vi.hoisted(() => ({ job: null as unknown, apply: vi.fn() }));
+vi.mock("@/lib/hooks/use-import", () => ({
+  useImportJob: () => ({ data: h.job, refetch: vi.fn() }),
+  useApplyImport: () => ({ mutate: h.apply, isPending: false }),
+}));
 
 import { ProgressStep } from "./ProgressStep";
 
-function job(status: string): ImportJobOut {
+function job(status: string, over: Partial<ImportJobOut> = {}): ImportJobOut {
   return {
     id: "j1",
     status,
@@ -21,11 +24,13 @@ function job(status: string): ImportJobOut {
     succeeded: 10,
     failed: 0,
     error_summary: null,
+    resumable: false,
+    ...over,
   } as unknown as ImportJobOut;
 }
 
-function renderWith(status: string) {
-  h.job = job(status);
+function renderWith(status: string, over: Partial<ImportJobOut> = {}) {
+  h.job = job(status, over);
   const qc = new QueryClient();
   const spy = vi.spyOn(qc, "invalidateQueries");
   render(
@@ -48,5 +53,18 @@ describe("ProgressStep", () => {
     expect(keys).toEqual(
       expect.arrayContaining(['["leads"]', '["leads-pool"]', '["leads-pool-facets"]']),
     );
+  });
+
+  it("импорт прервался — «Продолжить» запускает то же задание", () => {
+    renderWith("failed", { processed: 4, resumable: true });
+    expect(screen.getByText("Импорт прервался")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+    expect(h.apply).toHaveBeenCalledWith("j1", expect.anything());
+  });
+
+  it("файл пройден целиком, но с ошибками — продолжать нечего", () => {
+    renderWith("failed", { failed: 2 });
+    expect(screen.getByText("Импорт завершён с ошибками")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Продолжить" })).toBeNull();
   });
 });

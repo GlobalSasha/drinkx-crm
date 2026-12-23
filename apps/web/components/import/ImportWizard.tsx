@@ -97,6 +97,10 @@ export function ImportWizard({ open, onClose }: Props) {
           <div className="px-6 py-5">
             {step === 1 && (
               <UploadStep
+                onOpenUnfinished={(j) => {
+                  setJob(j);
+                  setStep(4);
+                }}
                 onUploaded={(j) => {
                   setJob(j);
                   // bulk_update has no column-mapping step — server

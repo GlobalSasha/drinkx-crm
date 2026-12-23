@@ -6,7 +6,7 @@ import { clsx } from "clsx";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { useUploadImport } from "@/lib/hooks/use-import";
+import { useUnfinishedImport, useUploadImport } from "@/lib/hooks/use-import";
 import { ApiError } from "@/lib/api-client";
 import type { ImportJobOut } from "@/lib/types";
 
@@ -15,6 +15,7 @@ const ACCEPT_ATTR = ACCEPTED_EXT.join(",");
 const MAX_MB = 10;
 
 interface Props {
+  onOpenUnfinished: (job: ImportJobOut) => void;
   onUploaded: (job: ImportJobOut) => void;
 }
 
@@ -24,12 +25,13 @@ function fmtSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
-export function UploadStep({ onUploaded }: Props) {
+export function UploadStep({ onOpenUnfinished, onUploaded }: Props) {
   const [picked, setPicked] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadImport();
+  const { data: unfinished } = useUnfinishedImport();
 
   const handlePick = useCallback((file: File) => {
     setError(null);
@@ -86,6 +88,20 @@ export function UploadStep({ onUploaded }: Props) {
 
   return (
     <div className="space-y-4">
+      {unfinished && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-card bg-warning/10">
+          <p className="text-md text-brand-primary min-w-0 break-words">
+            {unfinished.status === "running"
+              ? `Импорт файла «${unfinished.source_filename}» ещё идёт`
+              : `Импорт файла «${unfinished.source_filename}» прервался`}
+            : обработано {unfinished.processed} из {unfinished.total_rows}. Не
+            загружайте этот файл заново — появятся дубли.
+          </p>
+          <Button className="shrink-0" onClick={() => onOpenUnfinished(unfinished)}>
+            Открыть
+          </Button>
+        </div>
+      )}
       <div>
         <h3 className="text-base font-semibold tracking-tight text-brand-primary">
           Загрузите файл
