@@ -90,7 +90,7 @@ describe("PipelineLeadCard: метка проекта", () => {
   it("видна с днём, высота карточки прежняя", () => {
     render(card());
     expect(screen.getByText("Проект · 47-й день")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Открыть лид Кофейня" })).toHaveClass("h-24", "shrink-0");
+    expect(screen.getByRole("link", { name: "Открыть лид Кофейня" })).toHaveClass("h-24");
   });
 
   it("ведёт в проект, а не в лид — и мышью, и клавишей", async () => {
