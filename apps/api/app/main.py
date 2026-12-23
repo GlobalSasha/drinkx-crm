@@ -61,6 +61,8 @@ def create_app() -> FastAPI:
     s = get_settings()
     from app.observability import configure_logging
     configure_logging(s)
+    from app.scheduled.celery_app import configure_api_publisher
+    configure_api_publisher()
 
     # Build the MCP sub-app once so we can (a) mount it and (b) drive its
     # lifespan from the FastAPI lifespan below. Starlette does NOT propagate

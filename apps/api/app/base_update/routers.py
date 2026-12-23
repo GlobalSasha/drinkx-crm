@@ -10,10 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import require_admin_or_head
 from app.auth.models import User
 from app.base_update import api_schemas as dto
+from app.base_update import constants as c
 from app.base_update import services as svc
 from app.db import get_db
 
 router = APIRouter(prefix="/api/base-update", tags=["base_update"])
+
+QUEUE_DOWN = "Не удалось запустить обработку. Попробуйте ещё раз через минуту."
 
 
 @router.post("/jobs", response_model=dto.IngestJobOut, status_code=status.HTTP_202_ACCEPTED)
@@ -46,7 +49,14 @@ async def create_job(
     await db.commit()
 
     from app.scheduled.celery_app import celery_app
-    celery_app.send_task("app.scheduled.jobs.base_update_extract", args=[str(job.id)])
+    try:
+        celery_app.send_task("app.scheduled.jobs.base_update_extract", args=[str(job.id)])
+    except Exception as exc:
+        # Иначе задание навсегда осталось бы «в работе».
+        job.status = c.JOB_FAILED
+        job.error = QUEUE_DOWN
+        await db.commit()
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=QUEUE_DOWN) from exc
     return dto.IngestJobOut.model_validate(job)
 
 
@@ -133,5 +143,11 @@ async def apply(
     await db.commit()
 
     from app.scheduled.celery_app import celery_app
-    celery_app.send_task("app.scheduled.jobs.base_update_apply", args=[str(job.id)])
+    try:
+        celery_app.send_task("app.scheduled.jobs.base_update_apply", args=[str(job.id)])
+    except Exception as exc:
+        # Возвращаем задание, чтобы «Применить» можно было нажать ещё раз.
+        job.status = c.JOB_READY
+        await db.commit()
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=QUEUE_DOWN) from exc
     return dto.IngestJobOut.model_validate(job)

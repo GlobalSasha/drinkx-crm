@@ -54,6 +54,29 @@ celery_app.conf.update(
     result_expires=3600,
 )
 
+
+
+def configure_api_publisher() -> None:
+    """Настройки отправки для процесса API. Worker и beat их не получают.
+
+    Отправка в очередь синхронная и идёт в общем цикле API. С настройками
+    по умолчанию недоступный Redis держал её ~19 секунд повторами, и всё
+    это время API не отвечал никому. Здесь одна быстрая повторная попытка
+    (её хватает, если Redis перезапустили и соединение устарело), затем
+    ошибка. Хранилище результатов API не нужно: он результатов не читает.
+    """
+    once = {"max_retries": 1, "interval_start": 0, "interval_step": 0, "interval_max": 0}
+    celery_app.conf.update(
+        result_backend="disabled://",
+        task_publish_retry_policy=once,
+        broker_transport_options={
+            **once,
+            "socket_connect_timeout": 2,
+            "socket_timeout": 5,
+        },
+    )
+
+
 celery_app.conf.beat_schedule = {
     # «План дня» (daily_plan_generator) снят с расписания 09.12.2026: его
     # нигде не показывали, а утреннее письмо теперь строится из задач.

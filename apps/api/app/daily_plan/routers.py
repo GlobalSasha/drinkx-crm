@@ -46,7 +46,13 @@ async def regenerate(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(current_user)],
 ) -> RegenerateOut:
-    plan, task_id = await services.request_regenerate(db, user=user, plan_date=plan_date)
+    try:
+        plan, task_id = await services.request_regenerate(db, user=user, plan_date=plan_date)
+    except services.PlanQueueUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Не удалось обновить план. Попробуйте ещё раз через минуту.",
+        ) from exc
     return RegenerateOut(plan_id=plan.id, status=plan.status, task_id=task_id)
 
 
