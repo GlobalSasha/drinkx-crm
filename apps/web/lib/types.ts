@@ -2593,3 +2593,157 @@ export interface DriveMatches {
     candidates: DriveLeadBrief[];
   }[];
 }
+
+// ---- Проекты (пилоты) — apps/api/app/projects/schemas.py ----
+
+export type ProjectStatus = "preparation" | "running" | "won" | "lost";
+export type ProjectPointStatus = "preparing" | "problem" | "ready" | "working" | "stopped";
+/** Чего не хватает до запуска. */
+export type ProjectMissing = "documents" | "locations" | "equipment" | "start";
+
+export interface ProjectEquipmentItem {
+  equipment: string | null;
+  quantity: number | null;
+}
+
+export interface ProjectCriterion {
+  name: string | null;
+  target: string | null;
+  fact: string | null;
+  source: string | null;
+}
+
+export interface ProjectPerson {
+  name: string | null;
+  role: string | null;
+  phone: string | null;
+}
+
+export interface ProjectDocument {
+  title: string | null;
+  url: string | null;
+}
+
+export interface ProjectStep {
+  id: string;
+  name: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  responsible: string | null;
+  done: boolean;
+  overdue: boolean;
+}
+
+export interface ProjectPoint {
+  id: string;
+  name: string;
+  status: ProjectPointStatus;
+  problem: string | null;
+  started_on: string | null;
+  note: string | null;
+}
+
+export interface ProjectBrief {
+  id: string;
+  lead_id: string;
+  company_name: string;
+  manager_id: string | null;
+  manager_name: string | null;
+  name: string;
+  status: ProjectStatus;
+  /** Какой идёт день пилота; до запуска — null. */
+  day: number | null;
+  planned_start: string | null;
+  started_on: string | null;
+  finished_at: string | null;
+  created_at: string;
+  overdue_steps: number;
+  next_step: { name: string; ends_on: string } | null;
+  problems: { point: string; problem: string }[];
+  no_dates: boolean;
+  steps: ProjectStep[];
+}
+
+export interface ProjectOut extends ProjectBrief {
+  equipment: ProjectEquipmentItem[];
+  criteria: ProjectCriterion[];
+  people: ProjectPerson[];
+  documents: ProjectDocument[];
+  points: ProjectPoint[];
+  missing: ProjectMissing[];
+  lost_reason: string | null;
+  /** Есть право на лид, и проект не завершён. */
+  can_edit: boolean;
+  /** Есть право менять лид при любом статусе проекта. */
+  can_manage: boolean;
+  lead_closed: boolean;
+}
+
+export interface ProjectListOut {
+  items: ProjectBrief[];
+}
+
+export interface ProjectMark {
+  project_id: string;
+  status: ProjectStatus;
+  day: number | null;
+}
+
+export interface ProjectCreateIn {
+  name: string;
+  planned_start?: string | null;
+  move_to_pilot: boolean;
+}
+
+/** Меняются только присланные поля. Списки заменяются целиком; `name` и
+ *  списки не принимают null. */
+export interface ProjectPatchIn {
+  name?: string;
+  planned_start?: string | null;
+  started_on?: string | null;
+  equipment?: ProjectEquipmentItem[];
+  criteria?: ProjectCriterion[];
+  people?: ProjectPerson[];
+  documents?: ProjectDocument[];
+}
+
+export interface ProjectStepPatchIn {
+  name?: string;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  responsible?: string | null;
+  done?: boolean;
+}
+
+export type ProjectStepCreateIn = ProjectStepPatchIn & { name: string };
+
+export interface ProjectPointPatchIn {
+  name?: string;
+  status?: ProjectPointStatus;
+  problem?: string | null;
+  started_on?: string | null;
+  note?: string | null;
+}
+
+export type ProjectPointCreateIn = ProjectPointPatchIn & { name: string };
+
+export interface ProjectLaunchIn {
+  started_on: string;
+  /** Точки, которые заработали. */
+  working_point_ids?: string[];
+}
+
+export interface ProjectConvertIn {
+  /** Пусто — у лида остаются его прежние позиции и сумма. */
+  deal_items: DealItem[];
+  commercial_model: CommercialModel;
+  /** Без него — этап договора. */
+  stage_id?: string | null;
+  gate_skipped?: boolean;
+  skip_reason?: string | null;
+}
+
+export interface ProjectDeclineIn {
+  reason: string;
+  close_lead: boolean;
+}
