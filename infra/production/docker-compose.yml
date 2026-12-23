@@ -140,6 +140,13 @@ services:
       GMAIL_HISTORY_MONTHS: ${GMAIL_HISTORY_MONTHS:-6}
       GMAIL_SYNC_INTERVAL_MINUTES: ${GMAIL_SYNC_INTERVAL_MINUTES:-5}
       GMAIL_MAX_BODY_CHARS: ${GMAIL_MAX_BODY_CHARS:-10000}
+      # Папки клиентов на Google Диске. Пусто — раздел «Документы» скрыт.
+      # Сам ключ подписи монтируется только в worker, см. ниже.
+      DRIVE_ROOT_FOLDER_ID: ${DRIVE_ROOT_FOLDER_ID:-}
+      DRIVE_SERVICE_ACCOUNT: ${DRIVE_SERVICE_ACCOUNT:-}
+      DRIVE_WIF_PROVIDER: ${DRIVE_WIF_PROVIDER:-}
+      DRIVE_SIGNING_KEY_ID: ${DRIVE_SIGNING_KEY_ID:-}
+      DRIVE_SIGNING_KEY_FILE: ${DRIVE_SIGNING_KEY_FILE:-/run/secrets/crm-drive-signing.pem}
       LEAD_AGENT_AUTO_SUGGESTIONS_ENABLED: ${LEAD_AGENT_AUTO_SUGGESTIONS_ENABLED:-false}
       IMPORT_MAX_UPLOAD_MB: ${IMPORT_MAX_UPLOAD_MB:-10}
       FORM_RATE_LIMIT_PER_MINUTE: ${FORM_RATE_LIMIT_PER_MINUTE:-10}
@@ -195,6 +202,10 @@ services:
       SERVICE_NAME: worker
     volumes:
       - drinkx_logs:/app/logs
+      # Ключ подписи для Google Диска: только чтение и только worker'у —
+      # в Google ходит он один. Путь на сервере задаёт .env; без него
+      # монтируется пустой /dev/null, и на запуск это не влияет.
+      - ${DRIVE_SIGNING_KEY_HOST_FILE:-/dev/null}:/run/secrets/crm-drive-signing.pem:ro
     depends_on:
       postgres:
         condition: service_healthy

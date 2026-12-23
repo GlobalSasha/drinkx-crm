@@ -2497,3 +2497,99 @@ export interface DuplicatePair {
   /** Совпало что-то кроме названия. */
   strong: boolean;
 }
+
+// ─── Папка клиента на Google Диске (`/leads/{id}/drive`) ───────
+
+export type DriveFileKind =
+  | "word"
+  | "excel"
+  | "excel_macro"
+  | "powerpoint"
+  | "pdf"
+  | "image"
+  | "gdoc"
+  | "gsheet"
+  | "gslides"
+  | "other";
+
+export type DriveFileGroup =
+  | "documents"
+  | "tables"
+  | "presentations"
+  | "pdf"
+  | "images"
+  | "other";
+
+export interface DriveFolder {
+  id: string;
+  name: string;
+  /** От «Партнеры» до самой папки включительно. */
+  path: string[];
+  url: string;
+  files_total: number;
+  modified_at: string | null;
+  /** У скольких других лидов уже стоит эта папка. */
+  linked_leads: number;
+}
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  kind: DriveFileKind;
+  size: number | null;
+  modified_at: string | null;
+  modified_by: string | null;
+  url: string;
+  /** Только в поиске: где файл лежит внутри папки клиента. */
+  path: string[];
+}
+
+export interface LeadDrive {
+  /** false — Диск не подключён, раздел скрыт. */
+  enabled: boolean;
+  ready: boolean;
+  stale: boolean;
+  synced_at: string | null;
+  folder: DriveFolder | null;
+  missing: boolean;
+  shared_leads: number;
+  latest: DriveFile | null;
+  groups: DriveFileGroup[];
+  suggestions: DriveFolder[];
+}
+
+export interface DriveCrumb {
+  id: string;
+  name: string;
+}
+
+export interface DriveListing {
+  breadcrumbs: DriveCrumb[];
+  url: string;
+  folders: DriveFolder[];
+  files: DriveFile[];
+  total: number;
+}
+
+export interface DrivePick {
+  breadcrumbs: DriveCrumb[];
+  folders: (DriveFolder & { linkable: boolean; has_folders: boolean })[];
+}
+
+export interface DriveLeadBrief {
+  id: string;
+  company_name: string;
+  city: string | null;
+  owner_name: string | null;
+  stage_name: string | null;
+}
+
+export interface DriveMatches {
+  enabled: boolean;
+  ready: boolean;
+  items: {
+    folder: DriveFolder;
+    linked: DriveLeadBrief[];
+    candidates: DriveLeadBrief[];
+  }[];
+}

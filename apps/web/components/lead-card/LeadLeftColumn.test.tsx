@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 // в API, поэтому заглушены.
 vi.mock("./LeadInfoBlock", () => ({ LeadInfoBlock: () => null }));
 vi.mock("./PrimaryContactCard", () => ({ PrimaryContactCard: () => null }));
+vi.mock("@/components/drive/DocumentsCard", () => ({ DocumentsCard: () => null }));
 vi.mock("./SourceSection", () => ({ SourceSection: () => null }));
 vi.mock("./CustomFieldsPanel", () => ({ CustomFieldsPanel: () => null }));
 

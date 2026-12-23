@@ -330,6 +330,17 @@ def recompute_lead_rotting() -> dict:
     return asyncio.run(_run("recompute_lead_rotting", recompute_all_workspaces))
 
 
+@celery_app.task(name="app.scheduled.jobs.sync_google_drive")
+def sync_google_drive() -> dict:
+    """Каждые 5 минут: обновить копию списка файлов с Google Диска."""
+    from app.drive.client import drive_enabled
+    from app.drive.sync import sync_drive
+
+    if not drive_enabled():
+        return {"job": "sync_google_drive", "skipped": "not configured"}
+    return asyncio.run(_run("sync_google_drive", sync_drive))
+
+
 @celery_app.task(name="app.scheduled.jobs.purge_orphan_storage_files")
 def purge_orphan_storage_files() -> dict:
     """Weekly: list the lead-files bucket, delete objects with no Activity backing them.

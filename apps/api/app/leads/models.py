@@ -242,6 +242,15 @@ class Lead(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     lost_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     ai_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    # Папка клиента на Google Диске. Одна папка может стоять у нескольких
+    # лидов. Без внешнего ключа — см. app/drive/models.py. Пишет только
+    # app.drive.services и слияние дублей.
+    drive_folder_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    drive_linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    drive_linked_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
     # Messenger identifiers (Sprint 3.4). Used to match inbound Telegram /
     # MAX webhooks back to an existing Lead before falling back to phone.
     tg_chat_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

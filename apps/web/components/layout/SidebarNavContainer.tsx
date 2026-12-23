@@ -18,6 +18,7 @@ import {
   ListChecks,
   Inbox,
   FileText,
+  FolderOpen,
   Calculator,
   Map as MapIcon,
 } from "lucide-react";
@@ -86,6 +87,7 @@ export function SidebarNavContainer({
       base.push({ id: "leads-pool", label: "База лидов", href: "/leads-pool", icon: <Target size={18} /> });
     }
     if (isAdminOrHead) {
+      base.push({ id: "client-folders", label: "Папки клиентов", href: "/client-folders", icon: <FolderOpen size={18} /> });
       base.push({ id: "forms",       label: "Формы",         href: "/forms",       icon: <ClipboardList size={18} /> });
       base.push({ id: "automations", label: "Автоматизации", href: "/automations", icon: <Workflow size={18} /> });
     }

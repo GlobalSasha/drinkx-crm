@@ -118,6 +118,15 @@ class Settings(BaseSettings):
     gmail_sync_interval_minutes: int = 5
     gmail_max_body_chars: int = 10000
 
+    # Папки клиентов на Google Диске. Пока хоть одно поле пустое, раздел
+    # «Документы» скрыт. Файл ключа — путь ВНУТРИ контейнера.
+    drive_root_folder_id: str = ""
+    drive_service_account: str = ""
+    # projects/<номер>/locations/global/workloadIdentityPools/<пул>/providers/<провайдер>
+    drive_wif_provider: str = ""
+    drive_signing_key_id: str = ""
+    drive_signing_key_file: str = ""
+
     # Lead-agent (Блейк) AUTOMATIC feed suggestions. When false (default),
     # the scheduled silence scan and the stage-change / inbox refresh
     # triggers become no-ops, so no automatic `ai_suggestion` cards are

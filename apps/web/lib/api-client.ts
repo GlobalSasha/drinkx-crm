@@ -97,6 +97,8 @@ export const api = {
     request<T>("POST", path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: { token?: string }) =>
     request<T>("PATCH", path, { ...opts, body }),
+  put: <T>(path: string, body?: unknown, opts?: { token?: string }) =>
+    request<T>("PUT", path, { ...opts, body }),
   delete: <T>(path: string, opts?: { token?: string }) =>
     request<T>("DELETE", path, opts),
   postFormData: <T>(path: string, form: FormData) =>

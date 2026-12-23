@@ -26,6 +26,7 @@ from app.companies import models as _companies_models  # noqa: F401
 from app.contacts import models as _contacts_models  # noqa: F401
 from app.custom_attributes import models as _custom_attributes_models  # noqa: F401
 from app.daily_plan import models as _daily_plan_models  # noqa: F401
+from app.drive import models as _drive_models  # noqa: F401
 from app.enrichment import models as _enrichment_models  # noqa: F401
 from app.external import models as _external_models  # noqa: F401
 from app.followups import models as _followups_models  # noqa: F401

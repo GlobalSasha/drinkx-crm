@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import combinations
 
 from sqlalchemy import and_, case, func, or_, select
@@ -165,6 +166,26 @@ def names_match(a: str, b: str) -> bool:
     sa, sb = _stems(a), _stems(b)
     short, long_ = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
     return bool(short) and short <= long_ and bool(short - _GENERIC_STEMS)
+
+
+@lru_cache(maxsize=4096)
+def _name_forms(name: str) -> tuple[tuple[str, str], frozenset[str]]:
+    """Название без скобок и с их текстом; основы слов — для быстрого отсева."""
+    forms = (normalize_name(name), normalize_name(name, keep_brackets=True))
+    return forms, frozenset(_stems(forms[1]))
+
+
+def company_name_score(a: str, b: str) -> float:
+    """Насколько похожи названия двух компаний: 0 — разные, 1 — одинаковые.
+    Правила те же, что у дублей; им пользуется подбор папок на Диске."""
+    forms_a, stems_a = _name_forms(a)
+    forms_b, stems_b = _name_forms(b)
+    if not stems_a & stems_b or _is_person_name(forms_a[0]) or _is_person_name(forms_b[0]):
+        return 0.0
+    return max(
+        (max(name_similarity(u, v), 0.01) for u in forms_a for v in forms_b if names_match(u, v)),
+        default=0.0,
+    )
 
 
 @dataclass(frozen=True)
