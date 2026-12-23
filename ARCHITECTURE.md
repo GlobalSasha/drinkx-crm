@@ -98,7 +98,7 @@ B2B CRM для DrinkX — продаёт умные кофе-станции в �
 `base_update`, `common`, `companies`, `contacts`, `custom_attributes`,
 `daily_plan`, `email`, `enrichment`, `followups`, `forms`, `import_export`,
 `inbox`, `knowledge`, `lead_agent`, `leads`, `llm_usage`, `notes`,
-`notifications`, `pipelines`, `quotas`, `quote`, `reminders`, `scheduled`,
+`notifications`, `pipelines`, `projects`, `quotas`, `quote`, `reminders`, `scheduled`,
 `search`, `settings`, `storage`, `team`, `template`, `users`, `utm`.
 
 Сервисная инфраструктура: `config.py`, `db.py`, `main.py`, `observability.py`.

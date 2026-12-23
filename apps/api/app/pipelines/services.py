@@ -118,6 +118,7 @@ async def update_pipeline(
     name: str | None = None,
     type_: str | None = None,
     stages: list[dict] | None = None,
+    actor_id: uuid.UUID | None = None,
 ) -> Pipeline:
     """Rename + optionally apply the edited stage list. Caller commits.
 
@@ -144,6 +145,12 @@ async def update_pipeline(
         pipeline = await repo.sync_stages(
             session, pipeline=pipeline, stages=stages, remove_ids=remove_ids
         )
+        # Правка могла сделать этап с лидами закрывающим, а у закрытого лида
+        # не бывает незавершённого проекта.
+        if any(s.get("is_won") or s.get("is_lost") for s in stages):
+            from app.projects.lifecycle import close_on_closed_stages
+
+            await close_on_closed_stages(session, pipeline.id, actor_id=actor_id)
     return pipeline
 
 

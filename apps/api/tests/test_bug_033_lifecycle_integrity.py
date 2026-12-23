@@ -455,7 +455,7 @@ def test_every_table_pointing_at_leads_is_handled_by_merge():
         "activities", "contacts", "followups", "quotes", "lead_notes",
         "inbox_messages", "form_submissions", "enrichment_runs",
         "comment_insights", "budget_suggestions", "lead_participants",
-        "lead_custom_values",
+        "lead_custom_values", "projects",
     }
     assert referencing == moved | dedup.MERGE_KEEPS_ON_DUPLICATE
 

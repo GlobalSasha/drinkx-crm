@@ -797,13 +797,11 @@ async def move_lead_stage(
     # directly and bypass this wrapper, so they are unaffected.
     if to_stage.is_lost and not (lost_reason and lost_reason.strip()):
         raise ValueError("lost_reason is required when closing a deal as lost")
-    if lost_reason is not None:
-        lead.lost_reason = lost_reason
 
     from_stage_id = lead.stage_id
     moved = await automation_move_stage(
         db, lead, to_stage, user_id,
-        gate_skipped=gate_skipped, skip_reason=skip_reason,
+        gate_skipped=gate_skipped, skip_reason=skip_reason, lost_reason=lost_reason,
     )
 
     # Audit: lead.move_stage (only on successful transition — exceptions

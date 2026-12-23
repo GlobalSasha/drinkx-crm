@@ -168,6 +168,7 @@ preview → apply через Celery.
 |---|---|
 | `daily_plan_generator` | снят с расписания 09.12.2026 (задача зарегистрирована, не запускается) |
 | `followup_reminder_dispatcher` | каждые 15 мин |
+| `project_reminders` | ежедневно `06:00` (09:00 МСК, сроки проектов) |
 | `daily_email_digest` | каждый час `:30` (runner шлёт только при local hour=8) |
 | `gmail_incremental_sync` | каждые `GMAIL_SYNC_INTERVAL_MINUTES` (по умолч. 5 мин) |
 | `automation_step_scheduler` | каждые 5 мин |

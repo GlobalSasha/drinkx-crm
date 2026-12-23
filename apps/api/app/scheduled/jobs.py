@@ -36,6 +36,13 @@ def followup_reminder_dispatcher() -> dict:
     return asyncio.run(_run("followup_reminder_dispatcher", run_followup_dispatch))
 
 
+@celery_app.task(name="app.scheduled.jobs.project_reminders")
+def project_reminders() -> dict:
+    """Daily at 09:00 MSK: напоминания о сроках проектов."""
+    from app.projects.reminders import run_project_reminders
+    return asyncio.run(_run("project_reminders", run_project_reminders))
+
+
 @celery_app.task(name="app.scheduled.jobs.daily_email_digest")
 def daily_email_digest() -> dict:
     """Hourly at :30 — emails the digest to users whose local clock is 08."""

@@ -3,8 +3,9 @@
 «Qualified» = a lead that has left the intake stage (stage.position > 0) — the
 intake stage is always position 0 (get_default_first_stage). «Stuck» = an open
 assigned lead on a non-terminal stage with no touch for 7+ days, where a touch
-is what `_LAST_TOUCH` lists. Leads on the intake stage («Не отвечает» in
-production) or on «Первый контакт» are not «stuck deals» yet: they are counted apart (`first_stage_idle_count`).
+is what `_LAST_TOUCH` lists. A lead with an unfinished project is never stuck
+or without a next step: the work goes on in the project. Leads on the intake
+stage («Не отвечает» in production) or on «Первый контакт» are not «stuck deals» yet: they are counted apart (`first_stage_idle_count`).
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.forms.models import FormSubmission
 from app.leads.models import Lead
 from app.pipelines.entry import NOT_A_DEAL_YET_SQL
+from app.projects.rules import HAS_OPEN_PROJECT_SQL
 
 STUCK_DAYS = 7
 
@@ -34,7 +36,8 @@ _PERSON_TOUCH = """(
 # When a person last touched the lead. Nothing writes leads.last_activity_at in
 # production, so the time comes from the activity feed. The clock also restarts
 # when the lead is handed to a manager, and closing a task counts even if an
-# automation created it. GREATEST skips NULLs.
+# automation created it. Once a project is over, the clock starts from its end.
+# GREATEST skips NULLs.
 _LAST_TOUCH = f"""GREATEST(
     l.created_at, l.assigned_at, l.transferred_at, l.last_activity_at,
     (
@@ -44,7 +47,8 @@ _LAST_TOUCH = f"""GREATEST(
              ))
       FROM activities a
       WHERE a.lead_id = l.id AND a.archived_at IS NULL
-    )
+    ),
+    (SELECT max(pj.finished_at) FROM projects pj WHERE pj.lead_id = l.id)
 )"""
 
 
@@ -92,6 +96,7 @@ async def _idle_count(db: AsyncSession, *, workspace_id: uuid.UUID, first_stage:
           AND l.deleted_at IS NULL AND l.archived_at IS NULL
           AND s.is_won = false AND s.is_lost = false
           AND {stage_filter}
+          AND NOT {HAS_OPEN_PROJECT_SQL}
           AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'
     """)
     return int((await db.execute(sql, {"wid": workspace_id})).scalar_one())
@@ -234,6 +239,7 @@ async def stuck_leads(
           AND l.deleted_at IS NULL AND l.archived_at IS NULL
           AND s.is_won = false AND s.is_lost = false
           AND NOT {_ON_FIRST_STAGE}
+          AND NOT {HAS_OPEN_PROJECT_SQL}
           AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'
         ORDER BY {_LAST_TOUCH} ASC
         LIMIT :limit
@@ -260,6 +266,7 @@ async def manager_load(db: AsyncSession, *, workspace_id: uuid.UUID) -> list[dic
                count(*) FILTER (
                  WHERE s.is_won = false AND s.is_lost = false
                    AND NOT {_ON_FIRST_STAGE}
+                   AND NOT {HAS_OPEN_PROJECT_SQL}
                    AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'
                ) AS stuck
         FROM leads l
@@ -454,7 +461,8 @@ async def portfolio_per_user(
 ) -> dict[uuid.UUID, dict]:
     """Batched portfolio KPI over active assigned non-terminal leads.
 
-    no_next_step — сделки без единой открытой задачи: следующий шаг не запланирован."""
+    no_next_step — сделки без единой открытой задачи и без незавершённого
+    проекта: следующий шаг не запланирован."""
     if not user_ids:
         return {}
     sql = text(f"""
@@ -462,12 +470,14 @@ async def portfolio_per_user(
                count(*) AS in_work,
                count(*) FILTER (
                  WHERE NOT {_ON_FIRST_STAGE}
+                   AND NOT {HAS_OPEN_PROJECT_SQL}
                    AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'
                ) AS stuck,
                COALESCE(
                  MAX(
                    EXTRACT(DAY FROM now() - {_LAST_TOUCH})::int
                  ) FILTER (WHERE NOT {_ON_FIRST_STAGE}
+                             AND NOT {HAS_OPEN_PROJECT_SQL}
                              AND {_LAST_TOUCH} < now() - interval '{STUCK_DAYS} days'),
                  0
                ) AS oldest_stuck_days,
@@ -477,6 +487,7 @@ async def portfolio_per_user(
                    WHERE t.lead_id = l.id AND t.type = 'task'
                      AND t.task_done = false AND t.archived_at IS NULL
                  )
+                   AND NOT {HAS_OPEN_PROJECT_SQL}
                ) AS no_next_step
         FROM leads l
         JOIN stages s ON s.id = l.stage_id

@@ -125,6 +125,7 @@ async def update_pipeline_endpoint(
                 if payload.stages is not None
                 else None
             ),
+            actor_id=user.id,
         )
     except svc.PipelineNotFound as exc:
         raise HTTPException(

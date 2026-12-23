@@ -23,3 +23,13 @@ def test_beat_schedule_entries():
     assert schedule["followup-reminder-dispatcher"]["task"] == "app.scheduled.jobs.followup_reminder_dispatcher"
     tasks = {entry["task"] for entry in schedule.values()}
     assert "app.scheduled.jobs.daily_plan_generator" not in tasks
+
+
+def test_project_reminders_at_nine_moscow():
+    from celery.schedules import crontab
+
+    from app.scheduled.celery_app import celery_app
+
+    entry = celery_app.conf.beat_schedule["project-reminders"]
+    assert entry["task"] == "app.scheduled.jobs.project_reminders"
+    assert entry["schedule"] == crontab(hour=6, minute=0)

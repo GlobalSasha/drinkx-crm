@@ -15,6 +15,7 @@ class NotificationOut(BaseModel):
     title: str
     body: str
     lead_id: UUID | None
+    project_id: UUID | None
     read_at: datetime | None
     created_at: datetime
 

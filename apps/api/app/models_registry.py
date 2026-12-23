@@ -41,6 +41,7 @@ from app.notes import models as _notes_models  # noqa: F401
 from app.notifications import models as _notifications_models  # noqa: F401
 from app.pipelines import models as _pipelines_models  # noqa: F401
 from app.presence import models as _presence_models  # noqa: F401
+from app.projects import models as _projects_models  # noqa: F401
 from app.quotas import models as _quotas_models  # noqa: F401
 from app.quote import models as _quote_models  # noqa: F401
 from app.reminders import models as _reminders_models  # noqa: F401

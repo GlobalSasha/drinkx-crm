@@ -60,7 +60,7 @@ CLAUDE.md      # same context, for Claude Code
   `repositories.py`, `services.py`, `tasks.py` (Celery), `routers.py`, `events.py`.
 - Domains: `auth, leads, pipelines, contacts, inbox, enrichment, automation,
   assignment, activity, followups, quote, template, forms, knowledge, notifications,
-  import_export, scheduled, common` (plus newer domains like `lead_sources`,
+  import_export, scheduled, projects, common` (plus newer domains like `lead_sources`,
   `presence` — check the tree).
 - Long AI tasks **never** block REST. POST creates a job entity, returns 202, a Celery
   worker fills it; the client subscribes via WebSocket.

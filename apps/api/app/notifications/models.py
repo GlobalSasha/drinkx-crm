@@ -10,6 +10,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.models import Base, TimestampedMixin, UUIDPrimaryKeyMixin
+# FK notifications.project_id: без этой регистрации запись уведомления падает в
+# процессе, где проекты никто не импортировал.
+from app.projects import models as _projects_models  # noqa: F401
 
 
 class NotificationKind(str, Enum):
@@ -19,6 +22,7 @@ class NotificationKind(str, Enum):
     daily_plan_ready = "daily_plan_ready"
     followup_due = "followup_due"
     mention = "mention"
+    project_due = "project_due"
     system = "system"
     # Sprint 2.5 G4 — fired by `app.auth.services.upsert_user_from_token`
     # when a UserInvite's `accepted_at` flips from NULL on the
@@ -31,6 +35,11 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     __table_args__ = (
         Index("ix_notifications_user_created", "user_id", text("created_at DESC")),
         Index("ix_notifications_user_read", "user_id", "read_at"),
+        Index(
+            "ix_notifications_project_id",
+            "project_id",
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(
@@ -52,6 +61,11 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     lead_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("leads.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
         nullable=True,
     )
     read_at: Mapped[datetime | None] = mapped_column(

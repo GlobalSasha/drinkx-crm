@@ -85,6 +85,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.scheduled.jobs.followup_reminder_dispatcher",
         "schedule": crontab(minute="*/15"),
     },
+    "project-reminders": {
+        # Сроки проектов: этапы и плановый запуск. 06:00 UTC = 09:00 МСК.
+        "task": "app.scheduled.jobs.project_reminders",
+        "schedule": crontab(hour=6, minute=0),
+    },
     "daily-email-digest": {
         "task": "app.scheduled.jobs.daily_email_digest",
         "schedule": crontab(minute=30),    # every hour at :30 UTC; runner filters by local hour=8
