@@ -52,7 +52,7 @@ CLAUDE.md      # this file
   `services.py`, `tasks.py` (Celery), `routers.py`, `events.py`
 - Domains: `auth, leads, pipelines, contacts, inbox, enrichment, automation,
   assignment, activity, followups, quote, template, forms, knowledge, notifications,
-  import_export, scheduled, common`
+  import_export, scheduled, projects, common`
 - Long AI tasks NEVER block REST. POST creates a job entity, returns 202, Celery
   worker fills it; client subscribes via WebSocket
 - Pydantic schemas for AI outputs use `Optional` + defaults — never raise on missing

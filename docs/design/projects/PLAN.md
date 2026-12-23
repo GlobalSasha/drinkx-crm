@@ -93,7 +93,7 @@ async def has_open_project(db, lead_id) -> bool
 
 Уникальный частичный индекс `uq_projects_open_lead` на `lead_id` при `status IN ('preparation','running')`. `notifications.project_id` — nullable FK `projects.id` SET NULL (та же миграция).
 
-- [ ] **Step 1: Тесты**
+- [x] **Step 1: Тесты**
 
 ```python
 def test_launch_day_is_first():
@@ -115,10 +115,10 @@ def test_order_overdue_and_problem_first():
 
 `documents` закрыт, если этап «Документы» готов или есть ссылка; `locations` — есть точка и у всех непустое имя; `equipment` — есть позиция; `start` — есть `planned_start` или `started_on`.
 
-- [ ] **Step 2:** `uv run pytest tests/test_projects_rules.py -q` → FAIL (нет модуля).
-- [ ] **Step 3:** Реализовать модели, правила, миграцию с `downgrade`.
-- [ ] **Step 4:** тест → PASS; `uv run python scripts/check_migrations.py` → одна голова; `uv run pytest tests/test_models_registry_completeness.py -q` → PASS.
-- [ ] **Step 5:** Commit `feat(projects): таблицы и правила проекта`.
+- [x] **Step 2:** `uv run pytest tests/test_projects_rules.py -q` → FAIL (нет модуля).
+- [x] **Step 3:** Реализовать модели, правила, миграцию с `downgrade`.
+- [x] **Step 4:** тест → PASS; `uv run python scripts/check_migrations.py` → одна голова; `uv run pytest tests/test_models_registry_completeness.py -q` → PASS.
+- [x] **Step 5:** Commit `feat(projects): таблицы и правила проекта`.
 
 ### Task 2: Создание, чтение, правка
 
@@ -137,12 +137,12 @@ def test_order_overdue_and_problem_first():
 | `POST /projects/{id}/steps`, `PATCH\|DELETE …/steps/{step_id}` | `{name, starts_on, ends_on, responsible, done}` → `ProjectOut` |
 | `POST /projects/{id}/points`, `PATCH\|DELETE …/points/{point_id}` | `{name, status, problem, started_on, note}` → `ProjectOut` |
 
-`ProjectBrief`: `id, lead_id, company_name, manager_id, manager_name, name, status, day, planned_start, started_on, finished_at, created_at, overdue_steps: int, next_step: {name, ends_on} | None, problems: str[], no_dates: bool, steps: StepOut[]`. `ProjectOut` = `ProjectBrief` + `equipment, criteria, people, documents, points, missing, lost_reason, can_edit, lead_closed`.
+`ProjectBrief`: `id, lead_id, company_name, manager_id, manager_name, name, status, day, planned_start, started_on, finished_at, created_at, overdue_steps: int, next_step: {name, ends_on} | None, problems: {point: str, problem: str}[], no_dates: bool, steps: StepOut[]`. `ProjectOut` = `ProjectBrief` + `equipment, criteria, people, documents, points, missing, lost_reason, can_edit, lead_closed`.
 `async def ensure_project_access(db, *, project_id, user, write=False) -> tuple[Project, Lead]` — через `ensure_lead_access`; нет проекта и нет права дают одинаковый 404 «Проект не найден».
 
 Решения: маршруты `/leads/...` закрыты `lead_access_guard`. `/projects/marks` и `/projects/people` объявить раньше `/projects/{id}`. Лимиты: название 200, до 20 позиций, критериев, людей и ссылок, до 100 точек и этапов; ссылка только `http(s)://`. `move_to_pilot` ведёт на первый незакрытый этап со словом «пилот» через `move_lead_stage`, только если лид стоит раньше; нет такого этапа — пропустить. Завершённый проект не правится (409). DELETE: в подготовке — ответственный, иначе только head/admin (403). Проекты лидов из корзины и архива в список не попадают. Создание пишет в ленту `Activity(type="system", payload_json={"source": "project", "event": "created", "project_id": …})`.
 
-- [ ] **Step 1: Тесты** (фикстуры `db`, `workspace`, `user`, `pipeline`; HTTP — по образцу `tests/test_arch_delta004_stale_updated_at_http.py`)
+- [x] **Step 1: Тесты** (фикстуры `db`, `workspace`, `user`, `pipeline`; HTTP — по образцу `tests/test_arch_delta004_stale_updated_at_http.py`)
 
 ```python
 async def test_create_has_two_default_steps():      # ["Документы", "Локации"], даты None, equipment == []
@@ -161,8 +161,8 @@ async def test_trashed_lead_hides_project():
 async def test_equipment_patch_leaves_lead_deal_items():
 ```
 
-- [ ] **Step 2:** запустить → FAIL. **Step 3:** реализовать. **Step 4:** → PASS.
-- [ ] **Step 5:** Commit `feat(projects): создание, список и правка`.
+- [x] **Step 2:** запустить → FAIL. **Step 3:** реализовать. **Step 4:** → PASS.
+- [x] **Step 5:** Commit `feat(projects): создание, список и правка`.
 
 ### Task 3: Запуск, сделка, отказ, возврат
 
@@ -184,7 +184,7 @@ def log_event(db, project, *, event: str, actor_id: UUID | None) -> None  # crea
 Порядок в `convert`: 1) этап: лид на этапе договора или дальше → не двигать; иначе `stage_id`, а без него первый незакрытый этап с «договор»; не найден → 422 «Выберите этап»; 2) `set_deal_items` + `commercial_model`; 3) `move_lead_stage`; 4) `status="won"`, `finished_at=now`; один commit в конце. `patch_deal_fields` не вызывать: она коммитит сама.
 `resume`: статус `running`, если есть `started_on`, иначе `preparation`; `finished_at` и `lost_reason` очистить.
 
-- [ ] **Step 1: Тесты**
+- [x] **Step 1: Тесты**
 
 ```python
 async def test_launch_past_date_and_marks_points():     # running, день 47, выбранные точки "working" с той же датой
@@ -201,8 +201,8 @@ async def test_resume_continues_day_count():            # дни от прежн
 async def test_resume_refused_when_other_open_or_lead_closed():  # 409 оба
 ```
 
-- [ ] **Step 2:** → FAIL. **Step 3:** реализовать. **Step 4:** → PASS.
-- [ ] **Step 5:** Commit `feat(projects): запуск, перевод в сделку, отказ, возврат`.
+- [x] **Step 2:** → FAIL. **Step 3:** реализовать. **Step 4:** → PASS.
+- [x] **Step 5:** Commit `feat(projects): запуск, перевод в сделку, отказ, возврат`.
 
 ### Task 4: Влияние на лид
 
@@ -217,7 +217,7 @@ async def test_resume_refused_when_other_open_or_lead_closed():  # 409 оба
 - `NOT HAS_OPEN_PROJECT_SQL` — в `_idle_count`, `stuck_leads`, `manager_load.stuck`, `portfolio_per_user` (`stuck`, `oldest_stuck_days`, `no_next_step`; `in_work` не трогать). В `_LAST_TOUCH` добавить `max(projects.finished_at)`.
 - `rotting.py`: `rotting_stage` ложно при живом проекте; дни считать от `GREATEST(вход на этап, max(finished_at))`. `rotting_next_step` не менять.
 
-- [ ] **Step 1: Тесты**
+- [x] **Step 1: Тесты**
 
 ```python
 async def test_won_lead_closes_project_as_won():
@@ -233,9 +233,9 @@ async def test_open_project_not_stuck_not_rotting_not_without_step():
 async def test_finished_project_restarts_idle_clock():  # завершён вчера → не stuck; 8 дней назад → stuck
 ```
 
-- [ ] **Step 2:** → FAIL. **Step 3:** реализовать.
-- [ ] **Step 4:** новые тесты PASS; `uv run pytest -q tests -k "handover or merge or dedup or rotting or company or stage_change or budget"` → PASS.
-- [ ] **Step 5:** Commit `feat(projects): проект учитывается в правилах лида`.
+- [x] **Step 2:** → FAIL. **Step 3:** реализовать.
+- [x] **Step 4:** новые тесты PASS; `uv run pytest -q tests -k "handover or merge or dedup or rotting or company or stage_change or budget"` → PASS.
+- [x] **Step 5:** Commit `feat(projects): проект учитывается в правилах лида`.
 
 ### Task 5: Напоминания о сроках
 
@@ -246,7 +246,7 @@ async def test_finished_project_restarts_idle_clock():  # завершён вч�
 Решения: получатель — `lead.assigned_to`; без него, у корзины, архива и завершённых проектов — ничего. «Скоро»: до конца этапа 1–3 дня. «Срок»: конец сегодня или до 2 дней назад (на случай простоя сервера). Запуск: статус `preparation`, `planned_start` сегодня или до 2 дней назад. Отметка `*_reminded_for` хранит дату, о которой уже напомнили. Пуш и клик открывают `/projects/{id}`, если `project_id` задан.
 Тексты: «Через N дн. срок: {этап}», «Сегодня срок: {этап}», «Срок прошёл: {этап}», «Плановый запуск: {дата}»; тело — «{компания} · отвечает {имя}» (без имени — только компания).
 
-- [ ] **Step 1: Тесты**
+- [x] **Step 1: Тесты**
 
 ```python
 async def test_soon_and_due_once_each():          # два запуска в один день → одно уведомление
@@ -259,8 +259,9 @@ async def test_no_silence_reminder():             # идёт 60 дней, сро
 def test_push_url_opens_project():
 ```
 
-- [ ] **Step 2:** → FAIL. **Step 3:** реализовать. **Step 4:** → PASS, затем весь набор `uv run pytest -q` → PASS.
-- [ ] **Step 5:** Commit `feat(projects): напоминания о сроках`; открыть PR 1.
+- [x] **Step 2:** → FAIL. **Step 3:** реализовать. **Step 4:** → PASS, затем весь набор `uv run pytest -q` → PASS.
+- [x] **Step 5:** Commit `feat(projects): напоминания о сроках`.
+- [ ] **Step 6:** открыть PR 1.
 
 ---
 
