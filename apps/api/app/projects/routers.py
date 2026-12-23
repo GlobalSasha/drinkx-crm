@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from typing import Annotated, Literal
 from uuid import UUID
@@ -19,8 +19,10 @@ from app.auth.models import User
 from app.automation.stage_change import StageTransitionBlocked
 from app.db import get_db
 from app.leads.access import ensure_lead_access, lead_access_guard
+from app.leads.models import Lead
 from app.leads.schemas import GateViolationOut, MoveStageBlockedDetail
 from app.projects import services
+from app.projects.models import Project
 from app.projects.schemas import (
     Person,
     PointCreateIn,
@@ -45,13 +47,6 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(current_user)]
 
-_STATUS_CODES = {
-    services.ProjectConflict: status.HTTP_409_CONFLICT,
-    services.ProjectInvalid: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    services.ProjectForbidden: status.HTTP_403_FORBIDDEN,
-    services.RowNotFound: status.HTTP_404_NOT_FOUND,
-}
-
 
 @contextmanager
 def http_errors() -> Iterator[None]:
@@ -59,8 +54,8 @@ def http_errors() -> Iterator[None]:
     телом, что `POST /leads/{id}/move-stage`."""
     try:
         yield
-    except tuple(_STATUS_CODES) as exc:
-        raise HTTPException(_STATUS_CODES[type(exc)], detail=str(exc)) from exc
+    except services.ProjectError as exc:
+        raise HTTPException(exc.status_code, detail=str(exc)) from exc
     except StageTransitionBlocked as exc:
         detail = MoveStageBlockedDetail(
             message="Stage transition blocked by gate criteria",
@@ -70,6 +65,22 @@ def http_errors() -> Iterator[None]:
             ],
         )
         raise HTTPException(status.HTTP_409_CONFLICT, detail=detail.model_dump()) from exc
+
+
+async def _change(
+    db: AsyncSession,
+    user: User,
+    project_id: UUID,
+    change: Callable[[Project, Lead], Awaitable[object]],
+) -> ProjectOut:
+    """Общий путь правки: право на запись, изменение, commit, свежий проект."""
+    project, lead = await services.ensure_project_access(
+        db, project_id=project_id, user=user, write=True
+    )
+    with http_errors():
+        await change(project, lead)
+    await db.commit()
+    return await services.project_out(db, project, lead, user)
 
 
 @lead_router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -140,13 +151,8 @@ async def get_project(project_id: UUID, db: Db, user: CurrentUser) -> ProjectOut
 async def patch_project(
     project_id: UUID, payload: ProjectPatchIn, db: Db, user: CurrentUser
 ) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
-    )
-    with http_errors():
-        services.update_project(project, payload.model_dump(exclude_unset=True))
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
+    data = payload.model_dump(exclude_unset=True)
+    return await _change(db, user, project_id, lambda p, _: services.update_project(p, data))
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -165,37 +171,23 @@ async def delete_project(project_id: UUID, db: Db, user: CurrentUser) -> None:
 async def add_step(
     project_id: UUID, payload: StepCreateIn, db: Db, user: CurrentUser
 ) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
-    )
-    with http_errors():
-        await services.add_step(db, project, payload.model_dump(exclude_unset=True))
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
+    data = payload.model_dump(exclude_unset=True)
+    return await _change(db, user, project_id, lambda p, _: services.add_step(db, p, data))
 
 
 @router.patch("/{project_id}/steps/{step_id}", response_model=ProjectOut)
 async def patch_step(
     project_id: UUID, step_id: UUID, payload: StepPatchIn, db: Db, user: CurrentUser
 ) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
+    data = payload.model_dump(exclude_unset=True)
+    return await _change(
+        db, user, project_id, lambda p, _: services.update_step(db, p, step_id, data)
     )
-    with http_errors():
-        await services.update_step(db, project, step_id, payload.model_dump(exclude_unset=True))
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
 
 
 @router.delete("/{project_id}/steps/{step_id}", response_model=ProjectOut)
 async def delete_step(project_id: UUID, step_id: UUID, db: Db, user: CurrentUser) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
-    )
-    with http_errors():
-        await services.delete_step(db, project, step_id)
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
+    return await _change(db, user, project_id, lambda p, _: services.delete_step(db, p, step_id))
 
 
 @router.post(
@@ -204,34 +196,20 @@ async def delete_step(project_id: UUID, step_id: UUID, db: Db, user: CurrentUser
 async def add_point(
     project_id: UUID, payload: PointCreateIn, db: Db, user: CurrentUser
 ) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
-    )
-    with http_errors():
-        await services.add_point(db, project, payload.model_dump(exclude_unset=True))
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
+    data = payload.model_dump(exclude_unset=True)
+    return await _change(db, user, project_id, lambda p, _: services.add_point(db, p, data))
 
 
 @router.patch("/{project_id}/points/{point_id}", response_model=ProjectOut)
 async def patch_point(
     project_id: UUID, point_id: UUID, payload: PointPatchIn, db: Db, user: CurrentUser
 ) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
+    data = payload.model_dump(exclude_unset=True)
+    return await _change(
+        db, user, project_id, lambda p, _: services.update_point(db, p, point_id, data)
     )
-    with http_errors():
-        await services.update_point(db, project, point_id, payload.model_dump(exclude_unset=True))
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
 
 
 @router.delete("/{project_id}/points/{point_id}", response_model=ProjectOut)
 async def delete_point(project_id: UUID, point_id: UUID, db: Db, user: CurrentUser) -> ProjectOut:
-    project, lead = await services.ensure_project_access(
-        db, project_id=project_id, user=user, write=True
-    )
-    with http_errors():
-        await services.delete_point(db, project, point_id)
-    await db.commit()
-    return await services.project_out(db, project, lead, user)
+    return await _change(db, user, project_id, lambda p, _: services.delete_point(db, p, point_id))

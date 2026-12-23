@@ -64,20 +64,34 @@ _EVENT_TEXT = {
 }
 
 
-class ProjectConflict(Exception):
-    """Состояние проекта или лида не позволяет это сделать → 409."""
+class ProjectError(Exception):
+    """Отказ с текстом для пользователя; код ответа — у класса."""
+
+    status_code: int
 
 
-class ProjectInvalid(Exception):
-    """Недопустимое значение → 422."""
+class ProjectConflict(ProjectError):
+    """Состояние проекта или лида не позволяет это сделать."""
+
+    status_code = status.HTTP_409_CONFLICT
 
 
-class ProjectForbidden(Exception):
-    """Лид пользователю доступен, но на это действие прав нет → 403."""
+class ProjectInvalid(ProjectError):
+    """Недопустимое значение."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
-class RowNotFound(Exception):
-    """Этапа или точки нет в этом проекте → 404."""
+class ProjectForbidden(ProjectError):
+    """Лид пользователю доступен, но на это действие прав нет."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class RowNotFound(ProjectError):
+    """Этапа или точки нет в этом проекте."""
+
+    status_code = status.HTTP_404_NOT_FOUND
 
 
 # --- доступ -----------------------------------------------------------------
@@ -442,7 +456,7 @@ _LISTS = {
 }
 
 
-def update_project(project: Project, data: dict[str, Any]) -> None:
+async def update_project(project: Project, data: dict[str, Any]) -> None:
     """`data` — только присланные поля. Сначала проверяем всё, потом пишем."""
     ensure_open(project)
     values: dict[str, Any] = {}

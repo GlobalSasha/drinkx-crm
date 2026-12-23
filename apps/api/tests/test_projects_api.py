@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +23,7 @@ from app.leads.models import Lead, LeadParticipant
 from app.pipelines.models import Stage
 from app.projects import services
 from app.projects.models import Project, ProjectStep
+from app.projects.routers import http_errors
 from app.projects.rules import msk_today
 from tests.conftest import POSTGRES_AVAILABLE
 
@@ -420,6 +422,7 @@ async def test_list_flags_order_and_finished_tab(db, workspace, user):
     assert (out["items"][1]["overdue_steps"], out["items"][1]["problems"]) == (0, [])
     assert out["items"][1]["next_step"] is None
     assert [p["id"] for p in (await call(db, user, "GET", "/projects"))[1]["items"]] == [calm["id"]]
+    assert list((await call(db, user, "GET", "/projects/marks"))[1]) == [calm["lead_id"]]
 
 
 async def test_list_query_count_does_not_grow(db, workspace, user):
@@ -535,15 +538,20 @@ async def test_equipment_patch_leaves_lead_deal_items(db, workspace, user):
 async def test_finished_project_is_read_only(db, workspace, user):
     lead = await _lead(db, workspace, user)
     out = await _create(db, user, lead)
-    await _set(db, out["id"], status="won", finished_at=datetime.now(timezone.utc))
     path = f"/projects/{out['id']}"
+    _, out = await call(db, user, "POST", f"{path}/points", {"name": "ТЦ Север"})
+    await _set(db, out["id"], status="won", finished_at=datetime.now(timezone.utc))
+    step, point = f"{path}/steps/{out['steps'][0]['id']}", f"{path}/points/{out['points'][0]['id']}"
     _, seen = await call(db, user, "GET", path)
     assert (seen["can_edit"], seen["can_manage"]) == (False, True)
     for method, url, body in [
         ("PATCH", path, {"name": "Новое"}),
         ("POST", f"{path}/steps", {"name": "Меню"}),
-        ("DELETE", f"{path}/steps/{out['steps'][0]['id']}", None),
+        ("PATCH", step, {"done": True}),
+        ("DELETE", step, None),
         ("POST", f"{path}/points", {"name": "ТЦ"}),
+        ("PATCH", point, {"status": "ready"}),
+        ("DELETE", point, None),
     ]:
         assert (await call(db, user, method, url, body))[0] == 409, (method, url)
 
@@ -595,12 +603,26 @@ async def test_step_end_before_start_422(db, workspace, user):
     assert seen["steps"][2]["ends_on"] == "2027-01-06"
 
 
-async def test_step_of_another_project_404(db, workspace, user):
+async def test_step_or_point_of_another_project_404(db, workspace, user):
     mine = await _create(db, user, await _lead(db, workspace, user))
     other = await _create(db, user, await _lead(db, workspace, user))
-    path = f"/projects/{mine['id']}/steps/{other['steps'][0]['id']}"
-    assert (await call(db, user, "PATCH", path, {"done": True}))[0] == 404
-    assert (await call(db, user, "DELETE", path))[0] == 404
+    _, other = await call(db, user, "POST", f"/projects/{other['id']}/points", {"name": "ТЦ Север"})
+    for path, body in [
+        (f"/projects/{mine['id']}/steps/{other['steps'][0]['id']}", {"done": True}),
+        (f"/projects/{mine['id']}/points/{other['points'][0]['id']}", {"status": "ready"}),
+    ]:
+        assert (await call(db, user, "PATCH", path, body))[0] == 404, path
+        assert (await call(db, user, "DELETE", path))[0] == 404, path
+    assert await call(db, user, "GET", f"/projects/{other['id']}") == (200, other)
+
+
+async def test_refusal_subclass_keeps_its_status():
+    class Narrower(services.ProjectConflict):
+        pass
+
+    with pytest.raises(HTTPException) as caught, http_errors():
+        raise Narrower("Нельзя")
+    assert (caught.value.status_code, caught.value.detail) == (409, "Нельзя")
 
 
 async def test_step_limit(db, workspace, user):
