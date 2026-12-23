@@ -10,6 +10,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.models import Base, TimestampedMixin, UUIDPrimaryKeyMixin
+# FK notifications.project_id: без этой регистрации запись уведомления падает в
+# процессе, где проекты никто не импортировал.
+from app.projects import models as _projects_models  # noqa: F401
 
 
 class NotificationKind(str, Enum):
@@ -52,6 +55,11 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     lead_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("leads.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
         nullable=True,
     )
     read_at: Mapped[datetime | None] = mapped_column(

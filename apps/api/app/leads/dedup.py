@@ -126,6 +126,7 @@ async def merge_leads(
     from app.insights.models import BudgetSuggestion, CommentInsight
     from app.leads.models import LeadParticipant
     from app.notes.models import LeadNote
+    from app.projects.models import Project
     from app.quote.models import Quote
 
     wanted = [d for d in duplicate_ids if d != master_id]
@@ -259,7 +260,7 @@ async def merge_leads(
 
     for model in (
         Activity, Contact, Followup, Quote, LeadNote, InboxMessage, FormSubmission,
-        EnrichmentRun, CommentInsight, BudgetSuggestion,
+        EnrichmentRun, CommentInsight, BudgetSuggestion, Project,
     ):
         await db.execute(
             update(model).where(model.lead_id.in_(real_dup_ids)).values(lead_id=master_id)
