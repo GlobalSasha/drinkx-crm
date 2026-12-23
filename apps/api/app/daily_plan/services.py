@@ -432,6 +432,10 @@ async def mark_item_done(
     return item
 
 
+class PlanQueueUnavailable(Exception):
+    """Пересборку плана не удалось поставить в очередь."""
+
+
 async def request_regenerate(
     db: AsyncSession,
     *,
@@ -468,10 +472,17 @@ async def request_regenerate(
     await db.commit()
 
     # Dispatch the Celery task
-    async_result = celery_app.send_task(
-        "app.scheduled.jobs.regenerate_for_user",
-        args=[str(user.id), plan_date.isoformat()],
-    )
+    try:
+        async_result = celery_app.send_task(
+            "app.scheduled.jobs.regenerate_for_user",
+            args=[str(user.id), plan_date.isoformat()],
+        )
+    except Exception as exc:
+        # Иначе план навсегда остался бы `generating`.
+        plan.status = "failed"
+        plan.generation_error = "queue unavailable"
+        await db.commit()
+        raise PlanQueueUnavailable(str(plan.id)) from exc
     task_id: str | None = None
     try:
         task_id = async_result.id

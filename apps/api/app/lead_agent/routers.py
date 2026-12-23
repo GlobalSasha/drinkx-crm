@@ -134,7 +134,13 @@ async def refresh_lead_suggestion(
     # FastAPI startup if the worker process isn't running.
     from app.scheduled.jobs import lead_agent_refresh_suggestion
 
-    lead_agent_refresh_suggestion.delay(str(lead_id))
+    try:
+        lead_agent_refresh_suggestion.delay(str(lead_id))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Не удалось обновить подсказку. Попробуйте ещё раз через минуту.",
+        ) from exc
     return {"status": "queued", "lead_id": str(lead_id)}
 
 

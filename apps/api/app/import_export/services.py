@@ -65,22 +65,11 @@ PREVIEW_ROWS = 100  # how many rows we surface in the preview UI
 
 
 async def _enqueue(task_name: str, job_id: UUID) -> None:
-    """Поставить задание в очередь или упасть.
-
-    `send_task` синхронный и при недоступном Redis повторяет подключение
-    несколько секунд. Поэтому он уходит в отдельный поток: иначе на это
-    время API перестаёт отвечать всем. `ignore_result` убирает ещё ~13
-    секунд повторов к хранилищу результатов — состояние живёт в базе.
-    """
+    """Поставить задание в очередь или упасть. В отдельном потоке: `send_task`
+    синхронный, и медленный Redis не должен задерживать остальные запросы."""
     from app.scheduled.celery_app import celery_app
 
-    await asyncio.to_thread(
-        celery_app.send_task,
-        task_name,
-        args=[str(job_id)],
-        retry=False,
-        ignore_result=True,
-    )
+    await asyncio.to_thread(celery_app.send_task, task_name, args=[str(job_id)])
 
 
 # ---------------------------------------------------------------------------

@@ -460,7 +460,6 @@ async def test_slow_queue_does_not_freeze_the_api(db, workspace, monkeypatch):
     assert res.status_code == 202
     assert longest < 0.4, f"цикл стоял {longest:.2f} с"
     assert sent["name"] == "app.scheduled.jobs.run_export"
-    assert sent["retry"] is False and sent["ignore_result"] is True
 
 
 @pytest.mark.asyncio
