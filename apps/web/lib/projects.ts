@@ -6,6 +6,19 @@ export function mskDate(at: Date | string = new Date()): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date(at));
 }
 
+/** «8 марта»; год — только если он не текущий. Даты — YYYY-MM-DD. */
+export function dateLabel(date: string, today: string): string {
+  const sameYear = date.slice(0, 4) === today.slice(0, 4);
+  return new Date(`${date}T00:00:00Z`)
+    .toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+      year: sameYear ? undefined : "numeric",
+      timeZone: "UTC",
+    })
+    .replace(/\s*г\.$/, "");
+}
+
 export function statusLabel({ status, day }: Pick<ProjectBrief, "status" | "day">): string {
   switch (status) {
     case "preparation":

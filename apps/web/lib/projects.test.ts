@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markLabel, mskDate, statusLabel } from "./projects";
+import { dateLabel, markLabel, mskDate, statusLabel } from "./projects";
 
 describe("statusLabel", () => {
   it.each([
@@ -27,6 +27,11 @@ describe("markLabel", () => {
   ] as const)("%s, day %s → %s", (status, day, label) => {
     expect(markLabel({ project_id: "p1", status, day })).toBe(label);
   });
+});
+
+it("dateLabel names the year only when it is not the current one", () => {
+  expect(dateLabel("2026-03-08", "2026-12-23")).toBe("8 марта");
+  expect(dateLabel("2027-01-15", "2026-12-23")).toBe("15 января 2027");
 });
 
 describe("mskDate", () => {

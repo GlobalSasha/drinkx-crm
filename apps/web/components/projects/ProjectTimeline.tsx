@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { C } from "@/lib/design-system";
 import {
@@ -18,6 +18,9 @@ interface Props {
   /** Сегодня по Москве, YYYY-MM-DD. */
   today: string;
   onRowClick?: (id: string) => void;
+  /** Общая шкала: что показать под названием строки вместо `note`. Подписи
+   *  становятся выше и шире, полосы стоят вверху строки. Только `span`. */
+  details?: (row: TimelineRow) => ReactNode;
 }
 
 /** Уже этого месяц не сжимается: дальше шкала прокручивается внутри себя. */
@@ -56,11 +59,12 @@ function barPlace({ kind, state }: Bar, mixed: boolean): string {
 const PLANNED_STYLE = "h-3 w-3 rotate-45 border-2 border-white bg-brand-primary";
 
 /** Шкала проектов. Ставить на белую карточку: колонка подписей залита белым. */
-export function ProjectTimeline({ rows, range, today, onRowClick }: Props) {
+export function ProjectTimeline({ rows, range, today, onRowClick, details }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const todayLine = useRef<HTMLDivElement>(null);
   const months = timelineMonths(range);
   const todayAt = datePercent(range, today, "end");
+  const labelWidth = cn("w-32 sm:w-48", details && "lg:w-64");
 
   // Длинная шкала открывается на сегодняшнем дне, а не на старых месяцах.
   useEffect(() => {
@@ -81,7 +85,7 @@ export function ProjectTimeline({ rows, range, today, onRowClick }: Props) {
         className={cn("overflow-x-auto rounded-md", C.focusRing)}
       >
         <div className="relative w-max min-w-full">
-          <div aria-hidden className="absolute inset-y-0 left-32 right-0 sm:left-48">
+          <div aria-hidden className={cn("absolute inset-y-0 left-32 right-0 sm:left-48", details && "lg:left-64")}>
             {months.map((m) => (
               <div
                 key={m.key}
@@ -109,24 +113,24 @@ export function ProjectTimeline({ rows, range, today, onRowClick }: Props) {
 
           {/* Место под месяцы и подпись «Сегодня»; ширину шкалы задают строки. */}
           <div className="flex h-12">
-            <div className="sticky left-0 z-20 w-32 shrink-0 bg-white sm:w-48" />
+            <div className={cn("sticky left-0 z-20 shrink-0 bg-white", labelWidth)} />
             <div className="flex-1" style={{ minWidth: `${months.length * MONTH_MIN_REM}rem` }} />
           </div>
 
           <ul>
             {rows.map((row) => (
-              <li key={row.id}>
+              <li key={row.id} className={cn(details && "border-t border-brand-border")}>
                 {onRowClick ? (
                   <button
                     type="button"
                     onClick={() => onRowClick(row.id)}
                     className="group flex w-full text-left focus-visible:outline-none"
                   >
-                    <Row row={row} />
+                    <Row row={row} labelWidth={labelWidth} details={details} />
                   </button>
                 ) : (
                   <div className="flex">
-                    <Row row={row} />
+                    <Row row={row} labelWidth={labelWidth} details={details} />
                   </div>
                 )}
               </li>
@@ -139,15 +143,29 @@ export function ProjectTimeline({ rows, range, today, onRowClick }: Props) {
   );
 }
 
-function Row({ row }: { row: TimelineRow }) {
-  const mixed = row.bars.some((b) => b.kind === "step") && row.bars.some((b) => b.kind !== "step");
+function Row({
+  row,
+  labelWidth,
+  details,
+}: Pick<Props, "details"> & { row: TimelineRow; labelWidth: string }) {
+  const mixed =
+    !!details ||
+    (row.bars.some((b) => b.kind === "step") && row.bars.some((b) => b.kind !== "step"));
   return (
     <>
-      <span className="sticky left-0 z-20 flex min-h-11 w-32 shrink-0 flex-col justify-center rounded-md bg-white py-1 pr-2 transition-colors group-hover:bg-brand-bg group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-brand-accent sm:w-48">
+      <span
+        className={cn(
+          "sticky left-0 z-20 flex min-h-11 shrink-0 flex-col bg-white transition-colors group-hover:bg-brand-bg group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-brand-accent",
+          details ? "gap-1 p-2" : "justify-center rounded-md py-1 pr-2",
+          labelWidth,
+        )}
+      >
         <span className="type-label truncate text-brand-primary" title={row.label}>
           {row.label}
         </span>
-        {row.note && <span className="type-caption text-brand-muted">{row.note}</span>}
+        {details
+          ? details(row)
+          : row.note && <span className="type-caption text-brand-muted">{row.note}</span>}
       </span>
       <span className="sr-only">{row.description}</span>
       <span aria-hidden className="relative min-h-11 flex-1 overflow-hidden">

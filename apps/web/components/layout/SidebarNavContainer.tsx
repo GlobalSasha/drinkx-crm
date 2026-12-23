@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
+  ChartGantt,
   Kanban,
   Target,
   Users,
@@ -69,6 +70,7 @@ export function SidebarNavContainer({
       { id: "tasks",      label: "Задачи",    href: "/tasks",      icon: <ListChecks size={18} /> },
       { id: "forecast",   label: "Прогноз",   href: "/forecast",   icon: <TrendingUp size={18} /> },
       { id: "pipeline",   label: "Воронка",   href: "/pipeline",   icon: <Kanban size={18} /> },
+      { id: "projects",   label: "Проекты",   href: "/projects",   icon: <ChartGantt size={18} /> },
       {
         id: "incoming",
         label: "Входящие",
