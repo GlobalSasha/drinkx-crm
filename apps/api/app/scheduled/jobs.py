@@ -299,7 +299,9 @@ def expire_stuck_enrichment_runs() -> dict:
 
 @celery_app.task(name="app.scheduled.jobs.expire_stuck_imports")
 def expire_stuck_imports() -> dict:
-    """Сторож импорта: задания без движения перестают числиться `running`."""
+    """Сторож импорта и выгрузки: брошенные задания перестают числиться
+    в работе."""
+    from app.import_export.services import expire_stuck_exports
     from app.import_export.services import expire_stuck_imports as _expire
 
     async def _core():
@@ -307,8 +309,13 @@ def expire_stuck_imports() -> dict:
         try:
             async with factory() as db:
                 expired = await _expire(db)
+                exports = await expire_stuck_exports(db)
                 await db.commit()
-            return {"job": "expire_stuck_imports", "expired": expired}
+            return {
+                "job": "expire_stuck_imports",
+                "expired": expired,
+                "exports": exports,
+            }
         finally:
             await engine.dispose()
 

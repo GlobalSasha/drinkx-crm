@@ -7,6 +7,7 @@ Confirm/apply uses the same pattern as Sprint 1.4 daily-plan regenerate
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -40,6 +41,10 @@ class ImportQueueUnavailable(Exception):
     """Задание не удалось поставить в очередь — импорт не начался."""
 
 
+class ExportQueueUnavailable(Exception):
+    """Задание не удалось поставить в очередь — выгрузка не началась."""
+
+
 class ExportJobNotFound(Exception):
     pass
 
@@ -57,6 +62,25 @@ class ExportPayloadGone(Exception):
 
 
 PREVIEW_ROWS = 100  # how many rows we surface in the preview UI
+
+
+async def _enqueue(task_name: str, job_id: UUID) -> None:
+    """Поставить задание в очередь или упасть.
+
+    `send_task` синхронный и при недоступном Redis повторяет подключение
+    несколько секунд. Поэтому он уходит в отдельный поток: иначе на это
+    время API перестаёт отвечать всем. `ignore_result` убирает ещё ~13
+    секунд повторов к хранилищу результатов — состояние живёт в базе.
+    """
+    from app.scheduled.celery_app import celery_app
+
+    await asyncio.to_thread(
+        celery_app.send_task,
+        task_name,
+        args=[str(job_id)],
+        retry=False,
+        ignore_result=True,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -255,9 +279,7 @@ async def request_apply(
         else "app.scheduled.jobs.bulk_import_run"
     )
     try:
-        from app.scheduled.celery_app import celery_app
-
-        celery_app.send_task(task_name, args=[str(job.id)])
+        await _enqueue(task_name, job.id)
     except Exception as exc:
         log.warning(
             "import.apply_dispatch_failed",
@@ -366,6 +388,52 @@ async def create_export_job(
     await session.commit()
     await session.refresh(job)
     return job
+
+
+EXPORT_FAILED_TEXT = "Не удалось подготовить файл. Попробуйте ещё раз через минуту."
+
+
+async def dispatch_export(session: AsyncSession, job: ExportJob) -> None:
+    """Отправить выгрузку в очередь. Не вышло — задание `failed`: раньше
+    ошибка глоталась, и окно вечно показывало «Готовим файл…»."""
+    try:
+        await _enqueue("app.scheduled.jobs.run_export", job.id)
+    except Exception as exc:
+        log.warning(
+            "export.dispatch_failed", job_id=str(job.id), error=str(exc)[:200]
+        )
+        job.status = ExportJobStatus.failed.value
+        job.error = EXPORT_FAILED_TEXT
+        job.finished_at = datetime.now(tz=timezone.utc)
+        await session.commit()
+        raise ExportQueueUnavailable(str(job.id)) from exc
+
+
+# Задача Celery живёт не дольше 10 минут (`task_time_limit`), остальное —
+# запас на ожидание в очереди.
+STUCK_EXPORT_TIMEOUT = timedelta(minutes=15)
+
+
+async def expire_stuck_exports(session: AsyncSession) -> int:
+    """Закрыть выгрузки, чей worker умер или до которых не дошла очередь."""
+    now = datetime.now(tz=timezone.utc)
+    result = await session.execute(
+        update(ExportJob)
+        .where(
+            ExportJob.status.in_(
+                [ExportJobStatus.pending.value, ExportJobStatus.running.value]
+            ),
+            ExportJob.created_at < now - STUCK_EXPORT_TIMEOUT,
+        )
+        .values(
+            status=ExportJobStatus.failed.value,
+            error=EXPORT_FAILED_TEXT,
+            finished_at=now,
+        )
+    )
+    if result.rowcount:
+        log.warning("export.stuck_expired", count=result.rowcount)
+    return result.rowcount
 
 
 async def get_export_job(

@@ -68,9 +68,8 @@ async def _call(db, actor, method: str, path: str, **kwargs):
 async def _create_export(db, actor, filters: dict | None):
     """POST /api/export.
 
-    Отправку в Celery подменяем: брокера в тестах нет, а `send_task`
-    уходит в собственные повторы подключения и висит. Роутер и так
-    глушит её исключения — проверяем мы не доставку, а права.
+    Отправку в Celery подменяем: брокера в тестах нет, а сбой очереди
+    роутер отдаёт как 503. Проверяем мы не доставку, а права.
     """
     from app.scheduled.celery_app import celery_app
 
@@ -400,3 +399,95 @@ async def test_an_authorless_job_is_not_visible_to_a_manager(db, workspace):
     assert (
         await _call(db, head, "GET", f"/api/export/{orphan.id}")
     ).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Сбой очереди и брошенные выгрузки: окно не должно вечно «готовить файл»
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_queue_failure_answers_503_and_closes_the_job(db, workspace, monkeypatch):
+    from sqlalchemy import select
+
+    from app.import_export.models import ExportJob
+    from app.scheduled.celery_app import celery_app
+
+    def broken(*a, **kw):
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr(celery_app, "send_task", broken)
+    head = await _user(db, workspace.id, "head", "Head")
+    res = await _call(db, head, "POST", "/api/export", json={"format": "csv"})
+
+    assert res.status_code == 503
+    assert "Не удалось подготовить файл" in res.json()["detail"]
+    job = (
+        await db.execute(select(ExportJob).where(ExportJob.workspace_id == workspace.id))
+    ).scalar_one()
+    assert job.status == "failed" and job.finished_at is not None
+
+
+@pytest.mark.asyncio
+async def test_slow_queue_does_not_freeze_the_api(db, workspace, monkeypatch):
+    """При недоступном Redis `send_task` висит секунды. БЫЛО: он шёл в
+    общем цикле, и на это время API не отвечал никому."""
+    import asyncio
+    import time
+
+    from app.scheduled.celery_app import celery_app
+
+    sent = {}
+
+    def slow(name, **kw):
+        sent.update(kw, name=name)
+        time.sleep(0.5)
+
+    monkeypatch.setattr(celery_app, "send_task", slow)
+    longest = 0.0
+
+    async def heartbeat():
+        nonlocal longest
+        while True:
+            started = time.monotonic()
+            await asyncio.sleep(0.01)
+            longest = max(longest, time.monotonic() - started)
+
+    beat = asyncio.create_task(heartbeat())
+    head = await _user(db, workspace.id, "head", "Head")
+    res = await _call(db, head, "POST", "/api/export", json={"format": "csv"})
+    beat.cancel()
+
+    assert res.status_code == 202
+    assert longest < 0.4, f"цикл стоял {longest:.2f} с"
+    assert sent["name"] == "app.scheduled.jobs.run_export"
+    assert sent["retry"] is False and sent["ignore_result"] is True
+
+
+@pytest.mark.asyncio
+async def test_only_abandoned_exports_are_closed(db, workspace):
+    from datetime import datetime, timedelta, timezone
+
+    from app.import_export.models import ExportJob
+    from app.import_export.services import expire_stuck_exports
+
+    now = datetime.now(tz=timezone.utc)
+    jobs = {
+        (status, minutes): ExportJob(
+            workspace_id=workspace.id, status=status, format="csv",
+            created_at=now - timedelta(minutes=minutes),
+        )
+        for status, minutes in [
+            ("pending", 20), ("running", 20), ("pending", 5), ("running", 5), ("done", 20),
+        ]
+    }
+    db.add_all(jobs.values())
+    await db.flush()
+
+    await expire_stuck_exports(db)
+
+    for job in jobs.values():
+        await db.refresh(job)
+    assert {k: j.status for k, j in jobs.items()} == {
+        ("pending", 20): "failed", ("running", 20): "failed",
+        ("pending", 5): "pending", ("running", 5): "running", ("done", 20): "done",
+    }
