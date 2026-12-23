@@ -521,6 +521,43 @@ async def test_started_on_in_future_422(db, workspace, user):
     assert (status, out["day"]) == (200, 47)
 
 
+@pytest.mark.parametrize("bad", ["0206-03-08", "2019-12-31", "2101-01-01"])
+async def test_dates_outside_2020_2100_are_refused(db, workspace, user, bad):
+    lead = await _lead(db, workspace, user)
+    refused = [await call(db, user, "POST", f"/leads/{lead.id}/projects",
+                          {"name": "Пилот", "planned_start": bad, "move_to_pilot": False})]
+    assert await _count(db, lead) == 0
+
+    out = await _create(db, user, lead)
+    path, step = f"/projects/{out['id']}", out["steps"][0]["id"]
+    _, out = await call(db, user, "POST", f"{path}/points", {"name": "Склад"})
+    point = out["points"][0]["id"]
+    refused += [
+        await call(db, user, method, path + tail, body) for method, tail, body in (
+            ("PATCH", "", {"planned_start": bad}),
+            ("POST", "/steps", {"name": "Меню", "starts_on": bad}),
+            ("PATCH", f"/steps/{step}", {"starts_on": bad}),
+            ("PATCH", f"/steps/{step}", {"ends_on": bad}),
+            ("POST", "/points", {"name": "Офис", "started_on": bad}),
+            ("PATCH", f"/points/{point}", {"started_on": bad}),
+            ("POST", "/launch", {"started_on": bad}),
+        )
+    ]
+    await _set(db, out["id"], status="running", started_on=msk_today())
+    refused.append(await call(db, user, "PATCH", path, {"started_on": bad}))
+    for status, err in refused:
+        assert status == 422 and isinstance(err["detail"], str)
+    # 2101 год у фактического запуска отвечает «в будущем», поэтому текст — у плана
+    assert refused[0][1]["detail"] == "Проверьте дату: год должен быть от 2020 до 2100"
+
+
+async def test_edge_dates_are_accepted(db, workspace, user):
+    out = await _create(db, user, await _lead(db, workspace, user), planned_start="2100-12-31")
+    status, out = await call(db, user, "PATCH", f"/projects/{out['id']}/steps/{out['steps'][0]['id']}",
+                             {"starts_on": "2020-01-01", "ends_on": "2100-12-31"})
+    assert status == 200
+
+
 async def test_equipment_patch_leaves_lead_deal_items(db, workspace, user):
     deal = [{"equipment": "S300", "quantity": 5, "amount": 100.0}]
     lead = await _lead(db, workspace, user, deal_items=deal, deal_quantity=5, deal_amount=100)

@@ -33,6 +33,7 @@ from app.projects.services import (
     log_event,
     one_open_project,
     required_text,
+    sane_date,
 )
 
 NO_REASON = "Причина не указана"
@@ -57,6 +58,7 @@ async def launch(
     await ensure_lead_active(db, await db.get_one(Lead, project.lead_id))
     if started_on > msk_today():
         raise ProjectInvalid("Дата запуска не может быть в будущем")
+    sane_date(started_on)
     wanted = set(working_point_ids)
     points = (await db.scalars(
         select(ProjectPoint).where(
