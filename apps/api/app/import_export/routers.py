@@ -394,17 +394,13 @@ async def create_export(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         )
 
-    # Dispatch best-effort. Redis hiccup at request time should not 5xx —
-    # `_run_export` is idempotent via the status guard.
     try:
-        from app.scheduled.celery_app import celery_app
-
-        celery_app.send_task(
-            "app.scheduled.jobs.run_export",
-            args=[str(job.id)],
+        await svc.dispatch_export(db, job)
+    except svc.ExportQueueUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=svc.EXPORT_FAILED_TEXT,
         )
-    except Exception:  # noqa: BLE001 — defensive
-        pass
 
     return ExportJobOut.model_validate(svc.export_job_out(job))
 

@@ -96,7 +96,8 @@ celery_app.conf.beat_schedule = {
     },
     "expire-stuck-imports": {
         # Прерванный импорт перестаёт числиться «выполняется» и его можно
-        # продолжить (порог — STUCK_IMPORT_TIMEOUT).
+        # продолжить (порог — STUCK_IMPORT_TIMEOUT). Здесь же закрываются
+        # брошенные выгрузки (STUCK_EXPORT_TIMEOUT).
         "task": "app.scheduled.jobs.expire_stuck_imports",
         "schedule": crontab(minute="*/5"),
     },
