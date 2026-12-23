@@ -30,7 +30,7 @@ let lead: Partial<LeadOut>;
 let stages: Stage[];
 
 async function open(patch: Partial<ProjectOut> = {}) {
-  const project = testProject({ equipment: [{ equipment: "S400", quantity: 2 }], ...patch });
+  const project = testProject({ equipment: [{ equipment: "S100", quantity: 1 }], ...patch });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ConvertModal project={project} onClose={() => {}} />
@@ -41,7 +41,8 @@ async function open(patch: Partial<ProjectOut> = {}) {
 const submit = () => userEvent.click(screen.getByRole("button", { name: "Перевести в сделку" }));
 
 beforeEach(() => {
-  lead = { id: "l1", pipeline_id: "pipe", stage_id: "pilot", commercial_model: "rental", deal_items: [] };
+  lead = { id: "l1", pipeline_id: "pipe", stage_id: "pilot", commercial_model: "rental",
+    deal_items: [{ equipment: "S400", quantity: 2 }] };
   stages = STAGES;
   h.post.mockReset().mockResolvedValue(testProject({ status: "won", can_edit: false }));
   h.get.mockReset().mockImplementation(async (path: string) => {
@@ -51,9 +52,10 @@ beforeEach(() => {
   });
 });
 
-it("prefills equipment without sums, the lead's model and the contract stage", async () => {
+it("prefills the lead's items, its model and the contract stage", async () => {
   await open();
-  expect(screen.getByText("Количество взято из пилота, суммы укажите сами")).toBeInTheDocument();
+  expect(screen.getByText("На пилоте: S100 × 1")).toBeInTheDocument();
+  expect(screen.queryByText(/взято из пилота|заменят позиции/)).toBeNull();
   expect(screen.getByLabelText("Оборудование, позиция 1")).toHaveValue("S400");
   expect(screen.getByLabelText("Сумма, позиция 1")).toHaveValue("");
   expect(screen.getByRole("button", { name: "Аренда" })).toHaveAttribute("aria-pressed", "true");
@@ -92,11 +94,46 @@ it("a lead already past the contract keeps its stage", async () => {
 it("removing every row keeps the lead's deal and says so", async () => {
   lead.deal_items = [{ equipment: "S300", quantity: 20, amount: 5000 }];
   await open();
-  expect(screen.getByText(/заменят позиции в карточке лида: S300 × 20/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Сумма, позиция 1")).toHaveValue("5000");
   await userEvent.click(screen.getByLabelText("Удалить позицию 1"));
   expect(screen.getByText("Позиций нет — сделка в карточке лида останется прежней")).toBeInTheDocument();
   await submit();
   expect(h.post).toHaveBeenCalledWith("/projects/p1/convert", expect.objectContaining({ deal_items: [] }));
+});
+
+it.each([
+  ["a sum typed by hand on the lead", { deal_items: [{ equipment: "S400", quantity: 2 }], deal_amount: 900000 }],
+  ["old fields without a list", { deal_items: [], deal_equipment: null, deal_quantity: 5 }],
+  ["no items at all", { deal_items: [] }],
+])("unchanged items are not sent: %s", async (_, patch) => {
+  Object.assign(lead, patch);
+  await open();
+  await submit();
+  expect(h.post).toHaveBeenCalledWith("/projects/p1/convert", expect.objectContaining({ deal_items: [] }));
+});
+
+it("a lead without items starts with one empty row; no pilot equipment, no pilot line", async () => {
+  lead.deal_items = [];
+  await open({ equipment: [] });
+  expect(screen.getByLabelText("Оборудование, позиция 1")).toHaveValue("");
+  expect(screen.queryByLabelText("Оборудование, позиция 2")).toBeNull();
+  expect(screen.queryByText(/На пилоте/)).toBeNull();
+  await userEvent.type(screen.getByLabelText("Сумма, позиция 1"), "500");
+  await submit();
+  expect(h.post).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Укажите оборудование");
+});
+
+it("the economic-buyer check is explained in Russian", async () => {
+  h.post.mockRejectedValueOnce(
+    new ApiError(409, {
+      detail: { message: "Blocked", violations: [{ code: "economic_buyer_required", message: "Economic Buyer", hard: false }] },
+    }),
+  );
+  await open();
+  await submit();
+  expect(await screen.findByText("Не указан контакт, который принимает решение о покупке")).toBeInTheDocument();
+  expect(screen.queryByText("Economic Buyer")).toBeNull();
 });
 
 it("asks for a model when the lead has none", async () => {

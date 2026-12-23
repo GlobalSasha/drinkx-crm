@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { ApiError } from "@/lib/api-client";
+import { gateViolationText } from "@/lib/gate";
 import { useLead } from "@/lib/hooks/use-lead";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useProducts } from "@/lib/hooks/use-products";
@@ -99,7 +100,10 @@ function ConvertForm({
   const convert = useConvertProject(project.id);
   const { data: products } = useProducts();
   const { busy, error, setError, run } = useSave();
-  const [initial] = useState<DealItem[]>(project.equipment);
+  const [initial] = useState<DealItem[]>(() => {
+    const items = dealItemsOf(lead);
+    return items.length > 0 ? items : [{ equipment: null, quantity: 1 }];
+  });
   const [items, setItems] = useState(() => cleanDealItems(initial));
   // Пока не выбрали сами, показываем подставленное.
   const [chosenModel, setModel] = useState<CommercialModel | null>(null);
@@ -111,10 +115,10 @@ function ConvertForm({
   const model = chosenModel ?? lead.commercial_model;
   const stageId = chosenStage ?? contract?.id ?? "";
   const canSkip = violations.length > 0 && !violations.some((v) => v.hard);
-  const leadItems = dealItemsOf(lead);
+  const changed = JSON.stringify(items) !== JSON.stringify(cleanDealItems(initial));
 
   async function submit() {
-    if (items.some((it) => !it.equipment)) {
+    if (changed && items.some((it) => !it.equipment)) {
       return setError("Укажите оборудование в каждой позиции или уберите пустую");
     }
     if (!model) return setError("Выберите: продажа или аренда");
@@ -124,7 +128,9 @@ function ConvertForm({
       try {
         onDone(
           await convert.mutateAsync({
-            deal_items: items,
+            // Пустой список сервер не записывает: позиции и сумма лида
+            // остаются как есть, даже если сумму вводили руками.
+            deal_items: changed ? items : [],
             commercial_model: model,
             ...(!staysOn && { stage_id: stageId }),
             ...(canSkip && { gate_skipped: true, skip_reason: skipReason.trim() }),
@@ -151,9 +157,9 @@ function ConvertForm({
     >
       <fieldset className="min-w-0">
         <legend className="type-label text-brand-muted">Что покупает клиент</legend>
-        {initial.length > 0 && (
-          <p className="type-caption mt-1 text-brand-muted">
-            Количество взято из пилота, суммы укажите сами
+        {project.equipment.length > 0 && (
+          <p className="type-caption mt-1 text-brand-muted [overflow-wrap:anywhere]">
+            На пилоте: {project.equipment.map(dealItemLabel).join(", ")}
           </p>
         )}
         <div className="mt-2 flex flex-col gap-3 coarse:[&_button]:min-h-11 coarse:[&_button]:min-w-11 coarse:[&_input]:min-h-11">
@@ -167,17 +173,10 @@ function ConvertForm({
             disabled={busy}
           />
         </div>
-        {items.length === 0 ? (
+        {items.length === 0 && (
           <p className="type-caption mt-2 text-brand-muted">
             Позиций нет — сделка в карточке лида останется прежней
           </p>
-        ) : (
-          leadItems.length > 0 && (
-            <p className="type-caption mt-2 text-brand-muted [overflow-wrap:anywhere]">
-              Эти позиции заменят позиции в карточке лида:{" "}
-              {leadItems.map(dealItemLabel).join(", ")}
-            </p>
-          )
         )}
       </fieldset>
 
@@ -231,7 +230,7 @@ function ConvertForm({
             <ul>
               {violations.map((v) => (
                 <li key={v.code} className="type-body text-rose [overflow-wrap:anywhere]">
-                  {v.message}
+                  {gateViolationText(v)}
                 </li>
               ))}
             </ul>
