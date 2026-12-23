@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useContacts } from "@/lib/hooks/use-contacts";
-import { useProjectPeople, useUpdateProject } from "@/lib/hooks/use-projects";
+import { useProjectPeople } from "@/lib/hooks/use-projects";
 import { C } from "@/lib/design-system";
 import type { ProjectOut, ProjectPerson } from "@/lib/types";
 import { EditableListCard } from "./EditableListCard";
@@ -12,21 +12,19 @@ const MAX_SUGGESTIONS = 5;
 
 /** Ответственные: контакты клиента — из лида, наши люди — свой список. */
 export function PeopleCard({ project }: { project: ProjectOut }) {
-  const update = useUpdateProject(project.id);
   return (
     <EditableListCard
       title="Ответственные"
       what="ответственного"
       addLabel="Ещё человек"
       empty="Кто ещё участвует — инженер, логист — пока не указано"
-      items={project.people}
-      canEdit={project.can_edit}
+      project={project}
+      field="people"
       blank={{ name: "", role: "", phone: "" }}
       renderItem={(person) => <Person name={person.name} role={person.role} phone={person.phone} />}
       renderFields={({ draft, update: set, number, autoFocus }) => (
         <PersonFields draft={draft} update={set} number={number} autoFocus={autoFocus} />
       )}
-      onSave={(people) => update.mutateAsync({ people })}
     >
       <Clients leadId={project.lead_id} />
       <h4 className="type-label mb-2 text-brand-muted">С нашей стороны</h4>

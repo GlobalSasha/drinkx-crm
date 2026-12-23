@@ -11,18 +11,21 @@ import {
 } from "@/lib/hooks/use-projects";
 import { projectRows, timelineRange } from "@/lib/project-timeline";
 import { dateLabel } from "@/lib/projects";
-import type { ProjectOut, ProjectStep, ProjectStepCreateIn } from "@/lib/types";
+import type { ProjectOut, ProjectStep, ProjectStepCreateIn, ProjectStepPatchIn } from "@/lib/types";
 import {
-  DateField,
+  changedFields,
+  DateInput,
   DeleteRow,
   ErrorText,
   Field,
   FIELD,
   FormActions,
+  FormFields,
   MAX_DATE,
   MIN_DATE,
   TOUCH,
   TOUCH_ICON,
+  useDateDraft,
   useSave,
 } from "./form";
 import { ProjectTimeline } from "./ProjectTimeline";
@@ -47,7 +50,7 @@ export function StepsCard({ project, today }: { project: ProjectOut; today: stri
         <div className="mb-6">
           <StepForm
             saveLabel="Добавить этап"
-            onSave={(body) => add.mutateAsync(body)}
+            onSave={(_, body) => add.mutateAsync(body)}
             onClose={() => setAdding(false)}
           />
         </div>
@@ -85,18 +88,27 @@ function StepRow({
   const update = useUpdateProjectStep(projectId);
   const remove = useDeleteProjectStep(projectId);
   const tick = useSave();
-  const removal = useSave();
+  const date = useDateDraft({
+    value: step.ends_on,
+    onSave: (ends_on) => update.mutateAsync({ stepId: step.id, body: { ends_on } }),
+  });
 
   if (editing) {
     return (
       <li className="py-4 last:pb-0">
         <StepForm
           step={step}
+          // Дату из строки сервер не принял — правят её дальше здесь.
+          endsOn={date.draft || undefined}
+          refusal={date.error ?? tick.error}
           onSave={(body) => update.mutateAsync({ stepId: step.id, body })}
-          onClose={() => setEditing(false)}
-          onDelete={() => void removal.run(() => remove.mutateAsync(step.id))}
+          onClose={() => {
+            date.reset();
+            tick.setError(null);
+            setEditing(false);
+          }}
+          onDelete={() => remove.mutateAsync(step.id)}
         />
-        <ErrorText>{removal.error}</ErrorText>
       </li>
     );
   }
@@ -127,17 +139,14 @@ function StepRow({
               <span aria-hidden className="type-caption text-brand-muted">
                 Срок
               </span>
-              <DateField
-                label={`Срок: ${step.name}`}
-                value={step.ends_on}
-                onSave={(ends_on) => update.mutateAsync({ stepId: step.id, body: { ends_on } })}
-              />
+              <DateInput label={`Срок: ${step.name}`} date={date} />
             </span>
             <label className="type-body order-1 flex cursor-pointer items-center gap-2 text-brand-primary coarse:min-h-11 lg:order-none">
               <input
                 type="checkbox"
                 aria-label={`Готово: ${step.name}`}
                 checked={tick.busy ? !step.done : step.done}
+                disabled={tick.busy}
                 onChange={(e) => {
                   const done = e.target.checked;
                   void tick.run(() => update.mutateAsync({ stepId: step.id, body: { done } }));
@@ -151,6 +160,7 @@ function StepRow({
               size="icon-sm"
               className={`border-transparent ${TOUCH_ICON}`}
               aria-label={`Изменить этап: ${step.name}`}
+              disabled={date.busy || tick.busy}
               onClick={() => setEditing(true)}
             >
               <Pencil size={14} aria-hidden />
@@ -167,24 +177,35 @@ function StepRow({
 
 function StepForm({
   step,
+  endsOn,
+  refusal,
   saveLabel,
   onSave,
   onClose,
   onDelete,
 }: {
   step?: ProjectStep;
+  endsOn?: string;
+  refusal?: string | null;
   saveLabel?: string;
-  onSave: (body: ProjectStepCreateIn) => Promise<unknown>;
+  /** Изменённые поля и все поля. */
+  onSave: (changed: ProjectStepPatchIn, all: ProjectStepCreateIn) => Promise<unknown>;
   onClose: () => void;
-  onDelete?: () => void;
+  onDelete?: () => Promise<unknown>;
 }) {
-  const [draft, setDraft] = useState({
+  const [opened] = useState({
     name: step?.name ?? "",
     starts_on: step?.starts_on ?? "",
     ends_on: step?.ends_on ?? "",
     responsible: step?.responsible ?? "",
   });
-  const { busy, error, run } = useSave();
+  const [draft, setDraft] = useState({ ...opened, ends_on: endsOn ?? opened.ends_on });
+  const { busy, error, run } = useSave(refusal);
+  const toBody = (d: typeof draft) => ({
+    ...d,
+    starts_on: d.starts_on || null,
+    ends_on: d.ends_on || null,
+  });
   const bind = (field: keyof typeof draft) => ({
     value: draft[field],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -197,35 +218,38 @@ function StepForm({
       className="flex flex-col gap-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await run(() =>
-          onSave({
-            name: draft.name,
-            starts_on: draft.starts_on || null,
-            ends_on: draft.ends_on || null,
-            responsible: draft.responsible,
-          }),
-        );
-        if (ok) onClose();
+        const body = toBody(draft);
+        const changed = changedFields(body, toBody(opened));
+        if (step && Object.keys(changed).length === 0) return onClose();
+        if (await run(() => onSave(changed, body))) onClose();
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Field label="Название этапа">
-          <input autoFocus required maxLength={200} {...bind("name")} />
-        </Field>
-        <Field label="Срок">
-          <input type="date" min={MIN_DATE} max={MAX_DATE} {...bind("ends_on")} />
-        </Field>
-        <Field label="Начало" optional>
-          <input type="date" min={MIN_DATE} max={MAX_DATE} {...bind("starts_on")} />
-        </Field>
-        <Field label="Ответственный" optional>
-          <input maxLength={200} {...bind("responsible")} />
-        </Field>
-      </div>
-      <ErrorText>{error}</ErrorText>
-      <FormActions busy={busy} onCancel={onClose} saveLabel={saveLabel}>
-        {onDelete && <DeleteRow prompt="Удалить этап?" onConfirm={onDelete} />}
-      </FormActions>
+      <FormFields busy={busy}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Название этапа">
+            <input autoFocus required maxLength={200} {...bind("name")} />
+          </Field>
+          <Field label="Срок">
+            <input type="date" min={MIN_DATE} max={MAX_DATE} {...bind("ends_on")} />
+          </Field>
+          <Field label="Начало" optional>
+            <input type="date" min={MIN_DATE} max={MAX_DATE} {...bind("starts_on")} />
+          </Field>
+          <Field label="Ответственный" optional>
+            <input maxLength={200} {...bind("responsible")} />
+          </Field>
+        </div>
+        <ErrorText>{error}</ErrorText>
+        <FormActions busy={busy} onCancel={onClose} saveLabel={saveLabel}>
+          {onDelete && (
+            <DeleteRow
+              prompt="Удалить этап?"
+              busy={busy}
+              onConfirm={async () => void (await run(onDelete))}
+            />
+          )}
+        </FormActions>
+      </FormFields>
     </form>
   );
 }

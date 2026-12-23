@@ -1,5 +1,5 @@
 /** Страница проекта: кнопки по статусам, чтение, правка карточек, окна. */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act as actAsync, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +52,17 @@ async function open(patch: Partial<ProjectOut> = {}) {
 }
 
 const button = (name: string | RegExp) => screen.queryByRole("button", { name });
+/** Ответ сервера, который приходит, когда скажет тест. */
+function later<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+const settle = (answer: () => void) => actAsync(async () => answer());
 const conflict = (detail: string) => new ApiError(409, { detail });
 
 beforeEach(() => {
@@ -154,6 +165,80 @@ describe("launch", () => {
   });
 });
 
+describe("dialogs", () => {
+  it("launch sends only the points that still exist", async () => {
+    const user = userEvent.setup();
+    await open({ points: [{ ...POINT }, { ...POINT, id: "t2", name: "Офис" }] });
+    await user.click(button("Пилот запущен")!);
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByLabelText("Склад"));
+    await user.click(dialog.getByLabelText("Офис"));
+    current = testProject({ points: [{ ...POINT }] });
+    await actAsync(() => client.refetchQueries({ queryKey: ["project", "p1"] }));
+    await user.click(dialog.getByRole("button", { name: "Пилот запущен" }));
+    expect(h.post).toHaveBeenCalledWith(
+      "/projects/p1/launch",
+      expect.objectContaining({ working_point_ids: ["t1"] }),
+    );
+  });
+
+  it("does not close while the request runs", async () => {
+    const user = userEvent.setup();
+    await open();
+    const launch = later<ProjectOut>();
+    h.post.mockReturnValueOnce(launch.promise);
+    await user.click(button("Пилот запущен")!);
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Пилот запущен" }));
+    expect(dialog.getByLabelText("Дата запуска")).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(dialog.getByRole("button", { name: "Закрыть" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await settle(() => launch.reject(conflict("Проект уже запущен")));
+    expect(dialog.getByText("Проект уже запущен")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("documents", () => {
+  it("a file chosen from the lead's Drive folder is saved as a link", async () => {
+    const user = userEvent.setup();
+    const base = h.get.getMockImplementation()!;
+    h.get.mockImplementation(async (path: string) => {
+      if (path === "/leads/l1/drive") {
+        return { enabled: true, missing: false, folder: { id: "f", name: "Ромашка" } };
+      }
+      if (path.startsWith("/leads/l1/drive/items")) {
+        return { folders: [], files: [{ id: "1", name: "Договор.docx", kind: "word", url: "https://example.com/1" }] };
+      }
+      return base(path);
+    });
+    await open();
+    await user.click(button("Добавить документы")!);
+    await user.click(await screen.findByRole("button", { name: "Выбрать файл из папки лида" }));
+    await user.click(await screen.findByRole("button", { name: /Договор\.docx/ }));
+    await user.click(button("Сохранить")!);
+    await waitFor(() =>
+      expect(h.patch).toHaveBeenCalledWith("/projects/p1", {
+        documents: [{ title: "Договор.docx", url: "https://example.com/1" }],
+      }),
+    );
+  });
+
+  it("an unsafe address is not a link", async () => {
+    await open({
+      documents: [
+        { title: "Плохая", url: "javascript:alert(1)" },
+        { title: "Хорошая", url: "https://example.com/2" },
+      ],
+    });
+    expect(screen.getByText(/Плохая/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Плохая/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Хорошая/ })).toHaveAttribute("href", "https://example.com/2");
+  });
+});
+
 describe("decline", () => {
   it("keeps the lead by default and joins reason with comment", async () => {
     const user = userEvent.setup();
@@ -188,6 +273,69 @@ describe("steps", () => {
     );
   });
 
+  const STEP = { id: "s1", name: "Документы", starts_on: null, ends_on: "2027-01-10", responsible: null, done: false, overdue: false };
+  async function changeDateThenPencil(user: ReturnType<typeof userEvent.setup>) {
+    const date = screen.getByLabelText("Срок: Документы");
+    await user.click(date);
+    fireEvent.change(date, { target: { value: "2027-01-15" } });
+    await user.click(button("Изменить этап: Документы")!);
+  }
+
+  it("pencil right after a date: waits for the save, then sends only what changed", async () => {
+    const user = userEvent.setup();
+    await open({ steps: [STEP] });
+    const first = later<ProjectOut>();
+    h.patch.mockReturnValueOnce(first.promise);
+    await changeDateThenPencil(user);
+    expect(h.patch).toHaveBeenCalledWith("/projects/p1/steps/s1", { ends_on: "2027-01-15" });
+    expect(screen.queryByLabelText("Название этапа")).toBeNull();
+    expect(button("Изменить этап: Документы")).toBeDisabled();
+    current = testProject({ steps: [{ ...STEP, ends_on: "2027-01-15" }] });
+    await settle(() => first.resolve(current));
+    await user.click(button("Изменить этап: Документы")!);
+    expect(screen.getByLabelText("Срок")).toHaveValue("2027-01-15");
+    await user.type(screen.getByLabelText(/Ответственный/), "Иван");
+    await user.click(button("Сохранить")!);
+    expect(h.patch).toHaveBeenLastCalledWith("/projects/p1/steps/s1", { responsible: "Иван" });
+  });
+
+  it("a refused date keeps its reason and the typed value, in the row and in the form", async () => {
+    const user = userEvent.setup();
+    await open({ steps: [STEP] });
+    const first = later<ProjectOut>();
+    h.patch.mockReturnValueOnce(first.promise);
+    await changeDateThenPencil(user);
+    await settle(() => first.reject(new ApiError(422, { detail: "Срок раньше начала" })));
+    expect(screen.getByText("Срок раньше начала")).toBeInTheDocument();
+    expect(screen.getByLabelText("Срок: Документы")).toHaveValue("2027-01-15");
+    await user.click(button("Изменить этап: Документы")!);
+    expect(screen.getByText("Срок раньше начала")).toBeInTheDocument();
+    expect(screen.getByLabelText("Срок")).toHaveValue("2027-01-15");
+    await user.click(button("Сохранить")!);
+    expect(h.patch).toHaveBeenLastCalledWith("/projects/p1/steps/s1", { ends_on: "2027-01-15" });
+  });
+
+  it("nothing changed: the form closes without a request", async () => {
+    const user = userEvent.setup();
+    await open({ steps: [STEP] });
+    await user.click(button("Изменить этап: Документы")!);
+    await user.click(button("Сохранить")!);
+    await waitFor(() => expect(button("Сохранить")).toBeNull());
+    expect(h.patch).not.toHaveBeenCalled();
+  });
+
+  it("a second delete cannot be sent and the fields wait", async () => {
+    const user = userEvent.setup();
+    await open({ steps: [STEP] });
+    h.delete.mockReturnValue(later().promise);
+    await user.click(button("Изменить этап: Документы")!);
+    await user.click(button("Удалить")!);
+    await user.click(button("Да, удалить")!);
+    await user.click(button("Да, удалить")!);
+    expect(h.delete).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Название этапа")).toBeDisabled();
+  });
+
   it("a year typo is not sent", async () => {
     await open();
     const date = screen.getByLabelText("Срок: Документы");
@@ -215,6 +363,34 @@ describe("points", () => {
     );
   });
 
+  it("pencil waits for the status; the form sends only what changed", async () => {
+    const user = userEvent.setup();
+    await open({ points: [{ ...POINT }] });
+    const first = later<ProjectOut>();
+    h.patch.mockReturnValueOnce(first.promise);
+    await user.selectOptions(screen.getByLabelText("Статус: Склад"), "ready");
+    await user.click(button("Изменить точку: Склад")!);
+    expect(button("Изменить точку: Склад")).toBeDisabled();
+    current = testProject({ points: [{ ...POINT, status: "ready" }] });
+    await settle(() => first.resolve(current));
+    await user.click(button("Изменить точку: Склад")!);
+    // Пока форма открыта, статус сменил кто-то другой.
+    current = testProject({ points: [{ ...POINT, status: "working" }] });
+    await actAsync(() => client.refetchQueries({ queryKey: ["project", "p1"] }));
+    await user.type(screen.getByLabelText(/Заметка/), "второй этаж");
+    await user.click(button("Сохранить")!);
+    expect(h.patch).toHaveBeenLastCalledWith("/projects/p1/points/t1", { note: "второй этаж" });
+  });
+
+  it("a refused status stays explained in the form", async () => {
+    const user = userEvent.setup();
+    await open({ points: [{ ...POINT }] });
+    h.patch.mockRejectedValueOnce(new ApiError(422, { detail: "Так нельзя" }));
+    await user.selectOptions(screen.getByLabelText("Статус: Склад"), "ready");
+    await user.click(button("Изменить точку: Склад")!);
+    expect(screen.getByText("Так нельзя")).toBeInTheDocument();
+  });
+
   it("other statuses are saved at once", async () => {
     await open({ points: [{ ...POINT }] });
     await userEvent.selectOptions(screen.getByLabelText("Статус: Склад"), "ready");
@@ -225,7 +401,7 @@ describe("points", () => {
 describe("lists", () => {
   async function addEquipment(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(button("Добавить оборудование")!);
-    await user.type(screen.getByLabelText("Оборудование, строка 1"), name);
+    await user.type(await screen.findByLabelText("Оборудование, строка 1"), name);
   }
 
   it("equipment is saved as a whole list", async () => {
@@ -234,9 +410,84 @@ describe("lists", () => {
     await addEquipment(user, "S400");
     await user.click(button("Ещё позиция")!); // нетронутая строка не уходит
     await user.click(button("Сохранить")!);
-    expect(h.patch).toHaveBeenCalledWith("/projects/p1", {
-      equipment: [{ equipment: "S400", quantity: 1 }],
-    });
+    await waitFor(() =>
+      expect(h.patch).toHaveBeenCalledWith("/projects/p1", {
+        equipment: [{ equipment: "S400", quantity: 1 }],
+      }),
+    );
+  });
+
+  const row = (equipment: string) => ({ equipment, quantity: 1 });
+
+  it("«Изменить» starts from the fresh list, not from the cache", async () => {
+    const user = userEvent.setup();
+    await open({ equipment: [row("S400")] });
+    current = testProject({ equipment: [row("S400"), row("S100")] });
+    await user.click(button("Изменить оборудование")!);
+    expect(await screen.findByLabelText("Оборудование, строка 2")).toHaveValue("S100");
+  });
+
+  async function changedMeanwhile(user: ReturnType<typeof userEvent.setup>) {
+    await open({ equipment: [row("S400")] });
+    await user.click(button("Изменить оборудование")!);
+    await user.type(await screen.findByLabelText("Оборудование, строка 1"), " белая");
+    current = testProject({ equipment: [row("S400"), row("AeroMilk")] });
+    await user.click(button("Сохранить")!);
+    expect(await screen.findByText("Список изменили, пока вы правили")).toBeInTheDocument();
+    expect(h.patch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Оборудование, строка 1")).toHaveValue("S400 белая");
+    expect(screen.getByText("AeroMilk × 1")).toBeInTheDocument();
+  }
+
+  it("changed meanwhile: nothing is sent; «Сохранить мой» sends the draft", async () => {
+    const user = userEvent.setup();
+    await changedMeanwhile(user);
+    await user.click(button("Сохранить мой")!);
+    await waitFor(() =>
+      expect(h.patch).toHaveBeenCalledWith("/projects/p1", { equipment: [row("S400 белая")] }),
+    );
+  });
+
+  it("changed meanwhile: changed once more — asks again", async () => {
+    const user = userEvent.setup();
+    await changedMeanwhile(user);
+    current = testProject({ equipment: [row("S100")] });
+    await user.click(button("Сохранить мой")!);
+    expect(await screen.findByText("S100 × 1")).toBeInTheDocument();
+    expect(h.patch).not.toHaveBeenCalled();
+  });
+
+  it("changed meanwhile: «Взять новый список» drops the draft", async () => {
+    const user = userEvent.setup();
+    await changedMeanwhile(user);
+    await user.click(button("Взять новый список")!);
+    expect(screen.queryByLabelText("Оборудование, строка 1")).toBeNull();
+    expect(screen.getByText("AeroMilk × 1")).toBeInTheDocument();
+    expect(h.patch).not.toHaveBeenCalled();
+  });
+
+  it("opening another card does not break a save that is still checking the list", async () => {
+    const user = userEvent.setup();
+    await open();
+    await addEquipment(user, "S400");
+    const check = later<ProjectOut>();
+    const base = h.get.getMockImplementation()!;
+    h.get.mockImplementationOnce(() => check.promise).mockImplementation(base);
+    await user.click(button("Сохранить")!);
+    await user.click(button("Добавить критерии успеха")!);
+    await settle(() => check.resolve(current));
+    await waitFor(() => expect(h.patch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Не удалось сохранить/)).toBeNull();
+  });
+
+  it("fields wait while the list is saving", async () => {
+    const user = userEvent.setup();
+    await open();
+    await addEquipment(user, "S400");
+    h.patch.mockReturnValue(later().promise);
+    await user.click(button("Сохранить")!);
+    await waitFor(() => expect(h.patch).toHaveBeenCalled());
+    expect(screen.getByLabelText("Оборудование, строка 1")).toBeDisabled();
   });
 
   it("typing survives a background refetch", async () => {
@@ -264,12 +515,14 @@ describe("lists", () => {
     const user = userEvent.setup();
     await open();
     await user.click(button("Добавить ответственного")!);
-    await user.type(screen.getByLabelText("Имя, строка 1"), "оль");
+    await user.type(await screen.findByLabelText("Имя, строка 1"), "оль");
     await user.click(await screen.findByRole("button", { name: /Ольга · Инженер/ }));
     await user.click(button("Сохранить")!);
-    expect(h.patch).toHaveBeenCalledWith("/projects/p1", {
-      people: [{ name: "Ольга", role: "Инженер", phone: "+7 900 000-00-01" }],
-    });
+    await waitFor(() =>
+      expect(h.patch).toHaveBeenCalledWith("/projects/p1", {
+        people: [{ name: "Ольга", role: "Инженер", phone: "+7 900 000-00-01" }],
+      }),
+    );
   });
 });
 

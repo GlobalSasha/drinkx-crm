@@ -10,6 +10,7 @@ vi.mock("@/lib/api-client", async () => {
   return { ...actual, api: { ...actual.api, ...http } };
 });
 
+import { ApiError } from "@/lib/api-client";
 import {
   useAddProjectPoint,
   useAddProjectStep,
@@ -101,6 +102,15 @@ it("delete drops the project and refreshes the rest", async () => {
   expect(http.delete).toHaveBeenCalledWith("/projects/p1");
   expect(qc.getQueryData(["project", "p1"])).toBeUndefined();
   expect(keys()).toEqual(expect.arrayContaining(SHARED));
+});
+
+it.each([403, 404, 409])("a delete refused with %s rereads the project", async (status) => {
+  http.delete.mockRejectedValue(new ApiError(status, { detail: "x" }));
+  const { qc, wrapper, keys } = setup();
+  qc.setQueryData(["project", "p1"], PROJECT);
+  const { result } = renderHook(() => useDeleteProject(), { wrapper });
+  await act(() => result.current.mutateAsync({ projectId: "p1", leadId: "l1" }).catch(() => {}));
+  expect(keys()).toEqual(expect.arrayContaining([["project", "p1"], ...SHARED]));
 });
 
 describe("reads", () => {

@@ -4,14 +4,12 @@ import { useId } from "react";
 import { equipmentNames } from "@/components/lead-card/DealItemsEditor";
 import { cn } from "@/lib/cn";
 import { useProducts } from "@/lib/hooks/use-products";
-import { useUpdateProject } from "@/lib/hooks/use-projects";
 import type { ProjectOut } from "@/lib/types";
 import { EditableListCard } from "./EditableListCard";
 import { FIELD } from "./form";
 
 /** Оборудование пилота. С позициями сделки в лиде не связано. */
 export function EquipmentCard({ project }: { project: ProjectOut }) {
-  const update = useUpdateProject(project.id);
   const { data: products } = useProducts();
   const listId = useId();
   return (
@@ -21,8 +19,8 @@ export function EquipmentCard({ project }: { project: ProjectOut }) {
         what="оборудование"
         addLabel="Ещё позиция"
         empty="Что ставим на пилот — пока не указано"
-        items={project.equipment}
-        canEdit={project.can_edit}
+        project={project}
+        field="equipment"
         blank={{ equipment: "", quantity: 1 }}
         renderItem={(it) => (
           <span className="tabular-nums">
@@ -56,7 +54,6 @@ export function EquipmentCard({ project }: { project: ProjectOut }) {
             />
           </div>
         )}
-        onSave={(equipment) => update.mutateAsync({ equipment })}
       />
       <datalist id={listId}>
         {equipmentNames(products).map((name) => (

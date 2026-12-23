@@ -29,10 +29,14 @@ const STAGES = [
 let lead: Partial<LeadOut>;
 let stages: Stage[];
 
-async function open(patch: Partial<ProjectOut> = {}) {
+async function open(patch: Partial<ProjectOut> = {}, cached?: Partial<LeadOut>) {
   const project = testProject({ equipment: [{ equipment: "S100", quantity: 1 }], ...patch });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+  });
+  if (cached) client.setQueryData(["lead", "l1"], cached);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ConvertModal project={project} onClose={() => {}} />
     </QueryClientProvider>,
   );
@@ -136,6 +140,20 @@ it("the economic-buyer check is explained in Russian", async () => {
   expect(screen.queryByText("Economic Buyer")).toBeNull();
 });
 
+it("prefills from the fresh lead, not from the cache", async () => {
+  await open({}, { ...lead, deal_items: [{ equipment: "S100", quantity: 9 }] });
+  expect(screen.getByLabelText("Оборудование, позиция 1")).toHaveValue("S400");
+});
+
+it.each(["Оборудование, позиция 1", "Количество, позиция 1", "Сумма, позиция 1"])(
+  "Enter in «%s» does not convert",
+  async (label) => {
+    await open();
+    await userEvent.type(screen.getByLabelText(label), "5{Enter}");
+    expect(h.post).not.toHaveBeenCalled();
+  },
+);
+
 it("asks for a model when the lead has none", async () => {
   lead.commercial_model = null;
   await open();
@@ -172,6 +190,21 @@ it("409 shows the reasons and repeats the request with a skip reason", async () 
     gate_skipped: true,
     skip_reason: "ЛПР в отпуске",
   });
+});
+
+it("a network failure of the skip attempt keeps the reason and the skip mode", async () => {
+  h.post.mockRejectedValueOnce(gate(false)).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await open();
+  await submit();
+  await userEvent.type(await screen.findByLabelText("Почему продолжаем без этого"), "ЛПР в отпуске");
+  await userEvent.click(screen.getByRole("button", { name: "Перевести без проверки" }));
+  expect(await screen.findByText(/Не удалось сохранить/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Почему продолжаем без этого")).toHaveValue("ЛПР в отпуске");
+  await userEvent.click(screen.getByRole("button", { name: "Перевести без проверки" }));
+  expect(h.post).toHaveBeenLastCalledWith(
+    "/projects/p1/convert",
+    expect.objectContaining({ gate_skipped: true, skip_reason: "ЛПР в отпуске" }),
+  );
 });
 
 it("a hard violation cannot be skipped", async () => {

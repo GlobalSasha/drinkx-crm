@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { ChevronDown, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
@@ -37,9 +44,9 @@ export const MAX_DATE = "2100-12-31";
 
 /** Сохранение одной карточки: ждём, показываем отказ словами сервера.
  *  `run` отвечает, получилось ли, — черновик закрывают только тогда. */
-export function useSave() {
+export function useSave(initialError: string | null = null) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(initialError);
   async function run(send: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
     setError(null);
@@ -54,6 +61,22 @@ export function useSave() {
     }
   }
   return { busy, error, setError, run };
+}
+
+/** Поля, которые отличаются от открытых: чужую правку остальных не трогаем. */
+export function changedFields<T extends object>(next: T, opened: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(next).filter(([name, value]) => value !== opened[name as keyof T]),
+  ) as Partial<T>;
+}
+
+/** Поля и кнопки формы: пока она сохраняется, править нечего. */
+export function FormFields({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={busy} className="contents">
+      {children}
+    </fieldset>
+  );
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
@@ -122,13 +145,22 @@ export function FormActions({
   );
 }
 
-export function DeleteRow({ prompt, onConfirm }: { prompt: string; onConfirm: () => void }) {
+export function DeleteRow({
+  prompt,
+  busy,
+  onConfirm,
+}: {
+  prompt: string;
+  busy: boolean;
+  onConfirm: () => Promise<void>;
+}) {
   return (
     <InlineConfirm
       prompt={prompt}
       confirmLabel="Да, удалить"
       onConfirm={onConfirm}
       destructive
+      busy={busy}
       className="flex-wrap coarse:[&_button]:min-h-11 coarse:[&_button]:px-4"
     >
       {(ask) => (
@@ -149,21 +181,17 @@ function dateProblem(input: HTMLInputElement, max: string): string | null {
   return input.value > max ? "Дата не может быть в будущем" : null;
 }
 
-/** Дата, которая сохраняется при уходе с поля. Пока её правят, показывает
- *  набранное, а не пришедшее с сервера. */
-export function DateField({
-  label,
-  value,
-  max = MAX_DATE,
-  onSave,
-}: {
-  label: string;
+interface DateDraftOptions {
   value: string | null;
   max?: string;
   onSave: (value: string | null) => Promise<unknown>;
-}) {
+}
+
+/** Дата, которая сохраняется при уходе с поля. Пока её правят или сервер
+ *  отказал, показывает набранное, а не пришедшее с сервера. */
+export function useDateDraft({ value, max = MAX_DATE, onSave }: DateDraftOptions) {
   const [draft, setDraft] = useState<string | null>(null);
-  const { error, setError, run } = useSave();
+  const { busy, error, setError, run } = useSave();
 
   async function commit(input: HTMLInputElement) {
     const problem = dateProblem(input, max);
@@ -175,42 +203,74 @@ export function DateField({
     if (await run(() => onSave(draft || null))) setDraft(null);
   }
 
+  function reset() {
+    setDraft(null);
+    setError(null);
+  }
+  const input = {
+    min: MIN_DATE,
+    max,
+    value: draft ?? value ?? "",
+    disabled: busy,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setDraft(e.target.value);
+      setError(null);
+    },
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => void commit(e.target),
+  };
+  return { draft, busy, error, reset, input };
+}
+
+export function DateInput({
+  label,
+  date,
+}: {
+  label: string;
+  date: ReturnType<typeof useDateDraft>;
+}) {
   return (
     <span className="flex min-w-0 flex-col gap-1">
       <input
         type="date"
         aria-label={label}
-        min={MIN_DATE}
-        max={max}
-        value={draft ?? value ?? ""}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setError(null);
-        }}
-        onBlur={(e) => void commit(e.target)}
+        {...date.input}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
         className={cn(FIELD, "h-10 w-40 py-0")}
       />
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{date.error}</ErrorText>
     </span>
   );
 }
 
-/** Окно с заголовком и крестиком. `onClose` должен быть постоянным: `Modal`
- *  при его смене заново ставит фокус в начало. */
+export function DateField({ label, ...options }: DateDraftOptions & { label: string }) {
+  return <DateInput label={label} date={useDateDraft(options)} />;
+}
+
+/** Окно с заголовком и крестиком; пока идёт запрос, не закрывается.
+ *  `onClose` должен быть постоянным: `Modal` при его смене заново ставит
+ *  фокус в начало. */
 export function ProjectDialog({
   title,
+  busy,
   onClose,
   children,
 }: {
   title: string;
+  busy: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
+  const busyNow = useRef(busy);
+  useEffect(() => {
+    busyNow.current = busy;
+  }, [busy]);
+  const close = useCallback(() => {
+    if (!busyNow.current) onClose();
+  }, [onClose]);
   return (
-    <Modal open onClose={onClose} title={title} size="max-w-lg" dismissOnBackdrop={false}>
+    <Modal open onClose={close} title={title} size="max-w-lg" dismissOnBackdrop={false}>
       <div className="mb-4 flex items-center justify-between gap-2">
         <p aria-hidden className="type-section-title text-brand-primary">
           {title}
@@ -221,7 +281,8 @@ export function ProjectDialog({
           size="icon-sm"
           className={cn("shrink-0", TOUCH_ICON)}
           aria-label="Закрыть"
-          onClick={onClose}
+          disabled={busy}
+          onClick={close}
         >
           <X size={16} aria-hidden />
         </Button>

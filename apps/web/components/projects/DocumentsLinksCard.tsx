@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { C } from "@/lib/design-system";
 import { useDriveFiles, useLeadDrive } from "@/lib/hooks/use-lead-drive";
-import { useUpdateProject } from "@/lib/hooks/use-projects";
 import { safeHref } from "@/lib/safe-url";
 import type { DriveFile, ProjectOut } from "@/lib/types";
 import { EditableListCard } from "./EditableListCard";
@@ -15,15 +14,14 @@ import { Field, FIELD, TOUCH } from "./form";
 
 /** Ссылки на договор и допсоглашение: вставленные или из папки лида. */
 export function DocumentsLinksCard({ project }: { project: ProjectOut }) {
-  const update = useUpdateProject(project.id);
   return (
     <EditableListCard
       title="Документы"
       what="документы"
       addLabel="Ещё ссылка"
       empty="Ссылок на договор и допсоглашение пока нет"
-      items={project.documents}
-      canEdit={project.can_edit}
+      project={project}
+      field="documents"
       blank={{ title: "", url: "" }}
       renderItem={(d) => (
         <a
@@ -69,7 +67,6 @@ export function DocumentsLinksCard({ project }: { project: ProjectOut }) {
           onPick={(file) => append({ title: file.name.slice(0, 200), url: file.url })}
         />
       )}
-      onSave={(documents) => update.mutateAsync({ documents })}
     />
   );
 }
@@ -194,7 +191,13 @@ function DrivePicker({
           {q ? "Ничего не нашли" : "В папке пока нет файлов"}
         </p>
       )}
-      <Button type="button" variant="ghost" size="sm" className={`self-start ${TOUCH}`} onClick={onClose}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className={`self-start ${TOUCH}`}
+        onClick={onClose}
+      >
         Закрыть
       </Button>
     </div>

@@ -11,13 +11,20 @@ import {
   useUpdateProjectPoint,
 } from "@/lib/hooks/use-projects";
 import { dateLabel } from "@/lib/projects";
-import type { ProjectOut, ProjectPoint, ProjectPointStatus } from "@/lib/types";
+import type {
+  ProjectOut,
+  ProjectPoint,
+  ProjectPointPatchIn,
+  ProjectPointStatus,
+} from "@/lib/types";
 import {
+  changedFields,
   DeleteRow,
   ErrorText,
   Field,
   FIELD,
   FormActions,
+  FormFields,
   MAX_DATE,
   MIN_DATE,
   Select,
@@ -94,18 +101,25 @@ function NewPoint({ projectId, onClose }: { projectId: string; onClose: () => vo
         if (await run(() => add.mutateAsync({ name }))) setName("");
       }}
     >
-      <Field label="Название или адрес">
-        <input
-          autoFocus
-          required
-          maxLength={200}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={FIELD}
+      <FormFields busy={busy}>
+        <Field label="Название или адрес">
+          <input
+            autoFocus
+            required
+            maxLength={200}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={FIELD}
+          />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <FormActions
+          busy={busy}
+          onCancel={onClose}
+          saveLabel="Добавить точку"
+          cancelLabel="Закрыть"
         />
-      </Field>
-      <ErrorText>{error}</ErrorText>
-      <FormActions busy={busy} onCancel={onClose} saveLabel="Добавить точку" cancelLabel="Закрыть" />
+      </FormFields>
     </form>
   );
 }
@@ -124,7 +138,7 @@ function PointRow({
   // Статус, с которым открыли форму; null — форма закрыта.
   const [editing, setEditing] = useState<ProjectPointStatus | null>(null);
   const update = useUpdateProjectPoint(projectId);
-  const { busy, error, run } = useSave();
+  const { busy, error, setError, run } = useSave();
 
   if (editing) {
     return (
@@ -133,7 +147,11 @@ function PointRow({
           projectId={projectId}
           point={point}
           status={editing}
-          onClose={() => setEditing(null)}
+          refusal={error}
+          onClose={() => {
+            setError(null);
+            setEditing(null);
+          }}
         />
       </li>
     );
@@ -183,6 +201,7 @@ function PointRow({
               size="icon-sm"
               className={`border-transparent ${TOUCH_ICON}`}
               aria-label={`Изменить точку: ${point.name}`}
+              disabled={busy}
               onClick={() => setEditing(point.status)}
             >
               <Pencil size={14} aria-hidden />
@@ -201,23 +220,26 @@ function PointForm({
   projectId,
   point,
   status,
+  refusal,
   onClose,
 }: {
   projectId: string;
   point: ProjectPoint;
   status: ProjectPointStatus;
+  refusal: string | null;
   onClose: () => void;
 }) {
   const update = useUpdateProjectPoint(projectId);
   const remove = useDeleteProjectPoint(projectId);
-  const [draft, setDraft] = useState({
+  const [opened] = useState({
     name: point.name,
-    status,
+    status: point.status,
     problem: point.problem ?? "",
     started_on: point.started_on ?? "",
     note: point.note ?? "",
   });
-  const { busy, error, setError, run } = useSave();
+  const [draft, setDraft] = useState({ ...opened, status });
+  const { busy, error, setError, run } = useSave(refusal);
   const bind = (field: keyof typeof draft) => ({
     value: draft[field],
     onChange: (
@@ -231,20 +253,19 @@ function PointForm({
 
   async function save() {
     if (problem && !draft.problem.trim()) return setError("Напишите, что мешает");
-    const { name, note, started_on } = draft;
-    const ok = await run(() =>
-      update.mutateAsync({
-        pointId: point.id,
-        body: {
-          name,
-          note,
+    const { problem: text, started_on, ...changed } = changedFields(draft, opened);
+    const body: ProjectPointPatchIn = {
+      ...changed,
+      ...(started_on !== undefined && { started_on: started_on || null }),
+      // Текст живёт только вместе со статусом «Есть проблема».
+      ...(problem &&
+        (changed.status || text !== undefined) && {
           status: draft.status,
-          started_on: started_on || null,
-          ...(problem && { problem: draft.problem }),
-        },
-      }),
-    );
-    if (ok) onClose();
+          problem: draft.problem,
+        }),
+    };
+    if (Object.keys(body).length === 0) return onClose();
+    if (await run(() => update.mutateAsync({ pointId: point.id, body }))) onClose();
   }
 
   return (
@@ -255,44 +276,47 @@ function PointForm({
         void save();
       }}
     >
-      <Field label="Название или адрес">
-        <input required maxLength={200} {...bind("name")} className={FIELD} />
-      </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Статус">
-          <Select {...bind("status")}>{STATUS_OPTIONS}</Select>
+      <FormFields busy={busy}>
+        <Field label="Название или адрес">
+          <input required maxLength={200} {...bind("name")} className={FIELD} />
         </Field>
-        <Field label="Дата запуска" optional>
-          <input
-            type="date"
-            min={MIN_DATE}
-            max={MAX_DATE}
-            {...bind("started_on")}
-            className={FIELD}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Статус">
+            <Select {...bind("status")}>{STATUS_OPTIONS}</Select>
+          </Field>
+          <Field label="Дата запуска" optional>
+            <input
+              type="date"
+              min={MIN_DATE}
+              max={MAX_DATE}
+              {...bind("started_on")}
+              className={FIELD}
+            />
+          </Field>
+        </div>
+        {problem && (
+          <Field label="Что мешает">
+            <textarea
+              autoFocus
+              rows={2}
+              maxLength={500}
+              {...bind("problem")}
+              className={TEXTAREA}
+            />
+          </Field>
+        )}
+        <Field label="Заметка" optional>
+          <textarea rows={2} maxLength={5000} {...bind("note")} className={TEXTAREA} />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <FormActions busy={busy} onCancel={onClose}>
+          <DeleteRow
+            prompt="Удалить точку?"
+            busy={busy}
+            onConfirm={async () => void (await run(() => remove.mutateAsync(point.id)))}
           />
-        </Field>
-      </div>
-      {problem && (
-        <Field label="Что мешает">
-          <textarea
-            autoFocus
-            rows={2}
-            maxLength={500}
-            {...bind("problem")}
-            className={TEXTAREA}
-          />
-        </Field>
-      )}
-      <Field label="Заметка" optional>
-        <textarea rows={2} maxLength={5000} {...bind("note")} className={TEXTAREA} />
-      </Field>
-      <ErrorText>{error}</ErrorText>
-      <FormActions busy={busy} onCancel={onClose}>
-        <DeleteRow
-          prompt="Удалить точку?"
-          onConfirm={() => void run(() => remove.mutateAsync(point.id))}
-        />
-      </FormActions>
+        </FormActions>
+      </FormFields>
     </form>
   );
 }

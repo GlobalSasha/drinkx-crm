@@ -1,13 +1,11 @@
 "use client";
 
-import { useUpdateProject } from "@/lib/hooks/use-projects";
 import type { ProjectOut } from "@/lib/types";
 import { EditableListCard } from "./EditableListCard";
 import { Field, FIELD } from "./form";
 
 /** Критерии успеха: обычный текст, без расчётов. */
 export function CriteriaCard({ project }: { project: ProjectOut }) {
-  const update = useUpdateProject(project.id);
   return (
     <EditableListCard
       title="Критерии успеха"
@@ -18,8 +16,8 @@ export function CriteriaCard({ project }: { project: ProjectOut }) {
           ? "По чему клиент поймёт, что пилот удался (необязательно)"
           : "Критерии не указаны"
       }
-      items={project.criteria}
-      canEdit={project.can_edit}
+      project={project}
+      field="criteria"
       blank={{ name: "", target: "", fact: "", source: "" }}
       renderItem={(c) => (
         <>
@@ -73,7 +71,6 @@ export function CriteriaCard({ project }: { project: ProjectOut }) {
           </Field>
         </div>
       )}
-      onSave={(criteria) => update.mutateAsync({ criteria })}
     />
   );
 }

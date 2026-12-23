@@ -91,12 +91,41 @@ function useRefreshAround() {
   };
 }
 
+/** Проект успели завершить, передать или удалить — перечитываем. */
+function useRereadIfRefused() {
+  const qc = useQueryClient();
+  const refreshAround = useRefreshAround();
+  return (err: ApiError, projectId: string) => {
+    if (![403, 404, 409].includes(err.status)) return;
+    const leadId = qc.getQueryData<ProjectOut>(key(projectId))?.lead_id;
+    qc.invalidateQueries({ queryKey: key(projectId) });
+    if (leadId) refreshAround(leadId);
+  };
+}
+
+/** Проект прямо с сервера, мимо кэша и уже идущих запросов. */
+export function useFreshProject(projectId: string) {
+  const qc = useQueryClient();
+  const rereadIfRefused = useRereadIfRefused();
+  return async () => {
+    try {
+      const project = await api.get<ProjectOut>(`/projects/${projectId}`);
+      qc.setQueryData(key(projectId), project);
+      return project;
+    } catch (err) {
+      if (err instanceof ApiError) rereadIfRefused(err, projectId);
+      throw err;
+    }
+  };
+}
+
 function useProjectMutation<Vars>(
   send: (vars: Vars) => Promise<ProjectOut>,
   projectId?: string,
 ) {
   const qc = useQueryClient();
   const refreshAround = useRefreshAround();
+  const rereadIfRefused = useRereadIfRefused();
   return useMutation<ProjectOut, ApiError, Vars>({
     mutationFn: send,
     onSuccess: (project) => {
@@ -104,11 +133,7 @@ function useProjectMutation<Vars>(
       refreshAround(project.lead_id);
     },
     onError: (err) => {
-      // Проект успели завершить, передать или удалить — перечитываем.
-      if (!projectId || ![403, 404, 409].includes(err.status)) return;
-      const leadId = qc.getQueryData<ProjectOut>(key(projectId))?.lead_id;
-      qc.invalidateQueries({ queryKey: key(projectId) });
-      if (leadId) refreshAround(leadId);
+      if (projectId) rereadIfRefused(err, projectId);
     },
   });
 }
@@ -129,12 +154,14 @@ export function useUpdateProject(projectId: string) {
 export function useDeleteProject() {
   const qc = useQueryClient();
   const refreshAround = useRefreshAround();
+  const rereadIfRefused = useRereadIfRefused();
   return useMutation<void, ApiError, { projectId: string; leadId: string }>({
     mutationFn: ({ projectId }) => api.delete<void>(`/projects/${projectId}`),
     onSuccess: (_data, { projectId, leadId }) => {
       qc.removeQueries({ queryKey: key(projectId) });
       refreshAround(leadId);
     },
+    onError: (err, { projectId }) => rereadIfRefused(err, projectId),
   });
 }
 

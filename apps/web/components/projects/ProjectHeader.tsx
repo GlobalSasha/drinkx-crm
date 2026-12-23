@@ -8,7 +8,16 @@ import { C } from "@/lib/design-system";
 import { useResumeProject, useUpdateProject } from "@/lib/hooks/use-projects";
 import { dateLabel, missingText, mskDate } from "@/lib/projects";
 import type { ProjectOut } from "@/lib/types";
-import { DateField, ErrorText, FIELD, FormActions, TOUCH, TOUCH_ICON, useSave } from "./form";
+import {
+  DateField,
+  ErrorText,
+  FIELD,
+  FormActions,
+  FormFields,
+  TOUCH,
+  TOUCH_ICON,
+  useSave,
+} from "./form";
 import { ProjectStatusBadge } from "./ProjectList";
 
 export type ProjectDialogName = "launch" | "convert" | "decline";
@@ -144,19 +153,21 @@ function Name({ project: p }: { project: ProjectOut }) {
       }}
     >
       <h1 className="sr-only">{p.name}</h1>
-      <input
-        autoFocus
-        aria-label="Название проекта"
-        maxLength={200}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") cancel();
-        }}
-        className={FIELD}
-      />
-      <ErrorText>{error}</ErrorText>
-      <FormActions busy={busy} onCancel={cancel} />
+      <FormFields busy={busy}>
+        <input
+          autoFocus
+          aria-label="Название проекта"
+          maxLength={200}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") cancel();
+          }}
+          className={FIELD}
+        />
+        <ErrorText>{error}</ErrorText>
+        <FormActions busy={busy} onCancel={cancel} />
+      </FormFields>
     </form>
   );
 }
