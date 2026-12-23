@@ -56,6 +56,9 @@ DEDUP_EXEMPT_KINDS: frozenset[str] = frozenset({
     # событие: при часовом окне вторая заявка за час пропадала молча.
     "lead_inbound",
     "email_inbound",
+    # Сроков проекта в один день бывает несколько; повторы отсекают отметки
+    # в самих этапах.
+    "project_due",
 })
 
 DEDUP_WINDOW = timedelta(hours=1)
@@ -99,6 +102,7 @@ async def notify(
     title: str,
     body: str = "",
     lead_id: UUID | None = None,
+    project_id: UUID | None = None,
 ) -> Notification | None:
     """Stage a notification row on the current session. Caller commits.
 
@@ -152,6 +156,7 @@ async def notify(
         title=title[:200],
         body=body or "",
         lead_id=lead_id,
+        project_id=project_id,
     )
     db.add(row)
     await db.flush()

@@ -34,6 +34,7 @@ PUSH_KINDS: frozenset[str] = frozenset({
     "mention",
     "task_assigned",
     "leads_assigned",
+    "project_due",
 })
 
 # Shown on a locked screen: keep client detail to the title. The email
@@ -50,10 +51,13 @@ def push_enabled() -> bool:
 
 def build_payload(n: Notification) -> dict[str, Any]:
     """What the service worker shows. Pure — unit-tested."""
+    url = f"/leads/{n.lead_id}" if n.lead_id else "/today"
+    if n.project_id:
+        url = f"/projects/{n.project_id}"
     return {
         "title": n.title,
         "body": "" if n.kind in _BODY_HIDDEN_KINDS else (n.body or ""),
-        "url": f"/leads/{n.lead_id}" if n.lead_id else "/today",
+        "url": url,
         "tag": str(n.id),
     }
 

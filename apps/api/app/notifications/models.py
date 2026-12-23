@@ -22,6 +22,7 @@ class NotificationKind(str, Enum):
     daily_plan_ready = "daily_plan_ready"
     followup_due = "followup_due"
     mention = "mention"
+    project_due = "project_due"
     system = "system"
     # Sprint 2.5 G4 — fired by `app.auth.services.upsert_user_from_token`
     # when a UserInvite's `accepted_at` flips from NULL on the
