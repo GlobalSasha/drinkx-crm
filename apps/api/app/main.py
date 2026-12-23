@@ -97,6 +97,9 @@ def create_app() -> FastAPI:
         title="DrinkX CRM API",
         version="0.1.0",
         lifespan=lifespan,
+        # nginx отдаёт API наружу, поэтому в production схема и страницы
+        # /docs и /redoc выключены: без openapi_url FastAPI не создаёт все три.
+        openapi_url=None if s.app_env == "production" else "/openapi.json",
     )
 
     app.add_middleware(
