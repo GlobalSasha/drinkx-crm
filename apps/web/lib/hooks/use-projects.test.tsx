@@ -39,6 +39,7 @@ const SHARED = [
   ["lead-projects", "l1"],
   ["lead", "l1"],
   ["leads"],
+  ["leads-pool"],
   ["feed", "l1"],
   ["stage-durations", "l1"],
 ];

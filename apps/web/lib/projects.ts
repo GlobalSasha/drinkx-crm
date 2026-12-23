@@ -21,6 +21,13 @@ export function statusLabel({ status, day }: Pick<ProjectBrief, "status" | "day"
   }
 }
 
+/** Просрочка словами; `null`, когда просроченных этапов нет. */
+export function overdueText(count: number): string | null {
+  if (count === 0) return null;
+  if (count === 1) return "Просрочен этап";
+  return `Просрочено ${count} ${plural(count, "этап", "этапа", "этапов")}`;
+}
+
 /** Метка на карточке воронки. Сервер отдаёт метки только незавершённых проектов. */
 export function markLabel({ day }: ProjectMark): string {
   return day === null ? "Проект · подготовка" : `Проект · ${day}-й день`;

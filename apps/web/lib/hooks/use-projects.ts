@@ -79,6 +79,7 @@ function useRefreshAround() {
       // Сделка и отказ двигают лид по этапам и пишут в ленту.
       ["lead", leadId],
       ["leads"],
+      ["leads-pool"],
       ["feed", leadId],
       ["stage-durations", leadId],
     ]) {

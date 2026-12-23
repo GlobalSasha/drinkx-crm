@@ -29,6 +29,7 @@ const STEP_STYLE: Record<BarState, string> = {
   active: "border-2 border-info bg-white",
   future: "border border-dashed border-brand-muted bg-white",
   overdue: "z-10 bg-rose",
+  unfinished: "border border-dashed border-brand-muted bg-white",
 };
 
 const STEP_LEGEND: Record<BarState, string> = {
@@ -36,6 +37,7 @@ const STEP_LEGEND: Record<BarState, string> = {
   active: "Этап идёт",
   future: "Этап не начат",
   overdue: "Этап просрочен",
+  unfinished: "Этап не завершён",
 };
 
 function barStyle({ kind, state }: Pick<Bar, "kind" | "state">): string {

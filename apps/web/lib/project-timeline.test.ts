@@ -135,8 +135,10 @@ describe("step rows", () => {
   it("a finished project has no overdue steps", () => {
     const won = project({ status: "won", finished_at: "2026-04-10T09:00:00Z" });
     const row = stepRow(step({ ends_on: "2026-04-01" }), won);
-    expect(row.bars[0].state).toBe("future");
+    expect(row.bars[0].state).toBe("unfinished");
     expect(row.note).toBeUndefined();
+    expect(row.description).toBe("Документы: 1 апреля 2026, не завершён.");
+    expect(overviewRow({ ...won, steps: [step({ ends_on: "2026-04-01" })] }, RANGE, TODAY).note).toBeUndefined();
   });
 
   it("keeps the server order", () => {
@@ -150,6 +152,15 @@ it("overview is one row with preparation, pilot and dated steps", () => {
   const row = overviewRow(project({ steps }), RANGE, TODAY);
   expect(row.label).toBe("Ромашка");
   expect(row.bars.map((b) => b.kind)).toEqual(["prep", "pilot", "step"]);
+});
+
+it("overview names overdue steps in words, next to a missing launch date", () => {
+  const late = step({ ends_on: "2026-04-19" });
+  const note = (p: ProjectBrief) => overviewRow(p, RANGE, TODAY).note;
+  expect(note(project({ steps: [late] }))).toBe("Просрочен этап");
+  expect(note(project({ steps: [late, { ...late, id: "s2" }] }))).toBe("Просрочено 2 этапа");
+  expect(note(preparing({ steps: [late] }))).toBe("Просрочен этап · Дата запуска не указана");
+  expect(note(project({ steps: [step({ ends_on: TODAY })] }))).toBeUndefined();
 });
 
 it("describes every row in words: what, from, to, state", () => {

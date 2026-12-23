@@ -1,4 +1,4 @@
-import { mskDate } from "@/lib/projects";
+import { mskDate, overdueText } from "@/lib/projects";
 import type { ProjectBrief, ProjectStep } from "@/lib/types";
 
 /**
@@ -6,7 +6,8 @@ import type { ProjectBrief, ProjectStep } from "@/lib/types";
  * «сегодня» (по Москве) приходит аргументом. Последний день полосы входит в неё.
  */
 export type BarKind = "prep" | "pilot" | "step";
-export type BarState = "done" | "active" | "future" | "overdue";
+/** `unfinished` — этап без отметки «Готово» у завершённого проекта. */
+export type BarState = "done" | "active" | "future" | "overdue" | "unfinished";
 
 export interface TimelineRange {
   from: string;
@@ -103,7 +104,7 @@ function mainSegments(p: ProjectBrief, today: string): Segment[] {
 function stepState(p: ProjectBrief, step: ProjectStep, from: string, today: string): BarState {
   if (step.done) return "done";
   // У завершённого проекта сроки уже не важны: ни просрочки, ни «идёт».
-  if (isFinished(p)) return "future";
+  if (isFinished(p)) return "unfinished";
   if (step.ends_on && step.ends_on < today) return "overdue";
   return from > today ? "future" : "active";
 }
@@ -128,6 +129,7 @@ const STEP_WORD: Record<BarState, string> = {
   active: "идёт",
   future: "не начат",
   overdue: "просрочен",
+  unfinished: "не завершён",
 };
 
 function describe(name: string, { from, to }: Segment, state: string): string {
@@ -137,8 +139,7 @@ function describe(name: string, { from, to }: Segment, state: string): string {
 
 function describeStep(p: ProjectBrief, step: ProjectStep, segment: Segment | null): string {
   if (!segment) return `${step.name}: ${step.done ? "без срока, готово" : "без срока"}.`;
-  const unfinished = isFinished(p) && !step.done;
-  return describe(step.name, segment, unfinished ? "не завершён" : STEP_WORD[segment.state]);
+  return describe(step.name, segment, STEP_WORD[segment.state]);
 }
 
 function mainRow(p: ProjectBrief, range: TimelineRange, today: string): Omit<TimelineRow, "label"> {
@@ -183,10 +184,13 @@ export function timelineRange(projects: ProjectBrief[], today: string): Timeline
 /** Проект одной строкой — для общей шкалы. */
 export function overviewRow(p: ProjectBrief, range: TimelineRange, today: string): TimelineRow {
   const row = mainRow(p, range, today);
+  const steps = stepSegments(p, today);
+  const overdue = overdueText(steps.filter((s) => s.state === "overdue").length);
   return {
     ...row,
     label: p.company_name,
-    bars: [...row.bars, ...stepSegments(p, today).map((s) => toBar(s, range))],
+    note: [overdue, row.note].filter(Boolean).join(" · ") || undefined,
+    bars: [...row.bars, ...steps.map((s) => toBar(s, range))],
     description: [
       row.description,
       ...p.steps.map((s) => describeStep(p, s, stepSegment(p, s, today))),

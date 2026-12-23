@@ -48,6 +48,14 @@ describe("ProjectTimeline", () => {
     expect(legend).not.toHaveTextContent("Пилот");
   });
 
+  it("does not call an unfinished step of a finished project «not started»", () => {
+    const bars = [{ id: "s", left: 1, width: 5, kind: "step", state: "unfinished" }] as const;
+    render(<ProjectTimeline rows={[{ ...rows[0], bars: [...bars] }]} range={range} today="2026-12-23" />);
+    const legend = screen.getByTestId("timeline-legend");
+    expect(legend).toHaveTextContent("Этап не завершён");
+    expect(legend).not.toHaveTextContent("Этап не начат");
+  });
+
   it("scrolls inside its own focusable container", () => {
     render(<ProjectTimeline rows={rows} range={range} today="2026-12-23" />);
     const scroller = screen.getByRole("region", { name: "Шкала сроков" });
