@@ -35,6 +35,11 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampedMixin):
     __table_args__ = (
         Index("ix_notifications_user_created", "user_id", text("created_at DESC")),
         Index("ix_notifications_user_read", "user_id", "read_at"),
+        Index(
+            "ix_notifications_project_id",
+            "project_id",
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(

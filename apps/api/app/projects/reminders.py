@@ -120,7 +120,10 @@ async def _remind(db: AsyncSession, project_id: UUID, lead_id: UUID, today: date
 
 
 async def run_project_reminders(db: AsyncSession, now: datetime | None = None) -> int:
-    """Возвращает число отправленных напоминаний. Коммитит сам."""
+    """Возвращает число отправленных напоминаний. Коммитит сам.
+
+    Сбой одного проекта не останавливает остальные, но задача кончается ошибкой.
+    """
     today = msk_today(now)
     found = (await db.execute(
         select(Project.id, Project.lead_id)
@@ -128,7 +131,7 @@ async def run_project_reminders(db: AsyncSession, now: datetime | None = None) -
         .where(Project.status.in_(OPEN_STATUSES), *_has_recipient())
     )).all()
 
-    sent = 0
+    sent = failed = 0
     for project_id, lead_id in found:
         try:
             count = await _remind(db, project_id, lead_id, today)
@@ -136,5 +139,8 @@ async def run_project_reminders(db: AsyncSession, now: datetime | None = None) -
             sent += count
         except Exception:
             await db.rollback()
+            failed += 1
             log.exception("project_reminders.failed", project_id=str(project_id))
+    if failed:
+        raise RuntimeError(f"Не обработано проектов: {failed} из {len(found)}")
     return sent

@@ -2,19 +2,23 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import delete, select
 
 from app.auth.models import User, Workspace
+from app.daily_plan.models import ScheduledJob
 from app.notifications.models import Notification
 from app.notifications.push import PUSH_KINDS, build_payload
 from app.projects import reminders
 from app.projects.models import Project, ProjectStep
 from app.projects.reminders import run_project_reminders
+from app.scheduled import jobs
 from tests.conftest import POSTGRES_AVAILABLE
 from tests.test_projects_api import _lead, _user, call
 
@@ -126,7 +130,7 @@ async def test_today_is_moscow_day(db, workspace, user):
 async def test_two_steps_same_day_both_notified(db, workspace, user):
     lead, *_ = await _project(db, workspace, user, steps=[
         {"name": "Документы", "ends_on": TODAY}, {"name": "Локации", "ends_on": TODAY}])
-    assert await run_project_reminders(db, NOW) >= 2
+    assert await run_project_reminders(db, NOW) == 2
     assert await _titles(db, lead) == ["Сегодня срок: Документы", "Сегодня срок: Локации"]
 
 
@@ -221,7 +225,9 @@ async def test_no_silence_reminder(db, workspace, user):
 
 
 @skip_no_pg
-async def test_one_failing_project_does_not_stop_the_rest(db, workspace, user, monkeypatch):
+async def test_one_failing_project_does_not_stop_the_rest(
+    db, workspace, user, monkeypatch, _no_broker
+):
     due = {"steps": [{"name": "Монтаж", "ends_on": TODAY}]}
     broken, _, [broken_step] = await _project(db, workspace, user, **due)
     fine, *_ = await _project(db, workspace, user, **due)
@@ -235,8 +241,23 @@ async def test_one_failing_project_does_not_stop_the_rest(db, workspace, user, m
         return row
 
     monkeypatch.setattr(reminders, "notify", failing)
+    # через настоящую обёртку задачи: в журнале она должна стать failed
+    engine = MagicMock(dispose=AsyncMock())
+    monkeypatch.setattr(
+        jobs, "_build_task_engine_and_factory",
+        lambda: (engine, lambda: nullcontext(db)))
     with patch.object(reminders, "log") as log:
-        await run_project_reminders(db, NOW)
+        result = await jobs._run(
+            "project_reminders", lambda s: run_project_reminders(s, NOW))
+
+    # всего проектов может быть больше двух: другие тесты оставляют свои
+    assert re.fullmatch(r"RuntimeError: Не обработано проектов: 1 из \d+", result["error"])
+    audit = await db.scalar(
+        select(ScheduledJob)
+        .where(ScheduledJob.job_name == "project_reminders")
+        .execution_options(populate_existing=True))
+    assert (audit.status, audit.error) == ("failed", result["error"])
+    _no_broker.delay.assert_called_once()
 
     for row in (fine, broken):
         await db.refresh(row)  # rollback сбросил загруженное

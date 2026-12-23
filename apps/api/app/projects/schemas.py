@@ -135,6 +135,11 @@ class NextStepOut(BaseModel):
     ends_on: date
 
 
+class ProblemOut(BaseModel):
+    point: str
+    problem: str
+
+
 class ProjectBrief(BaseModel):
     id: UUID
     lead_id: UUID
@@ -153,7 +158,7 @@ class ProjectBrief(BaseModel):
     # у незавершённого проекта.
     overdue_steps: int
     next_step: NextStepOut | None
-    problems: list[str]
+    problems: list[ProblemOut]
     no_dates: bool
     steps: list[StepOut]
 

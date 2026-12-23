@@ -38,6 +38,7 @@ from app.projects.schemas import (
     NextStepOut,
     Person,
     PointOut,
+    ProblemOut,
     ProjectBrief,
     ProjectMarkOut,
     ProjectOut,
@@ -227,7 +228,7 @@ def _brief(
         overdue_steps=sum(is_overdue(s, today) for s in ahead),
         next_step=NextStepOut(name=nearest.name, ends_on=nearest.ends_on) if nearest else None,
         problems=[
-            point.problem for point in points
+            ProblemOut(point=point.name, problem=point.problem) for point in points
             if is_open and point.status == "problem" and point.problem
         ],
         no_dates=is_open and not dated,

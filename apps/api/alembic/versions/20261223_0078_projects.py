@@ -99,9 +99,16 @@ def upgrade() -> None:
         "notifications",
         _uuid("project_id", "projects.id", ondelete="SET NULL", nullable=True),
     )
+    op.create_index(
+        "ix_notifications_project_id",
+        "notifications",
+        ["project_id"],
+        postgresql_where=sa.text("project_id IS NOT NULL"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_notifications_project_id", table_name="notifications")
     op.drop_column("notifications", "project_id")
     op.drop_table("project_points")
     op.drop_table("project_steps")

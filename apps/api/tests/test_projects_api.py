@@ -408,7 +408,8 @@ async def test_list_flags_order_and_finished_tab(db, workspace, user):
     _, out = await call(db, user, "GET", "/projects")
     assert [p["id"] for p in out["items"]] == [late["id"], calm["id"], bare["id"]]
     first, second, third = out["items"]
-    assert (first["overdue_steps"], first["problems"], first["no_dates"]) == (1, ["Нет розетки"], False)
+    assert (first["overdue_steps"], first["problems"], first["no_dates"]) == (
+        1, [{"point": "ТЦ Север", "problem": "Нет розетки"}], False)
     assert second["next_step"] == {"name": "Меню 3", "ends_on": str(today + timedelta(days=3))}
     assert (second["overdue_steps"], second["problems"]) == (0, [])
     assert (third["no_dates"], third["next_step"]) == (True, None)
