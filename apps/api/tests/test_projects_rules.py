@@ -131,6 +131,14 @@ def test_order_overdue_and_problem_first():
     assert ordered == ["просрочен", "проблема", "март", "апрель", "без даты"]
 
 
+@pytest.mark.parametrize("status", ["won", "lost"])
+def test_finished_project_needs_no_attention(status):
+    p = proj(status=status, started_on=date(2027, 3, 1))
+    steps = [ProjectStep(name="Меню", ends_on=TODAY - timedelta(days=1))]
+    points = [ProjectPoint(name="ТЦ", status="problem")]
+    assert list_key(p, steps, points, TODAY) == list_key(p, [], [], TODAY)
+
+
 def test_order_tie_is_broken_by_creation_time():
     older = proj(created_at=datetime(2027, 1, 1, tzinfo=timezone.utc))
     newer = proj(created_at=datetime(2027, 1, 2, tzinfo=timezone.utc))
@@ -189,13 +197,14 @@ async def test_deleting_project_removes_children_and_keeps_notification(db, work
     db.add(note)
     await db.flush()
 
+    project_id = p.id
     await db.delete(p)
     await db.flush()
     await db.refresh(note)
 
     assert note.project_id is None
-    assert (await db.execute(select(ProjectStep))).scalars().all() == []
-    assert (await db.execute(select(ProjectPoint))).scalars().all() == []
+    assert (await db.execute(select(ProjectStep).where(ProjectStep.project_id == project_id))).scalars().all() == []
+    assert (await db.execute(select(ProjectPoint).where(ProjectPoint.project_id == project_id))).scalars().all() == []
 
 
 def test_notification_model_alone_knows_the_projects_table():

@@ -54,13 +54,20 @@ def missing_items(
     return [key for key, done in ready.items() if not done]
 
 
+def is_overdue(step: ProjectStep, today: date) -> bool:
+    """Конец прошёл, а отметки «Готово» нет."""
+    return step.done_at is None and step.ends_on is not None and step.ends_on < today
+
+
 def list_key(
     p: Project, steps: list[ProjectStep], points: list[ProjectPoint], today: date
 ) -> tuple:
-    """Порядок списка: просрочка и проблема на точке, дальше по дате запуска."""
-    attention = any(
-        not s.done_at and s.ends_on and s.ends_on < today for s in steps
-    ) or any(point.status == "problem" for point in points)
+    """Порядок списка: просрочка и проблема на точке, дальше по дате запуска.
+    У завершённого проекта просрочки и проблемы уже не важны."""
+    attention = p.status in OPEN_STATUSES and (
+        any(is_overdue(s, today) for s in steps)
+        or any(point.status == "problem" for point in points)
+    )
     start = p.started_on or p.planned_start
     return (not attention, start is None, start or date.max, p.created_at)
 
