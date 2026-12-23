@@ -379,16 +379,18 @@ function EditableLeadCard({ leadId }: Props) {
       {/* AppShell already provides the <main> landmark; this is a content wrapper. */}
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6">
         <ProjectStrip leadId={lead.id} canManage={canManage && projectsAllowed} />
-        {/* On md+ the tab strip takes its own row over the right column, so
-            the first left card lines up with the top of the tab content. */}
+        {/* Two columns from lg, not md: at 768 the sidebar and the left column
+            leave ~130px for the tabs. On lg+ the tab strip takes its own row
+            over the right column, so the first left card lines up with the
+            top of the tab content. */}
         {!canManage && (
           <p className="mb-4 rounded-card border border-brand-border bg-brand-soft px-4 py-2 type-caption text-brand-primary">
             Вы участник лида. Этап, поля и передачу меняет ответственный — {ownerName}.
           </p>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-[340px_minmax(0,1fr)] gap-4 md:gap-x-6">
+        <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4 lg:gap-x-6">
           {/* Left column — key info, always visible regardless of the active tab */}
-          <div className="min-w-0 md:col-start-1 md:row-start-2">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <LeadLeftColumn
               lead={lead}
               onOpenTab={(t) => setActiveTab(t as TabKey)}
@@ -398,7 +400,7 @@ function EditableLeadCard({ leadId }: Props) {
           </div>
 
           {/* Right column — tab switcher + the active tab's content */}
-          <div className="min-w-0 md:col-start-2 md:row-start-1">
+          <div className="min-w-0 lg:col-start-2 lg:row-start-1">
             <div className="sm:hidden">
               <label className="sr-only" htmlFor="lead-tab-select">Раздел</label>
               <select
@@ -421,7 +423,7 @@ function EditableLeadCard({ leadId }: Props) {
             </TabsList>
           </div>
 
-          <div className="min-w-0 md:col-start-2 md:row-start-2">
+          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
             <TabsContent value="activity">
               <UnifiedFeed
                 leadId={lead.id}
