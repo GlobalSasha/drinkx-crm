@@ -18,7 +18,8 @@ import { FolderPicker } from "./FolderPicker";
 import { FolderLink } from "./FolderLink";
 import { DriveLogo } from "./icons";
 
-/** Вкладка «Документы»: папка клиента на Google Диске. CRM её только читает. */
+/** Вкладка «Документы»: папка клиента на Google Диске. CRM читает её и
+ *  добавляет новые файлы; удалять и менять не умеет. */
 export function DocumentsTab({ lead, readOnly = false }: { lead: LeadOut; readOnly?: boolean }) {
   const drive = useLeadDrive(lead.id);
   const [picking, setPicking] = useState(false);

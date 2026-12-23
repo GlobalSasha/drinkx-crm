@@ -56,6 +56,7 @@ _PARTICIPANT_WRITES = (
     ("POST", "/leads/{lead_id}/feed/ask-blake"),
     ("POST", "/leads/{lead_id}/inbox/call"),
     ("POST", "/leads/{lead_id}/files"),
+    ("POST", "/leads/{lead_id}/drive/files"),
     ("POST", "/leads/{lead_id}/tasks/{task_id}/files"),
     ("DELETE", "/leads/{lead_id}/participants/{user_id}"),
 )

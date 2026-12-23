@@ -1,9 +1,10 @@
 """Папка клиента: дерево, список файлов, подсказки и привязка к лиду.
 
-Всё читается из копии (`drive_items`); в Google отсюда никто не ходит.
+Всё читается из копии (`drive_items`); в Google ходит только загрузка файла.
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -13,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.config import get_settings
-from app.drive.client import drive_enabled
+from app.drive.client import create_file, drive_enabled
 from app.drive.kinds import FOLDER, GROUPS
-from app.drive.models import DriveItem
+from app.drive.models import DriveItem, DriveUpload
 from app.drive.schemas import (
     DriveCrumb,
     DriveFileOut,
@@ -28,6 +29,7 @@ from app.drive.schemas import (
     DrivePickOut,
     LeadDriveOut,
 )
+from app.drive.sync import item_row
 from app.leads.duplicate_pairs import company_name_score
 from app.leads.models import Lead
 
@@ -147,6 +149,26 @@ def _file_out(row: DriveItem, path: list[str] | None = None) -> DriveFileOut:
     )
 
 
+async def _files_out(
+    db: AsyncSession, rows: list[DriveItem], paths: list[list[str]] | None = None
+) -> list[DriveFileOut]:
+    """Файлы для ответа. Где последней правила служебная учётка, автор —
+    сотрудник, загрузивший файл из CRM."""
+    ours = [row.id for row in rows if row.modified_by is None]
+    names: dict[str, str] = {}
+    if ours:
+        found = await db.execute(
+            select(DriveUpload.file_id, User.name)
+            .join(User, User.id == DriveUpload.user_id)
+            .where(DriveUpload.file_id.in_(ours))
+        )
+        names = dict(found.tuples().all())
+    out = [_file_out(row, paths[i] if paths else None) for i, row in enumerate(rows)]
+    for file in out:
+        file.modified_by = file.modified_by or names.get(file.id)
+    return out
+
+
 def _newest_first():
     return DriveItem.modified_at.desc().nulls_last(), DriveItem.name, DriveItem.id
 
@@ -207,10 +229,56 @@ async def lead_drive(db: AsyncSession, lead: Lead, *, can_link: bool) -> LeadDri
         DriveItem.kind != FOLDER,
     )
     latest = await db.scalar(select(DriveItem).where(*inside).order_by(*_newest_first()).limit(1))
-    out.latest = _file_out(latest) if latest else None
+    out.latest = (await _files_out(db, [latest]))[0] if latest else None
     kinds = set((await db.scalars(select(DriveItem.kind).where(*inside).distinct())).all())
     out.groups = [g for g, members in GROUPS.items() if kinds.intersection(members)]
     return out
+
+
+async def _open_folder(
+    db: AsyncSession, lead: Lead, folder_id: str | None
+) -> tuple[FolderTree, list[str], str]:
+    """Дерево, все папки клиента и открытая из них (по умолчанию — верхняя)."""
+    if not drive_enabled() or lead.drive_folder_id is None:
+        raise FolderNotFound
+    tree = await FolderTree.load(db)
+    if lead.drive_folder_id not in tree.by_id:
+        raise FolderNotFound
+    inside = tree.subtree(lead.drive_folder_id)
+    current = folder_id or lead.drive_folder_id
+    # Идентификатор подпапки приходит от клиента: без этой проверки по нему
+    # открылась бы папка любого другого клиента.
+    if current not in inside:
+        raise FolderNotFound
+    return tree, inside, current
+
+
+async def upload_file(
+    db: AsyncSession,
+    lead: Lead,
+    *,
+    actor: User,
+    folder_id: str | None,
+    name: str,
+    content: bytes,
+    content_type: str,
+) -> DriveFileOut:
+    """Положить новый файл в папку клиента и сразу показать его в списке."""
+    _, _, current = await _open_folder(db, lead, folder_id)
+    # Пока Google принимает файл, соединение с базой не держим.
+    await db.commit()
+    created = await create_file(
+        folder_id=current,
+        name=unicodedata.normalize("NFC", name),
+        content=content,
+        content_type=content_type,
+    )
+    now = datetime.now(timezone.utc)
+    # Обновление списка могло успеть раньше нас и уже записать этот файл.
+    row = await db.merge(DriveItem(**item_row(created, current, now)))
+    db.add(DriveUpload(file_id=row.id, user_id=actor.id, uploaded_at=now))
+    await db.commit()
+    return (await _files_out(db, [row]))[0]
 
 
 async def list_files(
@@ -223,18 +291,7 @@ async def list_files(
 ) -> DriveListingOut:
     """Содержимое папки лида или её подпапки. С поиском или фильтром —
     файлы из всей папки клиента, на любой глубине."""
-    if not drive_enabled() or lead.drive_folder_id is None:
-        raise FolderNotFound
-    tree = await FolderTree.load(db)
-    if lead.drive_folder_id not in tree.by_id:
-        raise FolderNotFound
-    inside = tree.subtree(lead.drive_folder_id)
-    current = folder_id or lead.drive_folder_id
-    # Идентификатор подпапки приходит от клиента: без этой проверки по нему
-    # открылась бы папка любого другого клиента.
-    if current not in inside:
-        raise FolderNotFound
-
+    tree, inside, current = await _open_folder(db, lead, folder_id)
     depth = len(tree.chain(lead.drive_folder_id))
     needle = _plain(q)
     searching = bool(needle or group)
@@ -260,13 +317,12 @@ async def list_files(
         folders = [
             i for i in inside[1:] if not group and needle in _plain(tree.by_id[i].name)
         ]
-        files = [
-            _file_out(r, [f.name for f in tree.chain(r.parent_id)[depth - 1:]]) for r in rows
-        ]
+        paths = [[f.name for f in tree.chain(r.parent_id)[depth - 1:]] for r in rows]
+        files = await _files_out(db, rows, paths)
         current = lead.drive_folder_id
     else:
         folders = [f.id for f in tree.children.get(current, [])]
-        files = [_file_out(r) for r in rows]
+        files = await _files_out(db, rows)
 
     return DriveListingOut(
         breadcrumbs=[DriveCrumb(id=f.id, name=f.name) for f in tree.chain(current)[depth - 1:]],

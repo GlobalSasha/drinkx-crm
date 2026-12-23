@@ -6,10 +6,11 @@
 """
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy import BigInteger, DateTime, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.models import Base
@@ -34,3 +35,16 @@ class DriveItem(Base):
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (sa.Index("ix_drive_items_parent_id", "parent_id"),)
+
+
+class DriveUpload(Base):
+    """Кто загрузил файл из CRM. Для Google автор — служебная учётка, а
+    `drive_items` переписывается при каждом обновлении, поэтому отдельно."""
+
+    __tablename__ = "drive_uploads"
+
+    file_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1,8 +1,9 @@
-"""Доступ к Google Диску: только чтение, полный список, понятные отказы."""
+"""Доступ к Google Диску: чтение и добавление, полный список, понятные отказы."""
 from __future__ import annotations
 
 import inspect
 import json
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -84,14 +85,65 @@ async def test_reads_every_page_with_a_readonly_token(settings):
 
 
 def test_client_cannot_change_the_drive():
-    """CRM ничего не удаляет и не меняет на Диске. Понадобилась загрузка —
-    добавьте только создание файла и поправьте этот тест осознанно."""
+    """CRM ничего не удаляет и не меняет на Диске, только добавляет файлы."""
     source = inspect.getsource(client)
-    for call in (".delete(", ".patch(", ".put(", ".request("):
+    for call in (".delete(", ".patch(", ".request("):
         assert call not in source
-    # Единственные POST — два запроса за токеном.
-    assert source.count("http.post(") == 2
-    assert "STS_URL,\n" in source and "IMPERSONATE_URL.format" in source
+    # POST: два запроса за токеном и открытие загрузки. PUT — только
+    # содержимое по адресу, который эта загрузка вернула.
+    assert source.count("http.post(") == 3
+    assert source.count("http.put(") == 1 and "http.put(location," in source
+    # Полного права на Диск нет нигде: только чтение и свои файлы.
+    assert set(re.findall(r"auth/(drive[a-z.]*)", source)) == {"drive.readonly", "drive.file"}
+
+
+def _upload_google(seen, *, session=None, done=None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "sts.googleapis.com":
+            return httpx.Response(200, json={"access_token": "federated"})
+        if request.url.host == "iamcredentials.googleapis.com":
+            return httpx.Response(200, json={"accessToken": "robot"})
+        if request.method == "POST":
+            return session or httpx.Response(200, headers={"location": "https://www.googleapis.com/s/1"})
+        return done or httpx.Response(200, json={"id": "new", "name": "Акт.pdf"})
+
+    return httpx.MockTransport(handler)
+
+
+async def test_upload_creates_a_file_with_the_narrow_token(settings):
+    seen: list[httpx.Request] = []
+    created = await client.create_file(
+        folder_id="lenta", name="Акт.pdf", content=b"%PDF-1", content_type="application/pdf",
+        transport=_upload_google(seen),
+    )
+    assert created["id"] == "new"
+    _, impersonate, session, put = seen
+    assert json.loads(impersonate.content)["scope"] == [
+        "https://www.googleapis.com/auth/drive.file"
+    ]
+    assert session.url.params["uploadType"] == "resumable"
+    assert session.url.params["supportsAllDrives"] == "true"
+    assert json.loads(session.content) == {
+        "name": "Акт.pdf", "parents": ["lenta"], "mimeType": "application/pdf",
+    }
+    assert (put.method, str(put.url), put.content) == (
+        "PUT", "https://www.googleapis.com/s/1", b"%PDF-1"
+    )
+
+
+@pytest.mark.parametrize("answer", [
+    {"session": httpx.Response(403, text="secret")},
+    {"session": httpx.Response(200)},
+    {"done": httpx.Response(500, text="secret")},
+])
+async def test_failed_upload_is_an_error(settings, answer):
+    with pytest.raises(client.DriveError) as err:
+        await client.create_file(
+            folder_id="lenta", name="a.pdf", content=b"1", content_type="application/pdf",
+            transport=_upload_google([], **answer),
+        )
+    assert "secret" not in str(err.value)
 
 
 @pytest.mark.parametrize("page", [
@@ -158,6 +210,11 @@ def test_build_rows_keeps_only_the_root_tree():
     assert (rows["doc"]["size"], rows["doc"]["modified_by"]) == (12, "Кирилл")
     assert rows["doc"]["modified_at"] == datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
     assert rows["link"]["kind"] == "other"
+
+
+def test_our_own_account_is_not_shown_as_the_author():
+    item = {"id": "x", "name": "a.pdf", "lastModifyingUser": {"displayName": "crm-drive", "me": True}}
+    assert sync.item_row(item, "f", NOW)["modified_by"] is None
 
 
 def test_build_rows_refuses_when_root_is_gone():

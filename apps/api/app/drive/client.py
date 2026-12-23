@@ -1,8 +1,9 @@
-"""Чтение Google Диска от имени служебной учётки.
+"""Google Диск от имени служебной учётки: чтение списка и добавление файлов.
 
-ТОЛЬКО ЧТЕНИЕ. На Диске лежит единственный экземпляр документов клиентов,
-поэтому CRM ничего там не удаляет, не переименовывает и не перемещает. Здесь
-нет и не должно быть таких вызовов, а токен берётся с правом readonly. Это
+На Диске лежит единственный экземпляр документов клиентов, поэтому CRM ничего
+там не удаляет, не меняет, не переименовывает и не перемещает: таких вызовов
+здесь нет и не должно быть. Список читаем с правом readonly, загружаем с
+правом drive.file — оно не даёт тронуть файлы, созданные не CRM. Это
 закрепляет tests/test_drive_client.py.
 
 Скачанного ключа у нас нет: организация запрещает их создавать. Сервер
@@ -20,6 +21,7 @@ from jose import jwt
 from app.config import Settings, get_settings
 
 DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
+DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
 STS_URL = "https://sts.googleapis.com/v1/token"
 IMPERSONATE_URL = (
     "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{account}"
@@ -27,15 +29,18 @@ IMPERSONATE_URL = (
 )
 CLOUD_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+# Только файлы, созданные самой CRM.
+UPLOAD_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
 # Совпадают с настройкой провайдера в Google Cloud.
 JWT_ISSUER = "https://crm.drinkx.tech"
 JWT_SUBJECT = "crm-server"
 
-_FIELDS = (
-    "nextPageToken,incompleteSearch,files(id,name,mimeType,parents,size,modifiedTime,"
-    "lastModifyingUser(displayName),webViewLink,shortcutDetails(targetMimeType))"
+_FILE_FIELDS = (
+    "id,name,mimeType,parents,size,modifiedTime,"
+    "lastModifyingUser(displayName,me),webViewLink,shortcutDetails(targetMimeType)"
 )
+_FIELDS = f"nextPageToken,incompleteSearch,files({_FILE_FIELDS})"
 # Предохранитель от бесконечной выдачи; сейчас страниц шесть.
 _MAX_PAGES = 200
 
@@ -78,12 +83,12 @@ def _signed_jwt(s: Settings) -> str:
 
 async def _json(response: httpx.Response, step: str) -> dict:
     # Тело ответа в ошибку не кладём: рядом с ним ходят токены.
-    if response.status_code != 200:
+    if not response.is_success:
         raise DriveError(f"{step}: HTTP {response.status_code}")
     return response.json()
 
 
-async def _access_token(http: httpx.AsyncClient, s: Settings) -> str:
+async def _access_token(http: httpx.AsyncClient, s: Settings, scope: str) -> str:
     exchanged = await _json(
         await http.post(
             STS_URL,
@@ -102,7 +107,7 @@ async def _access_token(http: httpx.AsyncClient, s: Settings) -> str:
         await http.post(
             IMPERSONATE_URL.format(account=s.drive_service_account),
             headers={"Authorization": f"Bearer {exchanged['access_token']}"},
-            json={"scope": [READONLY_SCOPE]},
+            json={"scope": [scope]},
         ),
         "service account token",
     )
@@ -117,7 +122,7 @@ async def list_everything(transport: httpx.AsyncBaseTransport | None = None) -> 
     s = get_settings()
     try:
         async with httpx.AsyncClient(timeout=60, transport=transport) as http:
-            headers = {"Authorization": f"Bearer {await _access_token(http, s)}"}
+            headers = {"Authorization": f"Bearer {await _access_token(http, s, READONLY_SCOPE)}"}
             params = {
                 "q": "trashed=false",
                 "corpora": "allDrives",
@@ -142,3 +147,40 @@ async def list_everything(transport: httpx.AsyncBaseTransport | None = None) -> 
     except httpx.HTTPError as exc:
         raise DriveError(f"network: {type(exc).__name__}") from exc
     raise DriveError("file list is too long")
+
+
+async def create_file(
+    *,
+    folder_id: str,
+    name: str,
+    content: bytes,
+    content_type: str,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict:
+    """Добавить новый файл в папку. Файл с таким же именем остаётся на месте:
+    Диск хранит оба."""
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=60, transport=transport) as http:
+            token = await _access_token(http, s, UPLOAD_SCOPE)
+            session = await http.post(
+                DRIVE_UPLOAD_URL,
+                params={
+                    "uploadType": "resumable",
+                    "supportsAllDrives": "true",
+                    "fields": _FILE_FIELDS,
+                },
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Upload-Content-Type": content_type,
+                    "X-Upload-Content-Length": str(len(content)),
+                },
+                json={"name": name, "parents": [folder_id], "mimeType": content_type},
+            )
+            location = session.headers.get("location")
+            if session.status_code != 200 or not location:
+                raise DriveError(f"upload session: HTTP {session.status_code}")
+            # Адрес новой загрузки: этот PUT не может попасть в готовый файл.
+            return await _json(await http.put(location, content=content), "upload")
+    except httpx.HTTPError as exc:
+        raise DriveError(f"network: {type(exc).__name__}") from exc

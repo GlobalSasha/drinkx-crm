@@ -49,11 +49,12 @@ def drive_on(monkeypatch):
 async def _fill(db, synced_at=None):
     from sqlalchemy import delete
 
-    from app.drive.models import DriveItem
+    from app.drive.models import DriveItem, DriveUpload
 
     # Обработчики записи делают commit, а таблица одна на всю установку:
     # строки прошлого теста остаются, поэтому начинаем с чистой.
     await db.execute(delete(DriveItem))
+    await db.execute(delete(DriveUpload))
     db.add_all([
         DriveItem(
             id=i, parent_id=parent, name=name, kind=kind,
@@ -322,3 +323,109 @@ async def test_sync_replaces_the_copy_and_survives_failure(db, workspace, user, 
     # Папка исчезла с Диска — привязка лида цела.
     await db.refresh(lead)
     assert lead.drive_folder_id == "lavka"
+
+
+PDF = b"%PDF-1.7 test"
+
+
+@pytest.fixture
+def google(monkeypatch):
+    """Поддельный Диск: запоминает, что и куда положили."""
+    from app.drive import services
+
+    calls: list[dict] = []
+
+    async def create_file(**kw):
+        calls.append(kw)
+        return {
+            "id": f"new-{len(calls)}", "name": kw["name"], "mimeType": kw["content_type"],
+            "size": str(len(kw["content"])), "modifiedTime": datetime.now(timezone.utc).isoformat(),
+            "lastModifyingUser": {"displayName": "crm-drive", "me": True},
+        }
+
+    monkeypatch.setattr(services, "create_file", create_file)
+    return calls
+
+
+def _file(name="Акт.pdf", content=PDF, folder=None):
+    return {"files": {"file": (name, content)}, "data": {"folder": folder} if folder else {}}
+
+
+async def test_upload_lands_in_the_open_folder_and_names_the_employee(
+    db, workspace, user, mirror, google, monkeypatch
+):
+    from app.drive import sync
+
+    lead = await _lead(db, workspace, user, drive_folder_id="lenta")
+    path = f"/leads/{lead.id}/drive"
+    r = await _call(db, user, "POST", f"{path}/files", **_file("Прие\u0308мка.pdf", folder="lenta-docs"))
+    assert r.status_code == 201, r.text
+    assert (r.json()["name"], r.json()["kind"], r.json()["modified_by"]) == ("Приёмка.pdf", "pdf", user.name)
+    assert (google[0]["folder_id"], google[0]["content"]) == ("lenta-docs", PDF)
+    assert (await _call(db, user, "POST", f"{path}/files", **_file())).status_code == 201
+    assert google[1]["folder_id"] == "lenta"
+
+    sub = (await _call(db, user, "GET", f"{path}/items?folder=lenta-docs")).json()
+    assert [f["id"] for f in sub["files"]] == ["new-1", "f3"]
+    latest = (await _call(db, user, "GET", path)).json()["latest"]
+    assert (latest["id"], latest["modified_by"]) == ("new-2", user.name)
+
+    # Обновление списка переписывает строку — имя сотрудника остаётся. Файл
+    # потом поправил человек на Диске — показываем его.
+    folder = "application/vnd.google-apps.folder"
+
+    def listing(editor):
+        async def fresh():
+            return [
+                {"id": "root", "name": "Партнеры", "mimeType": folder},
+                {"id": "lenta", "name": "Лента", "mimeType": folder, "parents": ["root"]},
+                {"id": "new-2", "name": "Акт.pdf", "parents": ["lenta"], "lastModifyingUser": editor},
+            ]
+        return fresh
+
+    for editor, shown in [({"displayName": "crm-drive", "me": True}, user.name),
+                          ({"displayName": "Кирилл"}, "Кирилл")]:
+        monkeypatch.setattr(sync, "list_everything", listing(editor))
+        await sync.sync_drive(db)
+        files = (await _call(db, user, "GET", f"{path}/items")).json()["files"]
+        assert [(f["id"], f["modified_by"]) for f in files] == [("new-2", shown)]
+
+
+async def test_upload_refusals_do_not_reach_google(db, workspace, user, mirror, google):
+    from app.leads.models import LeadParticipant
+
+    lead = await _lead(db, workspace, user, drive_folder_id="lenta")
+    path = f"/leads/{lead.id}/drive/files"
+    for foreign in ("lavka", "root", "f1", "nope"):
+        assert (await _call(db, user, "POST", path, **_file(folder=foreign))).status_code == 404, foreign
+    assert (await _call(db, user, "POST", path, **_file("вирус.exe", b"MZ"))).status_code == 400
+    assert (await _call(db, user, "POST", path, **_file(content=b""))).status_code == 400
+    big = PDF + b"0" * (25 * 1024 * 1024)
+    assert (await _call(db, user, "POST", path, **_file(content=big))).status_code == 413
+    unlinked = await _lead(db, workspace, user)
+    r = await _call(db, user, "POST", f"/leads/{unlinked.id}/drive/files", **_file())
+    assert r.status_code == 404
+
+    stranger = await _user(db, workspace, "Антон")
+    assert (await _call(db, stranger, "POST", path, **_file())).status_code == 404
+    assert google == []
+    # Участник лида загружает файлы наравне с ответственным.
+    db.add(LeadParticipant(lead_id=lead.id, user_id=stranger.id))
+    await db.flush()
+    assert (await _call(db, stranger, "POST", path, **_file())).json()["modified_by"] == "Антон"
+
+
+async def test_upload_failure_leaves_no_trace(db, workspace, user, mirror, monkeypatch):
+    from app.drive import services
+    from app.drive.client import DriveError
+    from app.drive.models import DriveItem, DriveUpload
+
+    async def broken(**_kw):
+        raise DriveError("upload: HTTP 500")
+
+    monkeypatch.setattr(services, "create_file", broken)
+    lead = await _lead(db, workspace, user, drive_folder_id="lenta")
+    r = await _call(db, user, "POST", f"/leads/{lead.id}/drive/files", **_file())
+    assert (r.status_code, r.json()["detail"]) == (502, "Google Диск не принял файл")
+    assert len((await db.scalars(select(DriveItem.id))).all()) == len(TREE)
+    assert (await db.scalars(select(DriveUpload.file_id))).all() == []
