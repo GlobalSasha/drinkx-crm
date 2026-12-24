@@ -603,12 +603,13 @@ table.it .num{white-space:nowrap}
 window.OFFER = {
 
   /* cost   — себестоимость за единицу, ₽ без НДС
-     markup — множитель цены, когда позиция идёт сверх пресета или в своей сборке
+     markup — множитель цены, когда позиция идёт сверх пресета или отдельно, не в комплексе
               (как в CSV: модули ×1,7, MilkSwitch ×1,8, опции ×1,1)
      kind   — module | option
      auto   — позиция ставится сама, когда в составе есть указанная (решение
               владельца 2026-11-17: MilkX — вместе с MilkSwitch)
-     autoOver1 — позиция ставится сама, когда устройств из списка в сумме больше одного.
+     autoOver1 — позиция ставится сама, когда устройств из списка в сумме больше одного
+              (несколько одних только AeroMilk — не комплекс).
               Решение владельца 2026-12-24: Control Unit управляет несколькими устройствами,
               поэтому нужен любой станции, а одиночному AeroMilk — нет, в том числе с MilkSwitch
      lock   — вручную не добавляется
@@ -796,8 +797,10 @@ const costOf = items => Object.entries(items).reduce((s,[id,q]) => s + ITEM[id].
 function presetPrice(p){
   if (p.id === 'custom') return 0;
   if (p.price) return p.price;
-  return Math.ceil((costOf(p.items) + D.profit[p.type]) / (1 - D.headroom) / 1000) * 1000;
+  return stationPrice(p.items);
 }
+/* Цена комплекса по составу — одна и та же для готовой модели и своей сборки */
+const stationPrice = items => Math.ceil((costOf(items) + D.profit.station) / (1 - D.headroom) / 1000) * 1000;
 const tiersOf = type => (D.tiersByType && D.tiersByType[type]) || D.tiers;
 const tierFor = (q, type) => tiersOf(type).reduce((t, x) => q >= x.from ? x : t, tiersOf(type)[0]);
 
@@ -806,7 +809,6 @@ const PT = D.partner;
 const WHO = {client:'Клиенту', master:'Мастер-дистрибьютору', dealer:'Дилеру или субдистрибьютору'};
 const viaName = (who, via) => via === 'batch' ? 'выкуп партии на свой склад'
   : who === 'master' ? 'берёт с нашего склада' : 'поштучно с нашего склада';
-const isPartner = p => S.who !== 'client' && p.type === 'aeromilk';
 const ceil1000 = x => Math.ceil(x/1000 - 1e-9) * 1000;
 const stepOf = q => PT.steps.reduce((a, v, i) => q >= v ? i : a, 0);
 /* Последняя ступень шкалы: у дилера она обрезана (крупнее — проектом) */
@@ -822,42 +824,50 @@ const partnerCost = via => Math.round(PT.buy * (1 + D.vat)) + (via === 'stock' ?
 
 function calc(l){
   const p = PRESET[l.preset];
-  const comp = {...p.items};
-  let list = presetPrice(p), extras = 0;
+  const custom = p.id === 'custom';
+  const comp = {...p.items}, over = {};
   for (const [id,q] of Object.entries(l.extra)) if (q > 0 && !ITEM[id].lock && (!p.options || p.options.includes(id))){
     comp[id] = (comp[id]||0) + q;
-    extras += addonPrice(id) * q;
+    over[id] = q;
   }
+  /* Устройства: больше одного — комплекс. Только AeroMilk — отдельный продукт по РРЦ, сколько бы их ни было */
+  const dev = ITEM.CU.autoOver1.reduce((s, id) => s + (comp[id]||0), 0);
+  const solo = dev > 0 && comp.AM === dev;
+  const complex = dev > 1 && !solo;
   /* Сами ставятся: MilkX — если есть MilkSwitch, Control Unit — если устройств больше одного */
   D.items.forEach(it => {
-    const need = it.auto ? comp[it.auto] : it.autoOver1 && it.autoOver1.reduce((s, id) => s + (comp[id]||0), 0) > 1;
-    if (need && !comp[it.id]){ comp[it.id] = 1; extras += addonPrice(it.id); }
+    const need = it.auto ? comp[it.auto] : it.autoOver1 && complex;
+    if (need && !comp[it.id]){ comp[it.id] = 1; over[it.id] = 1; }
   });
-  list += extras;
-  const qty = Math.max(1, l.qty|0);
+  /* AeroMilk в своей сборке: n комплектов по РРЦ, сверх комплекта — опции по своей цене */
+  const kit = solo ? PRESET.aeromilk : p, n = solo ? comp.AM : 1;
+  if (custom && solo) for (const id of Object.keys(over)) over[id] = Math.max(0, over[id] - (kit.items[id]||0) * n);
+  const extras = Object.entries(over).reduce((s, [id, q]) => s + addonPrice(id) * q, 0);
+  const list = custom && complex ? stationPrice(comp) : presetPrice(kit) * n + extras;
+  const qty = Math.max(1, l.qty|0), pcs = qty * n;
   const m = Math.min(Math.max(+l.disc||0, 0), 90) / 100;
-  const partner = isPartner(p);
+  const partner = S.who !== 'client' && solo;
+  const partnerAt = t => partnerPrice(kit.price, t, S.who, S.via) * n + extras;
   let cost, tier, afterTier, floor, step = null;
   if (partner){
     /* Комплект — по матрице, опции сверх — по своей цене, как в КП клиенту.
        «Прайс» для партнёра — РРЦ: скидка в КП считается от неё. */
-    step = Math.min(stepOf(qty), lastStep(S.who));
-    const base = partnerPrice(p.price, step, S.who, S.via);
-    cost = partnerCost(S.via) + costOf(comp) - costOf(p.items);
-    afterTier = base + extras;
+    step = Math.min(stepOf(pcs), lastStep(S.who));
+    cost = partnerCost(S.via) * n + costOf(over);
+    afterTier = partnerAt(step);
     tier = {pct: Math.round((1 - afterTier/list) * 1000) / 10};
-    floor = PT.minMargin;
+    floor = PT.minMargin * n;
   } else {
     cost = costOf(comp);
-    tier = tierFor(qty, p.type);
+    tier = tierFor(pcs, kit.type);
     afterTier = list * (1 - tier.pct/100);
-    floor = D.floor[p.type];
+    floor = D.floor[kit.type] * n;
   }
   const unit = Math.round(afterTier * (1 - m));
   const profit = unit - cost;
   const maxM = afterTier > 0 ? Math.max(0, 1 - (cost + floor) / afterTier) : 0;
   const discPct = list > 0 ? 1 - unit/list : 0;
-  return {p, comp, list, extras, cost, qty, tier, m, unit, profit, floor, maxM, discPct, partner, step,
+  return {p, type: kit.type, partnerAt, pcs, comp, list, extras, cost, qty, tier, m, unit, profit, floor, maxM, discPct, partner, step,
           total: unit*qty, profitTotal: profit*qty, empty: Object.keys(comp).length === 0};
 }
 /* Что показать в поле «Объёмная скидка» */
@@ -927,8 +937,11 @@ function renderEditor(){
 
 function itemsTable(l, i){
   const p = PRESET[l.preset];
-  let h = '<table class="it"><thead><tr><th>Позиция</th><th>В комплекте</th><th>Сверх</th><th>Цена сверх, ед.</th></tr></thead><tbody>';
-  const comp = calc(l).comp;
+  let h = '<table class="it"><thead><tr><th>Позиция</th><th>В комплекте</th><th>'+(p.id === 'custom' ? 'Кол-во' : 'Сверх')+'</th><th>'+(p.id === 'custom' ? 'Ещё одна к цене' : 'Цена сверх, ед.')+'</th></tr></thead><tbody>';
+  const cur = calc(l), comp = cur.comp;
+  /* В своей сборке цена зависит от всего состава: показываем, на сколько она вырастет от ещё одной штуки */
+  const priceOf = id => p.id !== 'custom' ? money(addonPrice(id)) : ITEM[id].lock ? (comp[id] ? 'в цене' : '—')
+    : '+' + money(calc({...l, extra: {...l.extra, [id]: (l.extra[id]||0) + 1}}).list - cur.list);
   /* У пресета со списком options (AeroMilk) видны только состав, эти опции и то, что встало само */
   const shown = p.options ? D.items.filter(it => p.items[it.id] || p.options.includes(it.id) || comp[it.id]) : D.items;
   shown.forEach(it => {
@@ -937,7 +950,7 @@ function itemsTable(l, i){
       const on = comp[it.id] && !inP;
       h += '<tr class="'+(inP||on ? 'in' : 'out')+'"><td><b>'+esc(it.name)+'</b><small>'+esc(it.desc)+' · ставится сам, если устройств больше одного</small></td>' +
         '<td class="num">'+(inP || '—')+'</td><td class="t-micro" style="text-align:center">'+(on ? '1, авто' : 'авто')+'</td>' +
-        '<td class="num">'+money(addonPrice(it.id))+'</td></tr>';
+        '<td class="num">'+priceOf(it.id)+'</td></tr>';
       return;
     }
     if (p.options && !p.options.includes(it.id)){
@@ -951,10 +964,10 @@ function itemsTable(l, i){
       '<td><span class="step"><button aria-label="Меньше" data-line="'+i+'" data-x="'+it.id+'" data-d="-1">−</button>' +
       '<b class="num'+(ex?'':' z')+'">'+ex+'</b>' +
       '<button aria-label="Больше" data-line="'+i+'" data-x="'+it.id+'" data-d="1">+</button></span></td>' +
-      '<td class="num">'+money(addonPrice(it.id))+'</td></tr>';
+      '<td class="num">'+priceOf(it.id)+'</td></tr>';
   });
   return h + '</tbody></table>' +
-    (p.id === 'custom' ? '<p class="t-micro" style="margin:8px 0 0">В своей сборке каждая позиция идёт по цене «сверх»: себестоимость × наценка из CSV.</p>' :
+    (p.id === 'custom' ? '<p class="t-micro" style="margin:8px 0 0">Комплекс (два устройства и больше) стоит столько же, сколько готовая модель с тем же составом. AeroMilk без других устройств — по РРЦ. Остальное — по цене отдельной позиции.</p>' :
      '<p class="t-micro" style="margin:8px 0 0">Убрать модуль из пресета нельзя. Для урезанного состава выберите «Своя сборка».</p>');
 }
 
@@ -995,7 +1008,7 @@ function renderSummary(){
        c.partner && c.profit < c.floor ? '<div class="note w">Маржа ниже минимума '+money(c.floor)+'. Ниже минимальной маржи партнёрам не продаём.</div>' :
        c.profit < c.floor ? '<div class="note a">Прибыль ниже минимума '+money(c.floor)+'. Без согласования с руководителем не отправлять.</div>' :
        '<div class="t-micro" style="margin-top:6px">Доп. скидка до минимальной '+(c.partner ? 'маржи' : 'прибыли')+': до '+(c.maxM*100).toFixed(1).replace('.',',')+'%</div>') +
-      (c.partner && S.who === 'dealer' && c.qty >= PT.steps[PT.dealerCap] ?
+      (c.partner && S.who === 'dealer' && c.pcs >= PT.steps[PT.dealerCap] ?
         '<div class="note a">От '+PT.steps[PT.dealerCap]+' шт под одного клиента — только проектом: дилер регистрирует сделку до КП, проектная цена считается отдельно.</div>' : '')) +
       '</div>';
   });
@@ -1115,7 +1128,7 @@ function docHtml(){
     h += '<p style="margin-top:14px"><b>Цена AeroMilk за 1 шт. в зависимости от объёма закупки за квартал, ₽</b></p><table><thead><tr><th>Объём</th>' +
       P.map(x => '<th class="r">'+esc(x.name)+'</th>').join('') + '</tr></thead><tbody>' +
       PT.steps.slice(0, last+1).map((s, t) => '<tr><td>'+stepName(t, S.who).replace(' шт', ' шт.')+'</td>' +
-        P.map(x => '<td class="r">'+fmt.format(Math.round((partnerPrice(x.c.p.price, t, S.who, S.via) + x.c.extras)*vk))+'</td>').join('') + '</tr>').join('') +
+        P.map(x => '<td class="r">'+fmt.format(Math.round(x.c.partnerAt(t)*vk))+'</td>').join('') + '</tr>').join('') +
       '</tbody></table>' +
       (S.who === 'dealer' ? '<p class="d-cap">Заказ от '+PT.steps[PT.dealerCap]+' шт. под одного клиента — по проектной цене после регистрации сделки.</p>' : '');
   }
@@ -1123,14 +1136,14 @@ function docHtml(){
     const T = L.filter(x => !x.c.partner && (x.c.p.id !== 'custom' || x.c.list > 0));
     if (T.length){
       /* У AeroMilk своя шкала: если в КП разные шкалы, процент пишется в ячейке */
-      const one = new Set(T.map(x => JSON.stringify(tiersOf(x.c.p.type)))).size === 1;
+      const one = new Set(T.map(x => JSON.stringify(tiersOf(x.c.type)))).size === 1;
       h += '<p style="margin-top:14px"><b>Цена за 1 шт. в зависимости от объёма заказа, ₽</b></p><table><thead><tr><th>Объём заказа</th>' + (one ? '<th class="r">Скидка</th>' : '') +
         T.map(x => '<th class="r">'+esc(x.name)+'</th>').join('') + '</tr></thead><tbody>' +
         D.tiers.map((t, j) => {
           const next = D.tiers[j+1];
           const label = next ? (t.from === next.from-1 ? t.from : t.from + '–' + (next.from-1)) + ' шт.' : 'от ' + t.from + ' шт.';
           return '<tr><td>'+label+'</td>' + (one ? '<td class="r">'+(t.pct?t.pct+'%':'—')+'</td>' : '') +
-            T.map(x => { const pc = tierFor(t.from, x.c.p.type).pct;
+            T.map(x => { const pc = tierFor(t.from, x.c.type).pct;
               return '<td class="r">'+fmt.format(Math.round(x.c.list*(1-pc/100)*vk))+(one||!pc ? '' : '<br><span class="muted">−'+pc+'%</span>')+'</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table>';
     }
