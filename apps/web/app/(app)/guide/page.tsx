@@ -967,6 +967,14 @@ export default function GuidePage() {
     else if (HEAD_ONLY.includes(hash) && isBoss) setOverride("head");
   }, [isBoss]);
 
+  // Ссылка из «Что нового» или из истории версий на раскрывашку — открываем её.
+  useEffect(() => {
+    const open = () => openDetails(window.location.hash.slice(1));
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [view]);
+
   function switchView(next: View) {
     setOverride(next);
     setOpenFaq(0);
