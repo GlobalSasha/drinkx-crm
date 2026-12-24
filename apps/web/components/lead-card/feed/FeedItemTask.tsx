@@ -38,7 +38,7 @@ export function FeedItemTask({ item, leadId }: Props) {
         <div className="shrink-0 w-7 h-7 rounded-full bg-brand-panel/60 flex items-center justify-center">
           <CheckSquare size={13} className="text-success" />
         </div>
-        <p className="flex-1 min-w-0 pt-1 type-caption text-brand-muted">
+        <div className="flex-1 min-w-0 pt-1 type-caption text-brand-muted">
           <span className="line-through">{title}</span>
           <span className="mx-1.5">·</span>
           <span>
@@ -54,7 +54,12 @@ export function FeedItemTask({ item, leadId }: Props) {
           >
             вернуть
           </button>
-        </p>
+          {reopen.isError && (
+            <p role="alert" className="mt-1 text-rose">
+              Не удалось вернуть задачу в работу. Попробуйте ещё раз.
+            </p>
+          )}
+        </div>
       </div>
     );
   }
@@ -97,6 +102,11 @@ export function FeedItemTask({ item, leadId }: Props) {
                 >
                   <Calendar size={11} className="shrink-0" aria-hidden />
                   {due.label}
+                </p>
+              )}
+              {complete.isError && (
+                <p role="alert" className="mt-1 type-caption text-rose">
+                  Не удалось закрыть задачу. Попробуйте ещё раз.
                 </p>
               )}
               {item.file_url && (

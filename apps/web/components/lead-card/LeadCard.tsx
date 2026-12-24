@@ -100,6 +100,7 @@ function EditableLeadCard({ leadId }: Props) {
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const headerRef = useRef<HTMLElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const [revealRequest, setRevealRequest] = useState(0);
   const [gateTarget, setGateTarget] = useState<Stage | null>(null);
   const [lostStage, setLostStage] = useState<Stage | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -225,19 +226,57 @@ function EditableLeadCard({ leadId }: Props) {
     if (isSuccess && data.length === 0) setProjectDialog((open) => open ?? "offer");
   }
 
-  /** Кнопки левой колонки стоят ниже начала вкладок: без прокрутки вкладка
-   *  открывается за верхним краем экрана, и нажатие кажется неработающим. */
-  function openTabFromLeft(tab: TabKey) {
-    setActiveTab(tab);
+  /** Прокручивает к вкладкам, если их не видно: иначе вкладка открывается за
+   *  краем экрана, и нажатие кажется неработающим. */
+  const revealTabs = useCallback(() => {
     const header = headerRef.current;
     const tabs = tabsRef.current;
     if (!header || !tabs) return;
     // Высота закреплённой шапки разная: длинное название занимает две строки.
-    // На телефоне шапка не закреплена — там отступ задаёт класс scroll-mt-20.
-    tabs.style.scrollMarginTop =
-      getComputedStyle(header).position === "sticky" ? `${header.offsetHeight + 16}px` : "";
+    // На телефоне она не закреплена, сверху только строка меню.
+    const offset =
+      getComputedStyle(header).position === "sticky" ? header.offsetHeight + 16 : 80;
+    const top = tabs.getBoundingClientRect().top;
+    if (top >= offset - 16 && top <= window.innerHeight / 2) return;
+    tabs.style.scrollMarginTop = `${offset}px`;
     tabs.scrollIntoView({ block: "start" });
+  }, []);
+
+  function openTabFromLeft(tab: TabKey) {
+    setActiveTab(tab);
+    revealTabs();
   }
+
+  // Ссылка на вкладку (напоминание, поиск, список задач) может вести на уже
+  // открытую карточку. Метку снимаем с адреса, чтобы та же ссылка сработала
+  // и во второй раз.
+  useEffect(() => {
+    if (!TABS.some((t) => t.key === tabParam)) return;
+    setActiveTab(tabParam as TabKey);
+    setRevealRequest((n) => n + 1);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }, [tabParam]);
+
+  // Блоки над вкладками догружаются и сдвигают их вниз, поэтому первые 10 секунд
+  // держим вкладки на экране — пока человек сам не начал листать.
+  useEffect(() => {
+    if (!revealRequest) return;
+    revealTabs();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealTabs);
+    observer.observe(document.body);
+    const stop = () => observer.disconnect();
+    const timer = setTimeout(stop, 10_000);
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    return () => {
+      stop();
+      clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, stop));
+    };
+  }, [revealRequest, revealTabs]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -262,6 +301,7 @@ function EditableLeadCard({ leadId }: Props) {
     if (!lead || unclaim.isPending) return;
     unclaim.mutate(leadId, {
       onSuccess: () => router.push("/pipeline"),
+      onError: () => showToast("Не удалось вернуть лид в базу. Попробуйте ещё раз."),
     });
   }
 
@@ -416,7 +456,7 @@ function EditableLeadCard({ leadId }: Props) {
           </div>
 
           {/* Right column — tab switcher + the active tab's content */}
-          <div ref={tabsRef} className="min-w-0 scroll-mt-20 lg:col-start-2 lg:row-start-1">
+          <div ref={tabsRef} className="min-w-0 lg:col-start-2 lg:row-start-1">
             <div className="sm:hidden">
               <label className="sr-only" htmlFor="lead-tab-select">Раздел</label>
               <select
