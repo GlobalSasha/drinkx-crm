@@ -5,6 +5,7 @@ import { useMoveStage } from "@/lib/hooks/use-leads";
 import type { Stage } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { Modal } from "@/components/ui/Modal";
+import { showActionError } from "@/lib/store/error-toast";
 
 interface Props {
   leadId: string;
@@ -42,7 +43,10 @@ export function CloseModal({
           onSuccess();
           onClose();
         },
-        onError: () => setPendingChoice(null),
+        onError: (err) => {
+          setPendingChoice(null);
+          showActionError("Не удалось закрыть сделку", err);
+        },
       },
     );
   }

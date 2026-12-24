@@ -4,6 +4,7 @@ import { Loader2, CalendarClock } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { useCreateLeadTask } from "@/lib/hooks/use-lead-tasks";
 import { C } from "@/lib/design-system";
+import { showActionError } from "@/lib/store/error-toast";
 
 // Bitrix-style «plan the next step» prompt. Shown when the manager leaves a
 // lead card that has no open task. «Поставить задачу» creates a task and
@@ -43,8 +44,9 @@ export function NextStepPrompt({
         task_due_at: due ? new Date(due).toISOString() : null,
       });
       onSaved();
-    } catch {
-      /* keep the modal open; error surfaced via mutation state */
+    } catch (err) {
+      // Окно остаётся открытым, чтобы можно было повторить.
+      showActionError("Не удалось сохранить задачу", err);
     }
   }
 

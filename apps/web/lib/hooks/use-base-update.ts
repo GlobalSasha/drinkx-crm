@@ -76,6 +76,7 @@ export function useResolveConflict(jobId: string | null) {
     ApiError,
     { conflictId: string; body: ResolveConflictIn }
   >({
+    meta: { errorMessage: "Не удалось сохранить решение" },
     mutationFn: ({ conflictId, body }) =>
       api.patch<IngestConflictOut>(
         `/api/base-update/conflicts/${conflictId}`,

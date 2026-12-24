@@ -44,6 +44,7 @@ import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { ProjectStrip } from "@/components/projects/ProjectStrip";
 import { C } from "@/lib/design-system";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { showActionError } from "@/lib/store/error-toast";
 
 // Lead Card v3 — two-pane: key info lives in the always-visible left column,
 // the right column switches between these tabs. The old «Информация» tab is
@@ -307,7 +308,10 @@ function EditableLeadCard({ leadId }: Props) {
     } else {
       moveStage.mutate(
         { leadId, body: { stage_id: stage.id } },
-        { onSuccess: () => void offerProject(stage) },
+        {
+          onSuccess: () => void offerProject(stage),
+          onError: (err) => showActionError("Не удалось сменить этап", err),
+        },
       );
     }
   }

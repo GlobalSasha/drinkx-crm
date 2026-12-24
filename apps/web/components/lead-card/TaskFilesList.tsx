@@ -58,7 +58,7 @@ export function TaskFilesList({ leadId, taskId, q }: Props) {
       const { url } = await download.mutateAsync(activityId);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      /* mutation state surfaces the error; nothing to do here */
+      /* ошибку показывает общее окно ErrorToast */
     }
   }
 

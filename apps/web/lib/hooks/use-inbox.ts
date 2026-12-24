@@ -52,6 +52,7 @@ export function useAssignInboxMessage() {
     ApiError,
     { id: string; lead_id: string }
   >({
+    meta: { errorMessage: "Не удалось привязать сообщение к лиду" },
     mutationFn: ({ id, lead_id }) =>
       api.patch<InboxMessageOut>(`/api/inbox/messages/${id}/assign`, {
         lead_id,

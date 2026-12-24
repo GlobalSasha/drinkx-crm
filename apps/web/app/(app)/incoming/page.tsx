@@ -16,6 +16,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/
 import { useForms } from "@/lib/hooks/use-forms";
 import { useIncoming, useMarkIncomingSeen } from "@/lib/hooks/use-incoming";
 import type { InboxItemOut } from "@/lib/types";
+import { showActionError } from "@/lib/store/error-toast";
 
 /**
  * Arrival timestamp for the left gutter. Time is the anchor (scannable,
@@ -108,7 +109,12 @@ export default function IncomingPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => markSeen.mutate()}
+              onClick={() =>
+                markSeen.mutate(undefined, {
+                  onError: (err) =>
+                    showActionError("Не удалось отметить заявки прочитанными", err),
+                })
+              }
               disabled={markSeen.isPending}
             >
               <CheckCheck size={14} />

@@ -52,6 +52,7 @@ export function FeedItemFile({ item, leadId }: Props) {
   const qc = useQueryClient();
   const download = useDownloadTaskFile();
   const remove = useMutation<void, Error, string>({
+    meta: { errorMessage: "Не удалось удалить файл" },
     mutationFn: (activityId) =>
       api.delete<void>(`/activities/${activityId}/file`),
     onSuccess: () => {
@@ -74,7 +75,7 @@ export function FeedItemFile({ item, leadId }: Props) {
       const { url } = await download.mutateAsync(item.id);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      /* surfaced via mutation state */
+      /* ошибку показывает общее окно ErrorToast */
     }
   }
 

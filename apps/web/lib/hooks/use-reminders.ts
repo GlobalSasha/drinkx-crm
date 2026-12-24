@@ -20,6 +20,7 @@ export function useReminders() {
 export function useCreateReminder() {
   const qc = useQueryClient();
   return useMutation<ReminderOut, ApiError, string>({
+    meta: { errorMessage: "Не удалось добавить напоминание" },
     mutationFn: (text) => api.post<ReminderOut>("/api/reminders", { text }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reminders"] });
@@ -30,6 +31,7 @@ export function useCreateReminder() {
 export function useUpdateReminder() {
   const qc = useQueryClient();
   return useMutation<ReminderOut, ApiError, { id: string; text: string }>({
+    meta: { errorMessage: "Не удалось сохранить напоминание" },
     mutationFn: ({ id, text }) =>
       api.patch<ReminderOut>(`/api/reminders/${id}`, { text }),
     onSuccess: () => {
@@ -41,6 +43,7 @@ export function useUpdateReminder() {
 export function useDeleteReminder() {
   const qc = useQueryClient();
   return useMutation<void, ApiError, string>({
+    meta: { errorMessage: "Не удалось удалить напоминание" },
     mutationFn: (id) => api.delete<void>(`/api/reminders/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reminders"] });

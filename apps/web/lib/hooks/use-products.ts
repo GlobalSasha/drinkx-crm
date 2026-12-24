@@ -19,6 +19,7 @@ export function useProducts() {
 export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось добавить товар" },
     mutationFn: (body: { name: string; category: string; unit_price: number }) =>
       api.post<ProductOut>("/api/products", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
@@ -28,6 +29,7 @@ export function useCreateProduct() {
 export function useUpdateProduct() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось сохранить товар" },
     mutationFn: ({ id, ...patch }: { id: string } & Partial<ProductOut>) =>
       api.patch<ProductOut>(`/api/products/${id}`, patch),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
@@ -37,6 +39,7 @@ export function useUpdateProduct() {
 export function useDeactivateProduct() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось убрать товар" },
     mutationFn: (id: string) => api.delete<ProductOut>(`/api/products/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
@@ -45,6 +48,7 @@ export function useDeactivateProduct() {
 export function useSeedStarterCatalog() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось заполнить каталог" },
     mutationFn: () => api.post<ProductOut[]>("/api/products/seed-starter", {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });

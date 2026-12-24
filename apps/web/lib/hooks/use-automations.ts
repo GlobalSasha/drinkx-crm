@@ -60,6 +60,7 @@ export function useUpdateAutomation(id: string) {
 export function useDeleteAutomation() {
   const qc = useQueryClient();
   return useMutation<void, ApiError, string>({
+    meta: { errorMessage: "Не удалось удалить автоматизацию" },
     mutationFn: (id) => api.delete<void>(`/automations/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });

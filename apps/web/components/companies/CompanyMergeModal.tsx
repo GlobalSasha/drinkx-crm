@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api-client";
 import { C } from "@/lib/design-system";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { showActionError } from "@/lib/store/error-toast";
 
 interface Props {
   sourceId: string;
@@ -48,8 +49,10 @@ export function CompanyMergeModal({ sourceId, sourceName, onClose, onSuccess }: 
                 source: detail.source_inn ?? "—",
                 target: detail.target_inn ?? "—",
               });
+              return;
             }
           }
+          showActionError("Не удалось объединить компании", err);
         },
       },
     );

@@ -35,6 +35,7 @@ export function useUpdateLeadSource() {
 export function useDeleteLeadSource() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось удалить источник" },
     mutationFn: (id: string) => api.delete<void>(`/lead-sources/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });

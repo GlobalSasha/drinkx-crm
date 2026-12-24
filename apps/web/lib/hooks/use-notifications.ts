@@ -55,6 +55,7 @@ export function useMarkRead() {
 export function useMarkAllRead() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось отметить уведомления прочитанными" },
     mutationFn: () => api.post<MarkAllReadOut>("/notifications/mark-all-read"),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["notifications"] });
@@ -70,6 +71,7 @@ export function useMarkAllRead() {
 export function useDismissNotification() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось убрать уведомление" },
     mutationFn: (id: string) => api.delete<void>(`/notifications/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["notifications"] });

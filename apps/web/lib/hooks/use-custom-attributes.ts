@@ -58,6 +58,7 @@ export function useUpdateCustomAttribute(id: string) {
 export function useDeleteCustomAttribute() {
   const qc = useQueryClient();
   return useMutation<void, ApiError, string>({
+    meta: { errorMessage: "Не удалось удалить поле" },
     mutationFn: (id) => api.delete<void>(`/custom-attributes/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });
@@ -79,6 +80,7 @@ export function useReorderCustomAttributes() {
     ApiError,
     string[]
   >({
+    meta: { errorMessage: "Не удалось сохранить порядок полей" },
     mutationFn: (orderedIds) =>
       api.patch<CustomAttributeDefinitionOut[]>(
         "/custom-attributes/reorder",
