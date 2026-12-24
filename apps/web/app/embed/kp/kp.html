@@ -603,7 +603,7 @@ table.it .num{white-space:nowrap}
 window.OFFER = {
 
   /* cost   — себестоимость за единицу, ₽ без НДС
-     markup — множитель цены, когда позиция идёт сверх пресета или отдельно, не в комплексе
+     markup — множитель цены опции сверх AeroMilk или отдельной позиции, не в комплексе
               (как в CSV: модули ×1,7, MilkSwitch ×1,8, опции ×1,1)
      kind   — module | option
      auto   — позиция ставится сама, когда в составе есть указанная (решение
@@ -799,7 +799,7 @@ function presetPrice(p){
   if (p.price) return p.price;
   return stationPrice(p.items);
 }
-/* Цена комплекса по составу — одна и та же для готовой модели и своей сборки */
+/* Цена комплекса по составу — одна и та же для готовой модели, модели с добавками и своей сборки */
 const stationPrice = items => Math.ceil((costOf(items) + D.profit.station) / (1 - D.headroom) / 1000) * 1000;
 const tiersOf = type => (D.tiersByType && D.tiersByType[type]) || D.tiers;
 const tierFor = (q, type) => tiersOf(type).reduce((t, x) => q >= x.from ? x : t, tiersOf(type)[0]);
@@ -843,7 +843,7 @@ function calc(l){
   const kit = solo ? PRESET.aeromilk : p, n = solo ? comp.AM : 1;
   if (custom && solo) for (const id of Object.keys(over)) over[id] = Math.max(0, over[id] - (kit.items[id]||0) * n);
   const extras = Object.entries(over).reduce((s, [id, q]) => s + addonPrice(id) * q, 0);
-  const list = custom && complex ? stationPrice(comp) : presetPrice(kit) * n + extras;
+  const list = complex ? stationPrice(comp) : presetPrice(kit) * n + extras;
   const qty = Math.max(1, l.qty|0), pcs = qty * n;
   const m = Math.min(Math.max(+l.disc||0, 0), 90) / 100;
   const partner = S.who !== 'client' && solo;
@@ -937,10 +937,10 @@ function renderEditor(){
 
 function itemsTable(l, i){
   const p = PRESET[l.preset];
-  let h = '<table class="it"><thead><tr><th>Позиция</th><th>В комплекте</th><th>'+(p.id === 'custom' ? 'Кол-во' : 'Сверх')+'</th><th>'+(p.id === 'custom' ? 'Ещё одна к цене' : 'Цена сверх, ед.')+'</th></tr></thead><tbody>';
+  let h = '<table class="it"><thead><tr><th>Позиция</th><th>В комплекте</th><th>'+(p.id === 'custom' ? 'Кол-во' : 'Сверх')+'</th><th>'+(p.type === 'station' ? 'Ещё одна к цене' : 'Цена сверх, ед.')+'</th></tr></thead><tbody>';
   const cur = calc(l), comp = cur.comp;
-  /* В своей сборке цена зависит от всего состава: показываем, на сколько она вырастет от ещё одной штуки */
-  const priceOf = id => p.id !== 'custom' ? money(addonPrice(id)) : ITEM[id].lock ? (comp[id] ? 'в цене' : '—')
+  /* У станций и своей сборки цена зависит от всего состава: показываем, на сколько она вырастет от ещё одной штуки */
+  const priceOf = id => p.type !== 'station' ? money(addonPrice(id)) : ITEM[id].lock ? (comp[id] ? 'в цене' : '—')
     : '+' + money(calc({...l, extra: {...l.extra, [id]: (l.extra[id]||0) + 1}}).list - cur.list);
   /* У пресета со списком options (AeroMilk) видны только состав, эти опции и то, что встало само */
   const shown = p.options ? D.items.filter(it => p.items[it.id] || p.options.includes(it.id) || comp[it.id]) : D.items;
@@ -968,7 +968,7 @@ function itemsTable(l, i){
   });
   return h + '</tbody></table>' +
     (p.id === 'custom' ? '<p class="t-micro" style="margin:8px 0 0">Комплекс (два устройства и больше) стоит столько же, сколько готовая модель с тем же составом. AeroMilk без других устройств — по РРЦ. Остальное — по цене отдельной позиции.</p>' :
-     '<p class="t-micro" style="margin:8px 0 0">Убрать модуль из пресета нельзя. Для урезанного состава выберите «Своя сборка».</p>');
+     '<p class="t-micro" style="margin:8px 0 0">Убрать модуль из пресета нельзя. Для урезанного состава выберите «Своя сборка».' + (p.type === 'station' ? ' Добавки считаются вместе со станцией по одной формуле: одинаковый состав стоит одинаково.' : '') + '</p>');
 }
 
 function servicesCard(){
