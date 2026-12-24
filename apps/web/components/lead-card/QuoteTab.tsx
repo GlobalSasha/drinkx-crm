@@ -83,6 +83,12 @@ export function QuoteTab({ lead, readOnly = false }: Props) {
         </button>}
       </div>
 
+      {createQuote.isError && (
+        <p role="alert" className="type-caption text-rose">
+          Не удалось создать КП. Попробуйте ещё раз.
+        </p>
+      )}
+
       {quotes.length === 0 ? (
         <div className="rounded-card border border-dashed border-brand-border bg-white px-4 py-10 text-center">
           <FileText size={22} className="mx-auto text-brand-muted" />
