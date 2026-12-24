@@ -75,6 +75,9 @@ const EMPTY_FORM: FormState = {
   notes: "",
 };
 
+/** Столько символов помещается в поле телефона в базе. */
+const PHONE_MAX = 30;
+
 interface Props {
   leadId: string;
   contact: ContactOut | null;
@@ -111,10 +114,12 @@ export function ContactEditModal({ leadId, contact, onClose }: Props) {
     setForm((p) => ({ ...p, [k]: v }));
   }
 
+  const phoneTooLong = form.phone.length > PHONE_MAX;
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     const fullName = joinName(form.last_name, form.first_name, form.middle_name);
-    if (!fullName) return;
+    if (!fullName || phoneTooLong) return;
     const body: ContactCreate = {
       name: fullName,
       title: form.title || null,
@@ -141,6 +146,13 @@ export function ContactEditModal({ leadId, contact, onClose }: Props) {
   }
 
   const saving = create.isPending || update.isPending;
+  const error = phoneTooLong
+    ? `В поле «Телефон» помещается один номер, до ${PHONE_MAX} символов. Второй номер запишите в «Заметки».`
+    : create.isError || update.isError
+      ? "Не удалось сохранить контакт. Проверьте поля и попробуйте ещё раз."
+      : del.isError
+        ? "Не удалось удалить контакт. Попробуйте ещё раз."
+        : null;
 
   return (
     <Modal open onClose={onClose} title={contact ? "Изменить контакт" : "Добавить контакт"} size="max-w-2xl">
@@ -278,6 +290,12 @@ export function ContactEditModal({ leadId, contact, onClose }: Props) {
             />
           </div>
         </div>
+
+        {error && (
+          <p role="alert" className="mt-4 type-caption text-rose">
+            {error}
+          </p>
+        )}
 
         {/* Footer */}
         <div className="flex items-center justify-between mt-6 pt-4 border-t border-brand-border">

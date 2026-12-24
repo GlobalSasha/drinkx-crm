@@ -67,6 +67,17 @@ export function ContactsTab({ lead, readOnly = false }: Props) {
         </div>
       )}
 
+      {setPrimary.isError && (
+        <p role="alert" className="type-caption text-rose">
+          Не удалось изменить основного ЛПР. Попробуйте ещё раз.
+        </p>
+      )}
+      {verify.isError && (
+        <p role="alert" className="type-caption text-rose">
+          Не удалось отметить контакт проверенным. Попробуйте ещё раз.
+        </p>
+      )}
+
       {contacts.length === 0 ? (
         <p className="type-hint text-brand-muted py-6 text-center">
           {readOnly
