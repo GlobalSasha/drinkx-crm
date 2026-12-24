@@ -29,6 +29,8 @@ function lead(overrides: Partial<LeadOut>): LeadOut {
 }
 
 function openBrandSelect() {
+  const more = screen.queryAllByText(/^Ещё/)[0];
+  if (more) fireEvent.click(more);
   fireEvent.click(screen.getByText("Бренд"));
   return screen.getByRole("combobox") as HTMLSelectElement;
 }
