@@ -606,9 +606,12 @@ window.OFFER = {
      markup — множитель цены, когда позиция идёт сверх пресета или в своей сборке
               (как в CSV: модули ×1,7, MilkSwitch ×1,8, опции ×1,1)
      kind   — module | option
-     auto   — позиция ставится сама, когда в составе есть указанная (решения
-              владельца 2026-11-17: Control Unit и MilkX — вместе с MilkSwitch)
-     lock   — вручную не добавляется: Control Unit бывает только при MilkSwitch
+     auto   — позиция ставится сама, когда в составе есть указанная (решение
+              владельца 2026-11-17: MilkX — вместе с MilkSwitch)
+     autoOver1 — позиция ставится сама, когда устройств из списка в сумме больше одного.
+              Решение владельца 2026-12-24: Control Unit управляет несколькими устройствами,
+              поэтому нужен любой станции, а одиночному AeroMilk — нет, в том числе с MilkSwitch
+     lock   — вручную не добавляется
      Порядок позиций здесь — порядок строк в расчёте и в таблице состава КП. */
   items: [
     /* Основные модули: молоко, кофе, кипяток, сиропы */
@@ -622,7 +625,7 @@ window.OFFER = {
     { id: 'TAP', kind: 'module', cost: 15521,     markup: 1.7, name: 'X-Tap',           desc: 'кран выдачи напитков' },
     { id: 'UI',  kind: 'module', cost: 51795,     markup: 1.7, name: 'DrinkX UI Panel', desc: 'планшет заказа для станции' },
     { id: 'UIA', kind: 'module', cost: 20000,     markup: 1.7, name: 'Планшет заказа AeroMilk', desc: 'планшет заказа в комплекте AeroMilk' },
-    { id: 'CU',  kind: 'module', cost: 107750,    markup: 1.7, name: 'Control Unit',    desc: 'модуль управления, ставится только вместе с MilkSwitch', auto: 'MS', lock: true },
+    { id: 'CU',  kind: 'module', cost: 107750,    markup: 1.7, name: 'Control Unit',    desc: 'модуль управления устройствами станции', autoOver1: ['AM', 'UB', 'FX', 'SD5', 'SD3'], lock: true },
     { id: 'MS',  kind: 'option', cost: 40193,     markup: 1.8, name: 'MilkSwitch',      desc: 'блок клапанов на 4 вида молока' },
     { id: 'MX',  kind: 'option', cost: 124061,    markup: 1.1, name: 'MilkX',           desc: 'холодильный модуль, доработанный Liebherr', auto: 'MS' },
     /* Установка и расходные ёмкости */
@@ -636,7 +639,7 @@ window.OFFER = {
   /* type — aeromilk | station: от него зависят целевая прибыль и минимальная прибыль */
   presets: [
     /* options — сверх комплекта можно добавить только эти позиции (AeroMilk: MilkSwitch,
-       MilkX и гастроёмкости, решение владельца 2026-11-17; Control Unit встанет сам с MilkSwitch).
+       MilkX и гастроёмкости, решение владельца 2026-11-17).
        price — фиксированная цена 1–4 шт вместо формулы. AeroMilk: РРЦ 470 000 ₽,
        решение владельца 2026-11-17 (при −10% прибыль 242 670 ₽, выше минимума) */
     { id: 'aeromilk', type: 'aeromilk', name: 'AeroMilk', price: 470000, options: ['MS', 'MX', 'GM', 'GW'],
@@ -646,11 +649,11 @@ window.OFFER = {
     { id: 'basic', type: 'station', name: 'DrinkX Basic',
       title: 'Базовая кофейная платформа',
       can: 'Кофейные и кофейно-молочные напитки по цифровым рецептурам.',
-      items: { AM: 1, UB: 1, FX: 1, TAP: 1, UI: 1, FR: 1 } },
+      items: { AM: 1, UB: 1, FX: 1, TAP: 1, CU: 1, UI: 1, FR: 1 } },
     { id: 's100', type: 'station', name: 'DrinkX S100 Integration',
       title: 'Интеграционная платформа',
       can: 'Кофейная, молочная и чайная карты, пять каналов автоматической дозации добавок.',
-      items: { AM: 1, UB: 1, FX: 1, TAP: 1, UI: 1, FR: 1, SD5: 1 } },
+      items: { AM: 1, UB: 1, FX: 1, TAP: 1, CU: 1, UI: 1, FR: 1, SD5: 1 } },
     { id: 's400', type: 'station', name: 'DrinkX S400 Integration',
       title: 'Мультифункциональная платформа напитков',
       can: 'Четыре вида молока, включая растительное, десять каналов добавок, кофейная, чайная и авторская карты.',
@@ -664,7 +667,7 @@ window.OFFER = {
     { id: 'net100', type: 'station', name: 'DrinkX S100',
       title: 'Кофе и напитки на одном виде молока',
       can: 'Кофе и кофе с молоком, один вид молока. Холодильник подходит любой, приобретается отдельно.',
-      items: { AM: 1, UB: 1, FX: 1, TAP: 1, UI: 1 } },
+      items: { AM: 1, UB: 1, FX: 1, TAP: 1, CU: 1, UI: 1 } },
     { id: 'net400', type: 'station', name: 'DrinkX S400',
       title: 'Четыре вида молока и холодильник в комплекте',
       can: 'Всё, что в S100, плюс чай, 10 линий под сиропы, коллагены и морсы, четыре вида молока и холодильник MilkX в комплекте.',
@@ -825,9 +828,10 @@ function calc(l){
     comp[id] = (comp[id]||0) + q;
     extras += addonPrice(id) * q;
   }
-  /* Позиции «auto» (Control Unit, MilkX) ставятся сами, если в составе есть MilkSwitch */
+  /* Сами ставятся: MilkX — если есть MilkSwitch, Control Unit — если устройств больше одного */
   D.items.forEach(it => {
-    if (it.auto && comp[it.auto] && !comp[it.id]){ comp[it.id] = 1; extras += addonPrice(it.id); }
+    const need = it.auto ? comp[it.auto] : it.autoOver1 && it.autoOver1.reduce((s, id) => s + (comp[id]||0), 0) > 1;
+    if (need && !comp[it.id]){ comp[it.id] = 1; extras += addonPrice(it.id); }
   });
   list += extras;
   const qty = Math.max(1, l.qty|0);
@@ -931,7 +935,7 @@ function itemsTable(l, i){
     const inP = p.items[it.id] || 0, ex = l.extra[it.id] || 0;
     if (it.lock){
       const on = comp[it.id] && !inP;
-      h += '<tr class="'+(inP||on ? 'in' : 'out')+'"><td><b>'+esc(it.name)+'</b><small>'+esc(it.desc)+'</small></td>' +
+      h += '<tr class="'+(inP||on ? 'in' : 'out')+'"><td><b>'+esc(it.name)+'</b><small>'+esc(it.desc)+' · ставится сам, если устройств больше одного</small></td>' +
         '<td class="num">'+(inP || '—')+'</td><td class="t-micro" style="text-align:center">'+(on ? '1, авто' : 'авто')+'</td>' +
         '<td class="num">'+money(addonPrice(it.id))+'</td></tr>';
       return;
