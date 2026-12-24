@@ -41,19 +41,37 @@ describe("LeadInfoBlock — поле не сохранилось", () => {
     h.updateLead.mockRejectedValue(new ApiError(422, { detail: "Слишком длинное название" }));
     render(<LeadInfoBlock lead={lead} />);
     fireEvent.click(screen.getByText("Казань"));
-    const input = screen.getByDisplayValue("Казань");
+    const input = screen.getByLabelText("Город");
     fireEvent.change(input, { target: { value: "Москва" } });
     await act(async () => {
       fireEvent.blur(input);
     });
+    expect(h.updateLead).toHaveBeenCalledWith({ city: "Москва" });
     expect(screen.getByRole("alert").textContent).toBe("Слишком длинное название");
     expect(screen.getByDisplayValue("Москва")).toBeTruthy();
+  });
+
+  it("пустое поле под «Ещё»: свернули во время ошибки — поле и текст остались", async () => {
+    h.updateLead.mockRejectedValue(new Error("сеть"));
+    render(<LeadInfoBlock lead={lead} />);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Ещё \d+ пол/ })[1]!);
+    fireEvent.click(screen.getByText("ИНН"));
+    const input = screen.getByLabelText("ИНН");
+    fireEvent.change(input, { target: { value: "123" } });
+    await act(async () => {
+      fireEvent.blur(input);
+      fireEvent.click(screen.getByRole("button", { name: "Свернуть пустые" }));
+    });
+    expect(screen.queryByText("Адрес")).toBeNull();
+    expect(screen.getByDisplayValue("123")).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
   });
 
   it("описание: ошибка видна, текст не теряется", async () => {
     h.updateLead.mockRejectedValue(new Error("сеть"));
     render(<LeadInfoBlock lead={lead} />);
-    fireEvent.click(screen.getByText(/Описание не задано/));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Ещё \d+ пол/ })[1]!);
+    fireEvent.click(screen.getByText("Описание"));
     const area = screen.getByPlaceholderText(/Кто этот клиент/);
     fireEvent.change(area, { target: { value: "Сеть кофеен" } });
     await act(async () => {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Package, Pencil } from "lucide-react";
 import type { DealBrand, DealItem, LeadOut } from "@/lib/types";
 import { C } from "@/lib/design-system";
+import { INFO_ROW, INFO_ROW_EDITABLE, InfoValueButton } from "./InfoRow";
 import { cleanDealItems, DealItemsEditor } from "./DealItemsEditor";
 
 /** Позиции лида; у старых данных без списка — одна позиция из пары полей. */
@@ -84,25 +84,40 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
     }
   }
 
+  const list = items.length === 0 ? (
+    <span className={`block type-caption text-brand-muted`}>{editable ? "Указать" : "Не указано"}</span>
+  ) : (
+    <>
+      {items.map((it, i) => (
+        <span
+          key={i}
+          className={`block type-body tabular-nums break-words [overflow-wrap:anywhere] ${C.color.text}`}
+        >
+          {dealItemLabel(it)}
+        </span>
+      ))}
+      {items.length > 1 && (
+        <span className={`block type-caption tabular-nums text-brand-muted`}>
+          всего {items.reduce((n, it) => n + (it.quantity ?? 0), 0)} шт
+          {itemsHaveAmounts(items) &&
+            ` · ${rub.format(items.reduce((n, it) => n + (it.amount ?? 0), 0))} ₽`}
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div
       onClick={editing ? undefined : startEdit}
-      className={`grid grid-cols-1 sm:grid-cols-[9rem_minmax(0,1fr)] gap-1 sm:gap-3 items-start px-1 py-2 group ${
-        editable && !editing ? "cursor-text hover:bg-brand-bg transition-colors" : ""
-      }`}
+      className={`${INFO_ROW} ${editable && !editing ? INFO_ROW_EDITABLE : ""}`}
     >
-      <div className="flex items-center gap-2 min-w-0 pt-px">
-        <span className="shrink-0">
-          <Package size={15} className={C.color.muted} />
-        </span>
-        <span className={`type-caption ${C.color.muted}`}>Оборудование</span>
-      </div>
+      <span className={`type-caption text-brand-muted`}>Оборудование</span>
 
       {editing ? (
         // Правка — на всю ширину блока: в колонке значения (~126px даже на
         // широком экране) поле аппарата сжималось в ноль рядом с суммой.
         <div
-          className="flex flex-col gap-2 min-w-0 sm:col-span-2"
+          className="flex flex-col gap-2 min-w-0 col-span-2"
           onKeyDown={(e) => {
             if (!(e.target instanceof HTMLInputElement)) return;
             if (e.key === "Escape") setEditing(false);
@@ -120,7 +135,7 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
                   type="button"
                   onClick={() => setEditing(false)}
                   disabled={busy}
-                  className={`type-caption ${C.color.muted} px-2 py-1 rounded-lg hover:bg-brand-bg`}
+                  className={`type-caption text-brand-muted px-2 py-1 rounded-lg hover:bg-brand-bg`}
                 >
                   Отмена
                 </button>
@@ -138,33 +153,11 @@ export function DealItemsRow({ lead, readOnly, suggestions = [], onSave }: Props
           {error && <span className="type-hint text-rose">{error}</span>}
         </div>
       ) : (
-        <div className="flex items-start gap-2 min-w-0">
-          <div className="min-w-0 flex-1">
-            {items.length === 0 ? (
-              <span className={`block type-body ${C.color.muted}`}>Не указано</span>
-            ) : (
-              items.map((it, i) => (
-                <span
-                  key={i}
-                  className={`block type-body tabular-nums break-words [overflow-wrap:anywhere] ${C.color.text}`}
-                >
-                  {dealItemLabel(it)}
-                </span>
-              ))
-            )}
-            {items.length > 1 && (
-              <span className={`block type-hint ${C.color.muted} mt-0.5`}>
-                всего {items.reduce((n, it) => n + (it.quantity ?? 0), 0)} шт
-                {itemsHaveAmounts(items) &&
-                  ` · ${rub.format(items.reduce((n, it) => n + (it.amount ?? 0), 0))} ₽`}
-              </span>
-            )}
-          </div>
-          {editable && (
-            <Pencil
-              size={12}
-              className="text-brand-muted opacity-0 coarse:opacity-100 group-hover:opacity-100 transition-opacity shrink-0"
-            />
+        <div className="min-w-0">
+          {editable ? (
+            <InfoValueButton label="Оборудование" empty={items.length === 0}>{list}</InfoValueButton>
+          ) : (
+            list
           )}
         </div>
       )}

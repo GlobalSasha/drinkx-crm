@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContactOut, FeedItemOut, LeadOut } from "@/lib/types";
@@ -67,8 +68,17 @@ describe("карточка лида — отказ сервера виден", (
   it("назначение основного ЛПР", async () => {
     api.get.mockResolvedValue([contact]);
     show(<ContactsTab lead={lead} />);
-    fireEvent.click(await screen.findByLabelText("Назначить основным ЛПР"));
+    await userEvent.click(await screen.findByLabelText("Действия: Иванова Анна"));
+    await userEvent.click(await screen.findByText("Сделать основным"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось изменить основного ЛПР");
+  });
+
+  it("отметка «проверен»", async () => {
+    api.get.mockResolvedValue([{ ...contact, verified_status: "to_verify" }]);
+    show(<ContactsTab lead={lead} />);
+    await userEvent.click(await screen.findByLabelText("Действия: Иванова Анна"));
+    await userEvent.click(await screen.findByText("Отметить проверенным"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось отметить контакт");
   });
 
   it("новый КП", async () => {

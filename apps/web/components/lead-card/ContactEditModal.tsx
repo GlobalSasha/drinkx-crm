@@ -69,7 +69,9 @@ const EMPTY_FORM: FormState = {
   facebook_url: "",
   role_type: "",
   confidence: "medium",
-  verified_status: "to_verify",
+  // Менеджер вводит контакт сам — проверять за ним нечего. «Не проверен» он
+  // может выбрать вручную.
+  verified_status: "verified",
   notes: "",
 };
 

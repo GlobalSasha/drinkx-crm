@@ -197,10 +197,11 @@ describe("Руководство — корзина лидов", () => {
     document.body.innerHTML = "";
   });
 
-  it.each(["manager", "head"] as const)("%s: написано, как вернуть лид, ссылка из «Что нового» раскрывает инструкцию", async (role) => {
+  it.each(["manager", "head"] as const)("%s: написано, как вернуть лид, ссылка на раздел раскрывает инструкцию", async (role) => {
+    // Так сюда приходят из истории версий: /guide#trash.
+    window.history.replaceState(null, "", "/#trash");
     renderAs(role);
     expect(document.getElementById("trash")?.textContent).toContain("«Настройки» → «Корзина»");
-    fireEvent.click(document.querySelector('a[href="#trash"]')!);
     await waitFor(() => expect(document.getElementById("trash")).toHaveAttribute("open"));
     expect(pageText()).not.toContain("Открыть корзину в CRM пока нельзя");
     expect(pageText()).not.toContain("вернуть может администратор");

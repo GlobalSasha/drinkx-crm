@@ -36,7 +36,7 @@ function lead(overrides: Partial<LeadOut>): LeadOut {
 }
 
 function openAmount() {
-  fireEvent.click(screen.getByText("Сумма"));
+  fireEvent.click(screen.getByText(/₽|Указать сумму/));
   return screen.getByRole("spinbutton") as HTMLInputElement;
 }
 
@@ -95,6 +95,35 @@ describe("LeadInfoBlock — сумма сделки", () => {
     fireEvent.blur(openAmount());
     await Promise.resolve();
     expect(mutateAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("LeadInfoBlock — подпись суммы", () => {
+  const text = (el: HTMLElement) => (el.textContent ?? "").replace(/\s/g, " ");
+
+  it("аренда: «Аренда в месяц» и сумма с «/мес»", () => {
+    render(<LeadInfoBlock lead={lead({ commercial_model: "rental", deal_amount: 30000 })} />);
+    expect(screen.getByText("Аренда в месяц")).toBeInTheDocument();
+    expect(screen.queryByText("Сумма сделки")).not.toBeInTheDocument();
+    expect(text(screen.getByText(/\/мес$/))).toBe("30 000 ₽/мес");
+  });
+
+  it("аренда без суммы: «Указать сумму», без «/мес»", () => {
+    render(<LeadInfoBlock lead={lead({ commercial_model: "rental", deal_amount: null })} />);
+    expect(screen.getByText("Указать сумму")).toBeInTheDocument();
+    expect(screen.queryByText(/\/мес/)).not.toBeInTheDocument();
+  });
+
+  it.each(["sale", null] as const)("продажа и сделка без модели (%s): «Сумма сделки»", (model) => {
+    render(<LeadInfoBlock lead={lead({ commercial_model: model, deal_amount: 30000 })} />);
+    expect(screen.getByText("Сумма сделки")).toBeInTheDocument();
+    expect(text(screen.getByText(/₽/))).toBe("30 000 ₽");
+  });
+
+  it("сумма из позиций оборудования руками не правится", () => {
+    render(<LeadInfoBlock lead={lead({ deal_items: [{ equipment: null, quantity: 1, amount: 2400000 }] })} />);
+    expect(screen.getByText("Складывается из позиций оборудования")).toBeInTheDocument();
+    expect(screen.queryByTitle("Изменить сумму")).toBeNull();
   });
 });
 
