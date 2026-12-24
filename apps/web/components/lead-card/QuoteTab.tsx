@@ -6,6 +6,7 @@ import type { LeadOut, QuoteListItemOut, QuoteStatus } from "@/lib/types";
 import { C } from "@/lib/design-system";
 import { formatRub } from "@/lib/quote-totals";
 import { Badge } from "@/components/ui/Badge";
+import { LoadError } from "@/components/ui/LoadError";
 import { QuoteBuilder } from "./QuoteBuilder";
 
 type StatusVariant = "neutral" | "accent" | "success" | "rose";
@@ -34,7 +35,7 @@ interface Props {
 }
 
 export function QuoteTab({ lead, readOnly = false }: Props) {
-  const { data: quotes = [], isLoading } = useLeadQuotes(lead.id);
+  const { data: quotes = [], isLoading, isLoadingError, refetch } = useLeadQuotes(lead.id);
   const createQuote = useCreateQuote(lead.id);
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
 
@@ -60,6 +61,9 @@ export function QuoteTab({ lead, readOnly = false }: Props) {
         Загрузка КП…
       </div>
     );
+  }
+  if (isLoadingError) {
+    return <LoadError text="Не удалось загрузить КП." onRetry={refetch} />;
   }
 
   return (

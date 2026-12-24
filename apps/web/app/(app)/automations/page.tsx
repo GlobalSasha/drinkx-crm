@@ -14,6 +14,7 @@ import { Plus, Workflow } from "lucide-react";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { LoadError } from "@/components/ui/LoadError";
 import { LoadingState } from "@/components/ui/LoadingState";
 import {
   Empty,
@@ -86,6 +87,8 @@ export default function AutomationsPage() {
 
       {listQuery.isLoading ? (
         <LoadingState />
+      ) : listQuery.isLoadingError ? (
+        <LoadError text="Не удалось загрузить автоматизации." onRetry={listQuery.refetch} />
       ) : items.length === 0 ? (
         <Empty>
           <EmptyHeader>

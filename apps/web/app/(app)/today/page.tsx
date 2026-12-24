@@ -40,6 +40,9 @@ import { usePipelines } from "@/lib/hooks/use-pipelines";
 import { useNotificationsList, useMarkRead } from "@/lib/hooks/use-notifications";
 import { useMyTasks, useCompleteMyTask } from "@/lib/hooks/use-my-tasks";
 import { useAutoRefresh } from "@/lib/hooks/use-auto-refresh";
+import { notificationPath } from "@/lib/notification-path";
+import { matchesRotting } from "@/lib/rotting";
+import type { LeadListItem } from "@/lib/types";
 import { relativeTime } from "@/lib/relative-time";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { RemindersWidget } from "@/components/today/RemindersWidget";
@@ -193,12 +196,21 @@ function WidgetHeader({
 
 // ─── Counter wrappers (data-aware) ─────────────────────────
 
+/** Застрявшие лиды, за которые отвечаю я. Лиды, где я только участник,
+ *  не считаем: доска «Мои», куда ведёт счётчик, их тоже не показывает. */
+function myRotting(leads: LeadListItem[] | undefined, myId: string | undefined) {
+  return (leads ?? []).filter(
+    (l) =>
+      l.assignment_status === "assigned" &&
+      l.assigned_to === myId &&
+      matchesRotting(l, "rotting_stage"),
+  );
+}
+
 function RottingCounter() {
   const { data, isLoading, isError } = useAllLeads(TODAY_LEADS_FILTER);
-  const leads = data?.items ?? [];
-  const count = leads.filter(
-    (l) => l.assignment_status === "assigned" && l.is_rotting_stage,
-  ).length;
+  const me = useMe();
+  const count = myRotting(data?.items, me.data?.id).length;
   const note = isError
     ? "—"
     : count === 0
@@ -437,7 +449,7 @@ function FunnelWidget() {
         {!isLoading && !isError && visibleStages.map((s, index) => (
           <Link
             key={s.id}
-            href={`/pipeline?stage=${s.id}`}
+            href={`/pipeline?stage=${s.id}&pipeline=${pipelines?.[0]?.id}`}
             className={`flex items-center gap-3 cursor-pointer -mx-2 px-2 py-1 rounded-card hover:bg-brand-bg/60 transition-colors ${C.focusRing}`}
           >
             <span
@@ -504,15 +516,9 @@ function NotifWidget() {
         {!isLoading && !isError && items.map((n) => {
           const isUnread = n.read_at == null;
           const dotColor = isUnread ? "bg-brand-accent" : "bg-brand-muted";
-          return (
-            <Link
-              key={n.id}
-              href={n.lead_id ? `/leads/${n.lead_id}` : "/today"}
-              onClick={() => {
-                if (isUnread) markRead.mutate(n.id);
-              }}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-card bg-brand-bg cursor-pointer hover:bg-brand-panel transition-colors ${C.focusRing}`}
-            >
+          const path = notificationPath(n);
+          const row = (
+            <>
               <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
               <p className={`type-caption ${C.color.text} truncate flex-1`}>
                 {n.title || n.body || "—"}
@@ -522,6 +528,39 @@ function NotifWidget() {
               >
                 {relativeTime(n.created_at)}
               </span>
+            </>
+          );
+          const rowClass = "flex items-center gap-3 px-3 py-2.5 rounded-card bg-brand-bg";
+          // Вести некуда: нажатие только отмечает прочитанным, а у
+          // прочитанного нажимать нечего.
+          if (!path) {
+            return isUnread ? (
+              <button
+                key={n.id}
+                type="button"
+                title="Отметить прочитанным"
+                onClick={() => markRead.mutate(n.id)}
+                className={`${rowClass} text-left hover:bg-brand-panel transition-colors ${C.focusRing}`}
+              >
+                {row}
+              </button>
+            ) : (
+              <div key={n.id} className={rowClass}>
+                {row}
+              </div>
+            );
+          }
+          return (
+            <Link
+              key={n.id}
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              href={path as any}
+              onClick={() => {
+                if (isUnread) markRead.mutate(n.id);
+              }}
+              className={`${rowClass} cursor-pointer hover:bg-brand-panel transition-colors ${C.focusRing}`}
+            >
+              {row}
             </Link>
           );
         })}
@@ -693,9 +732,7 @@ function TodayPageInner() {
     const open = myTasks.items.map(myTaskToRow).filter((r) => !r.done);
     const overdue = open.filter(isOverdue).sort(byDue);
     const today = open.filter((r) => isToday(r.due) && !isOverdue(r)).sort(byDue);
-    const rotting = (leadsQuery.data?.items ?? []).filter(
-      (l) => l.assignment_status === "assigned" && l.is_rotting_stage,
-    );
+    const rotting = myRotting(leadsQuery.data?.items, me.data?.id);
     const firstTask = [...overdue, ...today].find((r) => r.leadId && r.company);
     const focus: FocusLead | null = firstTask?.leadId && firstTask.company
       ? { id: firstTask.leadId, name: firstTask.company }
@@ -720,6 +757,7 @@ function TodayPageInner() {
     leadsQuery.isLoading,
     leadsQuery.isError,
     leadsQuery.data,
+    me.data?.id,
   ]);
 
   // Load saved layout from localStorage.
@@ -807,7 +845,7 @@ function TodayPageInner() {
       case "w-rotting":
         return (
           <Link
-            href="/pipeline?filter=rotting"
+            href="/pipeline?filter=rotting_stage"
             className={`block h-full cursor-pointer rounded-card ${C.focusRing}`}
           >
             <RottingCounter />

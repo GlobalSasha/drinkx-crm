@@ -11,6 +11,7 @@ import {
 } from "@/lib/hooks/use-notifications";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { notificationPath } from "@/lib/notification-path";
 import { relativeTime } from "@/lib/relative-time";
 import { useDesktopPermission } from "@/lib/desktop-notifications";
 import { PushSettings } from "./PushSettings";
@@ -98,13 +99,6 @@ function groupByDay(items: NotificationOut[]): NotifGroup[] {
     }
   }
   return groups;
-}
-
-/** Куда ведёт уведомление; `null` — никуда. Пуш выбирает так же
- *  (`app/notifications/push.py`). */
-function notificationPath(n: NotificationOut): string | null {
-  if (n.project_id) return `/projects/${n.project_id}`;
-  return n.lead_id ? `/leads/${n.lead_id}` : null;
 }
 
 export function NotificationsDrawer({ open, onClose }: Props) {

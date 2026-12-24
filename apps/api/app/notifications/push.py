@@ -51,7 +51,11 @@ def push_enabled() -> bool:
 
 def build_payload(n: Notification) -> dict[str, Any]:
     """What the service worker shows. Pure — unit-tested."""
-    url = f"/leads/{n.lead_id}" if n.lead_id else "/today"
+    url = "/today"
+    if n.lead_id:
+        url = f"/leads/{n.lead_id}"
+    elif n.kind == "leads_assigned":  # выдали сразу несколько лидов
+        url = "/pipeline"
     if n.project_id:
         url = f"/projects/{n.project_id}"
     return {

@@ -9,6 +9,7 @@ import { plural } from "@/lib/today-summary";
 import { ContactEditModal } from "./ContactEditModal";
 import { ContactAvatar, ContactLinks, contactSubtitle, needsCheck } from "./contact-view";
 import { Badge } from "@/components/ui/Badge";
+import { LoadError } from "@/components/ui/LoadError";
 import { Button } from "@/components/ui/Button";
 import {
   DropdownMenu,
@@ -24,7 +25,7 @@ interface Props {
 }
 
 export function ContactsTab({ lead, readOnly = false }: Props) {
-  const { data: contacts = [], isLoading } = useContacts(lead.id);
+  const { data: contacts = [], isLoading, isLoadingError, refetch } = useContacts(lead.id);
   const setPrimary = useSetPrimaryContact(lead.id);
   const verify = useVerifyContact(lead.id);
   const [editingContact, setEditingContact] = useState<ContactOut | null>(null);
@@ -43,6 +44,9 @@ export function ContactsTab({ lead, readOnly = false }: Props) {
         Загрузка контактов…
       </div>
     );
+  }
+  if (isLoadingError) {
+    return <LoadError text="Не удалось загрузить контакты." onRetry={refetch} />;
   }
 
   return (

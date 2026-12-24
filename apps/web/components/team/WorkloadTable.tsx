@@ -74,7 +74,6 @@ export function WorkloadTable() {
               <td className="px-3 py-3">
                 {m.stuck_count > 0 ? (
                   <Link
-                    // filter=rotting is a no-op until the pipeline gains a rotting quick-filter
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     href={`/pipeline?assigned_to=${m.user_id}&filter=rotting` as any}
                     className="font-semibold text-warning tabular-nums hover:underline"

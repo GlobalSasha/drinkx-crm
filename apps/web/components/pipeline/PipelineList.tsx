@@ -14,6 +14,8 @@ import { DuplicateChip, useDuplicateMark } from "./DuplicateMarks";
 interface Props {
   stages: Stage[];
   leads: LeadListItem[];
+  /** Этап из ссылки `/pipeline?stage=…`. */
+  initialStageId?: string | null;
 }
 
 type ViewMode = "urgent" | "stages";
@@ -36,9 +38,11 @@ const URGENCY_TEXT: Record<TaskUrgency, string> = {
  * Stage chips filter both. Each row: open the card, or call straight away.
  * PipelineHeader still renders above (search + «+ Лид»).
  */
-export function PipelineList({ stages, leads }: Props) {
+export function PipelineList({ stages, leads, initialStageId = null }: Props) {
   // `null` means «Все». Selecting a stage narrows either view to it.
-  const [filterStageId, setFilterStageId] = useState<string | null>(null);
+  const [chosenStageId, setFilterStageId] = useState<string | null>(initialStageId);
+  // Этапа нет в этой воронке — показываем все, а не пустой список.
+  const filterStageId = stages.some((s) => s.id === chosenStageId) ? chosenStageId : null;
   const [view, setView] = useState<ViewMode>("urgent");
   // One clock per data refresh, so labels and order agree within a render.
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ChevronDown, Globe, Link as LinkIcon } from "lucide-react";
-import Link from "next/link";
 import type { LeadOut } from "@/lib/types";
 import { useFeed } from "@/lib/hooks/use-feed";
 import { C } from "@/lib/design-system";
@@ -55,13 +54,7 @@ function SourceBody({ lead }: { lead: LeadOut }) {
         <LinkIcon size={14} className="mt-0.5 text-brand-muted shrink-0" />
         <div className="flex-1 min-w-0">
           {formId && formName ? (
-            <Link
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              href={`/leads-pool?form_id=${formId}` as any}
-              className={`${C.color.accent} hover:underline`}
-            >
-              {formName}
-            </Link>
+            <span className={C.color.text}>{formName}</span>
           ) : (
             <span className={C.color.muted}>Форма удалена</span>
           )}

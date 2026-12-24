@@ -1,7 +1,8 @@
 "use client";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Flame, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { PipelineHeader } from "@/components/pipeline/PipelineHeader";
 import { PipelineBoard } from "@/components/pipeline/PipelineBoard";
 import { PipelineList } from "@/components/pipeline/PipelineList";
@@ -25,6 +26,7 @@ import { useUsers } from "@/lib/hooks/use-users";
 import { activeUsers } from "@/lib/active-users";
 import { useDebouncedValue } from "@/lib/hooks/use-search";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
+import { matchesRotting, parseRottingFilter } from "@/lib/rotting";
 
 const SEARCH_DEBOUNCE_MS = 250;
 const NO_MARKS = {};
@@ -41,14 +43,13 @@ export default function PipelinePage() {
 }
 
 function PipelinePageInner() {
-  const { filters, selectedPipelineId } = usePipelineStore();
+  const { filters, selectedPipelineId, setSelectedPipeline } = usePipelineStore();
   const searchParams = useSearchParams();
   const stageParam = searchParams.get("stage");
-  // `filter` is read for forward compatibility (link sources expect
-  // values like `rotting` / `followup_overdue`) but currently has no
-  // matching action in usePipelineStore — applying it would require
-  // adding new store fields, which is out of scope for this change.
-  const filterParam = searchParams.get("filter");
+  // «Устаревает» на /today и «застряли» на /team ведут сюда с фильтром.
+  // Он живёт в адресе, поэтому «назад» из карточки его не теряет.
+  const rotting = parseRottingFilter(searchParams.get("filter"));
+  const pipelineParam = searchParams.get("pipeline");
   const meQuery = useMe();
   const pipelinesQuery = usePipelines();
 
@@ -73,9 +74,13 @@ function PipelinePageInner() {
   // same manager's board instead of resetting to «Мои».
   function changeOwnerScope(value: string) {
     setOwnerScope(value);
+    setParam("assigned_to", value);
+  }
+
+  function setParam(key: string, value: string) {
     const params = new URLSearchParams(searchParams.toString());
-    if (value) params.set("assigned_to", value);
-    else params.delete("assigned_to");
+    if (value) params.set(key, value);
+    else params.delete(key);
     const qs = params.toString();
     router.replace((qs ? `${pathname}?${qs}` : pathname) as never, {
       scroll: false,
@@ -94,6 +99,18 @@ function PipelinePageInner() {
     defaultPipelineId ??
     pipelines[0]?.id ??
     null;
+
+  // Ссылка на этап чужой для выбранной воронки: открываем ту, где этап есть.
+  // Параметр сразу убираем, чтобы потом воронку можно было переключить.
+  const workspaceId = meQuery.data?.workspace.id;
+  useEffect(() => {
+    if (!pipelineParam || !workspaceId || !pipelinesQuery.data) return;
+    if (pipelinesQuery.data.some((p) => p.id === pipelineParam)) {
+      setSelectedPipeline(workspaceId, pipelineParam);
+    }
+    setParam("pipeline", "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pipelineParam, workspaceId, pipelinesQuery.data]);
 
   const activePipeline = pipelines.find((p) => p.id === activePipelineId);
   // Stages come straight from the resolved Pipeline.stages now —
@@ -149,8 +166,13 @@ function PipelinePageInner() {
   // Проигранные с доски убраны — и в счётчиках фильтров их быть не должно,
   // иначе «Москва (12)» обещает карточки, которых на доске нет.
   const openLeads = useMemo(
-    () => rawLeads.filter((l) => !(l.stage_id && lostStageIds.has(l.stage_id))),
-    [rawLeads, lostStageIds],
+    () =>
+      rawLeads.filter(
+        (l) =>
+          !(l.stage_id && lostStageIds.has(l.stage_id)) &&
+          (!rotting || matchesRotting(l, rotting)),
+      ),
+    [rawLeads, lostStageIds, rotting],
   );
 
   const allLeads = useMemo(() => {
@@ -197,12 +219,7 @@ function PipelinePageInner() {
       block: "start",
       inline: "start",
     });
-    // `filterParam` has no matching action in usePipelineStore yet —
-    // intentionally a no-op so the param can be read once the store
-    // gains a quick-filter field. Referencing it keeps the dep array
-    // honest if that wiring lands without touching this effect.
-    void filterParam;
-  }, [isLoading, isError, stageParam, filterParam]);
+  }, [isLoading, isError, stageParam, activePipelineId]);
 
   return (
     <div className="flex flex-col h-screen bg-brand-bg overflow-hidden">
@@ -241,6 +258,19 @@ function PipelinePageInner() {
         </div>
       )}
 
+      {rotting && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 sm:px-6 py-2 bg-warning/10 border-b border-brand-border">
+          <p className="inline-flex items-center gap-2 type-caption text-brand-primary">
+            <Flame size={14} className="text-warning shrink-0" aria-hidden />
+            Показаны только лиды без движения
+            {pipelines.length > 1 && activePipeline && ` в воронке «${activePipeline.name}»`}
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setParam("filter", "")}>
+            Показать все
+          </Button>
+        </div>
+      )}
+
       {isLoading && (
         <div className="flex-1 flex items-center justify-center">
           <Loader2 size={24} className="animate-spin text-brand-muted" />
@@ -266,7 +296,7 @@ function PipelinePageInner() {
               scope per PRD §8.6, so the Kanban is replaced by a flat
               read-only grouped list below md. */}
           <div className="md:hidden flex flex-col flex-1 min-h-0">
-            <PipelineList stages={stages} leads={allLeads} />
+            <PipelineList stages={stages} leads={allLeads} initialStageId={stageParam} />
           </div>
           {/* Kanban — md+ only */}
           <div className="hidden md:flex flex-col flex-1 min-h-0">

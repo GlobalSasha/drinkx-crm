@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pin, Plus, X, Loader2 } from "lucide-react";
 import { C } from "@/lib/design-system";
+import { LoadError } from "@/components/ui/LoadError";
 import { LoadingState } from "@/components/ui/LoadingState";
 import {
   useReminders,
@@ -13,7 +14,7 @@ import {
 
 // Personal sticky-notes block for the Today screen. No lead, no due date.
 export function RemindersWidget() {
-  const { data: reminders = [], isLoading } = useReminders();
+  const { data: reminders = [], isLoading, isLoadingError, refetch } = useReminders();
   const create = useCreateReminder();
   const update = useUpdateReminder();
   const remove = useDeleteReminder();
@@ -125,6 +126,10 @@ export function RemindersWidget() {
           <LoadingState label="Загрузка…" />
         )}
 
+        {isLoadingError && (
+          <LoadError text="Не удалось загрузить напоминания." onRetry={refetch} />
+        )}
+
         {!isLoading &&
           reminders.map((r) => {
             const isEditing = editingId === r.id;
@@ -171,7 +176,7 @@ export function RemindersWidget() {
             );
           })}
 
-        {!isLoading && reminders.length === 0 && !adding && (
+        {!isLoading && !isLoadingError && reminders.length === 0 && !adding && (
           <button
             type="button"
             onClick={() => setAdding(true)}

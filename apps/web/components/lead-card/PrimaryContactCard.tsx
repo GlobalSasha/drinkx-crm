@@ -4,6 +4,7 @@ import { Plus, Users } from "lucide-react";
 import { useContacts } from "@/lib/hooks/use-contacts";
 import type { LeadOut } from "@/lib/types";
 import { C } from "@/lib/design-system";
+import { LoadError } from "@/components/ui/LoadError";
 import { ContactEditModal } from "./ContactEditModal";
 import { ContactAvatar, ContactLinks, contactSubtitle } from "./contact-view";
 
@@ -22,9 +23,17 @@ export function PrimaryContactCard({
   /** Участник лида: контакты видны, добавлять может только ответственный. */
   readOnly?: boolean;
 }) {
-  const { data: contacts = [], isLoading } = useContacts(lead.id);
+  const { data: contacts = [], isLoading, isLoadingError, refetch } = useContacts(lead.id);
   const [adding, setAdding] = useState(false);
   if (isLoading) return null;
+  if (isLoadingError) {
+    return (
+      <div className="rounded-card border border-brand-border bg-white p-4">
+        <p className="type-caption text-brand-muted">Основной контакт</p>
+        <LoadError text="Не удалось загрузить контакты." onRetry={refetch} />
+      </div>
+    );
+  }
 
   const addButton = readOnly ? null : (
     <button

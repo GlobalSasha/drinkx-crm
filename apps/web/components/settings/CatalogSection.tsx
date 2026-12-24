@@ -5,6 +5,7 @@
 // writes are gated server-side (admin/head) and hidden here for other roles.
 
 import { Button } from "@/components/ui/Button";
+import { LoadError } from "@/components/ui/LoadError";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useState } from "react";
 import { Loader2, Plus, Trash2, Sparkles } from "lucide-react";
@@ -16,8 +17,12 @@ import {
   useDeactivateProduct,
   useSeedStarterCatalog,
 } from "@/lib/hooks/use-products";
+import { parseAmount } from "@/lib/parse-amount";
 import { useMe } from "@/lib/hooks/use-me";
+import { useErrorToast } from "@/lib/store/error-toast";
 import { PRODUCT_CATEGORIES, type ProductOut } from "@/lib/types";
+
+const BAD_PRICE = "Цена не сохранена. Введите число, например 1200.";
 
 const CATEGORY_LABEL: Record<string, string> = {
   station: "Станция",
@@ -28,7 +33,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 export function CatalogSection() {
-  const { data: products = [], isLoading } = useProducts();
+  const { data: products = [], isLoading, isLoadingError, refetch } = useProducts();
   const me = useMe().data;
   const canEdit = me?.role === "admin" || me?.role === "head";
 
@@ -42,8 +47,13 @@ export function CatalogSection() {
   function addProduct() {
     const name = newName.trim();
     if (!name) return;
+    const price = newPrice.trim() === "" ? 0 : parseAmount(newPrice);
+    if (price === null) {
+      useErrorToast.getState().show(BAD_PRICE);
+      return;
+    }
     create.mutate(
-      { name, category: newCategory, unit_price: Number(newPrice) || 0 },
+      { name, category: newCategory, unit_price: price },
       {
         onSuccess: () => {
           setNewName("");
@@ -65,6 +75,8 @@ export function CatalogSection() {
 
       {isLoading ? (
         <LoadingState />
+      ) : isLoadingError ? (
+        <LoadError text="Не удалось загрузить каталог." onRetry={refetch} />
       ) : products.length === 0 ? (
         <div className="rounded-card border border-brand-border bg-white p-6 text-center">
           <p className="type-caption text-brand-muted mb-3">
@@ -152,7 +164,13 @@ function ProductRow({
     if (v && v !== product.name) update.mutate({ id: product.id, name: v });
   }
   function savePrice() {
-    const n = Number(price) || 0;
+    const n = price.trim() === "" ? 0 : parseAmount(price);
+    if (n === null) {
+      // Раньше «1 200» молча превращалось в ноль.
+      useErrorToast.getState().show(BAD_PRICE);
+      setPrice(String(product.unit_price ?? 0));
+      return;
+    }
     if (n !== Number(product.unit_price)) update.mutate({ id: product.id, unit_price: n });
   }
 

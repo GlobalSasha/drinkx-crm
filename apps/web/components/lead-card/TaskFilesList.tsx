@@ -13,6 +13,8 @@ import {
   useDownloadTaskFile,
   useTaskFiles,
 } from "@/lib/hooks/use-task-files";
+import { LoadError } from "@/components/ui/LoadError";
+import { openFileInNewTab } from "@/lib/open-file";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
 
 function kindIcon(kind: string | null) {
@@ -48,18 +50,16 @@ export function TaskFilesList({ leadId, taskId, q }: Props) {
   if (list.isLoading) {
     return <p className="type-caption text-brand-muted">Загрузка…</p>;
   }
+  if (list.isLoadingError) {
+    return <LoadError text="Не удалось загрузить файлы." onRetry={list.refetch} />;
+  }
   const files = list.data ?? [];
   if (files.length === 0) {
     return <p className="type-caption text-brand-muted italic">Файлов нет</p>;
   }
 
-  async function open(activityId: string) {
-    try {
-      const { url } = await download.mutateAsync(activityId);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      /* ошибку показывает общее окно ErrorToast */
-    }
+  function open(activityId: string) {
+    void openFileInNewTab(async () => (await download.mutateAsync(activityId)).url);
   }
 
   return (

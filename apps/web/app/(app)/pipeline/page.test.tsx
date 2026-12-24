@@ -5,7 +5,7 @@
  *  - поиск запрашивал все страницы на каждую букву;
  *  - счётчики в фильтрах считали и проигранные сделки, которых на доске нет.
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeadListItem } from "@/lib/types";
 
@@ -15,12 +15,14 @@ const h = vi.hoisted(() => ({
   allLeadsCalls: [] as Array<{ filters: Record<string, unknown>; options?: { enabled?: boolean } }>,
   leads: [] as LeadListItem[],
   headerLeads: [] as LeadListItem[][],
+  search: "",
+  replace: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: h.replace }),
   usePathname: () => "/pipeline",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(h.search),
 }));
 vi.mock("@/lib/hooks/use-me", () => ({ useMe: () => h.me }));
 vi.mock("@/lib/hooks/use-pipelines", () => ({ usePipelines: () => h.pipelines }));
@@ -47,7 +49,7 @@ vi.mock("@/components/pipeline/SprintModal", () => ({ SprintModal: () => null })
 vi.mock("@/lib/hooks/use-lead-duplicates", () => ({ useDuplicatePairs: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/use-projects", () => ({ useProjectMarks: () => ({ data: {} }) }));
 vi.mock("@/components/pipeline/CreateLeadModal", () => ({ CreateLeadModal: () => null }));
-vi.mock("@/components/pipeline/OwnerScopeDropdown", () => ({ OwnerScopeDropdown: () => null }));
+vi.mock("@/components/pipeline/OwnerScopeDropdown", () => ({ OwnerScopeDropdown: () => null, PARTICIPATING_SCOPE: "participating" }));
 
 import PipelinePage from "./page";
 import { usePipelineStore } from "@/lib/store/pipeline-store";
@@ -80,6 +82,8 @@ describe("/pipeline — запросы и счётчики", () => {
     h.allLeadsCalls.length = 0;
     h.headerLeads.length = 0;
     h.leads = [];
+    h.search = "";
+    h.replace.mockClear();
     usePipelineStore.setState((s) => ({ filters: { ...s.filters, q: "" } }));
   });
   afterEach(() => {
@@ -112,6 +116,30 @@ describe("/pipeline — запросы и счётчики", () => {
     h.leads = [lead("a", "s-open"), lead("b", "s-lost")];
     render(<PipelinePage />);
     expect(h.headerLeads.at(-1)!.map((l) => l.id)).toEqual(["a"]);
+  });
+
+  it("?filter=rotting оставляет только застрявших, «Показать все» снимает отбор", () => {
+    ready();
+    h.search = "assigned_to=u2&filter=rotting";
+    h.leads = [
+      { ...lead("stuck", "s-open"), is_rotting_stage: true },
+      { ...lead("ok", "s-open"), is_rotting_stage: false },
+    ];
+    render(<PipelinePage />);
+    expect(h.headerLeads.at(-1)!.map((l) => l.id)).toEqual(["stuck"]);
+    fireEvent.click(screen.getByRole("button", { name: "Показать все" }));
+    expect(h.replace).toHaveBeenCalledWith("/pipeline?assigned_to=u2", { scroll: false });
+  });
+
+  it("?pipeline открывает воронку этапа и убирается из адреса", () => {
+    ready();
+    h.me = { ...h.me, data: { id: "me", role: "manager", workspace: { id: "w", default_pipeline_id: "p1" } } };
+    h.pipelines = { ...h.pipelines, data: [PIPELINE, { id: "p2", stages: [] }] };
+    h.search = "stage=s9&pipeline=p2";
+    render(<PipelinePage />);
+    expect(h.allLeadsCalls.at(-1)!.filters.pipeline_id).toBe("p2");
+    expect(h.replace).toHaveBeenCalledWith("/pipeline?stage=s9", { scroll: false });
+    usePipelineStore.setState({ selectedPipelineId: null });
   });
 
   it("поиск уходит на сервер с задержкой, а не на каждую букву", () => {

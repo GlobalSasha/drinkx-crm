@@ -7,6 +7,7 @@ import { useCompanies } from "@/lib/hooks/use-companies";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { LoadError } from "@/components/ui/LoadError";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -86,7 +87,7 @@ export default function CompaniesPage() {
   const [segmentFilters, setSegmentFilters] = useState<string[]>([]);
   const router = useRouter();
 
-  const { data, isLoading } = useCompanies();
+  const { data, isLoading, isLoadingError, refetch } = useCompanies();
   const allRows: CompanyOut[] = (data?.items ?? []).filter((c) => !c.is_archived);
 
   // Build dropdown option lists + counts from the unfiltered pool, so the
@@ -229,6 +230,8 @@ export default function CompaniesPage() {
 
       {isLoading && rows.length === 0 ? (
         <LoadingState label="Загрузка…" />
+      ) : isLoadingError ? (
+        <LoadError text="Не удалось загрузить компании." onRetry={refetch} />
       ) : (
         <Card padding="none" className="overflow-hidden">
         <DataTable

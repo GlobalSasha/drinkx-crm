@@ -33,6 +33,10 @@ def test_payload_hides_email_subject_and_opens_the_lead():
     assert build_payload(lead)["body"] == '"Сайт" — Acme'
     assert build_payload(lead)["url"] == "/today"
 
+    many = Notification(id=uuid.uuid4(), kind="leads_assigned", title="Вам выдали 5 лидов",
+                        body="", lead_id=None)
+    assert build_payload(many)["url"] == "/pipeline"
+
 
 @pytest.mark.parametrize("endpoint", [
     "https://fcm.googleapis.com/fcm/send/abc",
