@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Руководство обязано совпадать с тем, что человек реально может сделать.
@@ -165,5 +165,27 @@ describe("Руководство — проекты", () => {
     expect(pageText()).toContain("Лиды на первом этапе воронки и с незавершённым проектом");
     expect(pageText()).toContain("нет ни открытой задачи, ни незавершённого проекта");
     expect(pageText()).toContain("не попадает в «Застряло», «Устаревает» и «Сделки без следующего шага»");
+  });
+});
+
+describe("Руководство — сводка «Главное за ноябрь и декабрь»", () => {
+  afterEach(() => {
+    meMock.mockReset();
+    document.body.innerHTML = "";
+  });
+
+  it.each(["manager", "head"] as const)("все ссылки ведут в раздел той же версии: %s", (role) => {
+    renderAs(role);
+    expect(pageText()).toContain("Главное за ноябрь и декабрь");
+    const card = screen.getByText("Главное за ноябрь и декабрь").closest(".rounded-card")!;
+    const ids = Array.from(card.querySelectorAll("a")).map((a) => a.getAttribute("href")!.slice(1));
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.filter((id) => !document.getElementById(id))).toEqual([]);
+  });
+
+  it("ссылка сразу раскрывает инструкцию", () => {
+    renderAs("manager");
+    fireEvent.click(screen.getByRole("link", { name: "Дубли в воронке" }));
+    expect(document.getElementById("duplicates")).toHaveAttribute("open");
   });
 });
