@@ -1,6 +1,7 @@
 "use client";
 import { X } from "lucide-react";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useAutomationRuns } from "@/lib/hooks/use-automations";
 import type { AutomationOut, AutomationRunOut } from "@/lib/types";
@@ -47,6 +48,8 @@ export function RunsDrawer({
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {runsQuery.isLoading ? (
             <LoadingState />
+          ) : runsQuery.isLoadingError ? (
+            <LoadError text="Не удалось загрузить историю запусков." onRetry={runsQuery.refetch} />
           ) : runs.length === 0 ? (
             <p className="text-sm text-brand-muted text-center py-12">
               Запусков пока не было.

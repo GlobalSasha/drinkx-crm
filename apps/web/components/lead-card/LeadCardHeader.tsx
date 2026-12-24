@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -412,16 +411,13 @@ export function LeadCardHeader({
           </span>
         )}
 
+        {/* Не ссылка: список по лендингу есть только в базе, а взятого в
+            работу лида там уже нет. */}
         {lead.source_form_id && lead.source_form_name && (
-          <Link
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            href={`/leads-pool?form_id=${lead.source_form_id}` as any}
-            className={`${CHIP} bg-brand-soft text-brand-accent-text hover:bg-brand-soft/80 transition-colors ${C.focusRing}`}
-            title="Открыть пул лидов этого лендинга"
-          >
+          <span className={`${CHIP} bg-brand-soft text-brand-accent-text`}>
             <Globe size={12} aria-hidden />
             Лендинг: {lead.source_form_name}
-          </Link>
+          </span>
         )}
         {lead.source?.startsWith("form:") && !lead.source_form_name && (
           <span

@@ -181,6 +181,15 @@ function ContactChip({
   copyText: string;
 }) {
   const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (err) {
+      showActionError("Не удалось скопировать", err);
+    }
+  }
   return (
     <span className="inline-flex items-center rounded-full bg-brand-bg border border-brand-border overflow-hidden">
       <a
@@ -196,9 +205,7 @@ function ContactChip({
         aria-label="Копировать"
         onClick={(e) => {
           e.stopPropagation();
-          void navigator.clipboard?.writeText(copyText);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
+          void copy();
         }}
         className="px-2 py-1 text-brand-muted hover:text-brand-accent border-l border-brand-border transition-colors"
       >

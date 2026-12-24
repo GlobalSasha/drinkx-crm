@@ -37,7 +37,7 @@ function lead(overrides: Partial<LeadOut>): LeadOut {
 
 function openAmount() {
   fireEvent.click(screen.getByText(/₽|Указать сумму/));
-  return screen.getByRole("spinbutton") as HTMLInputElement;
+  return screen.getByRole("textbox") as HTMLInputElement;
 }
 
 describe("LeadInfoBlock — сумма сделки", () => {
@@ -59,7 +59,7 @@ describe("LeadInfoBlock — сумма сделки", () => {
     await Promise.resolve();
     expect(mutateAsync).not.toHaveBeenCalled();
     // поле закрылось, сумма на месте
-    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText(/2\s400\s000/)).toBeTruthy();
   });
 
@@ -78,6 +78,24 @@ describe("LeadInfoBlock — сумма сделки", () => {
     await vi.waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({ deal_amount: 3100000 }),
     );
+  });
+
+  it("сумма с пробелами уходит числом, а не стирается", async () => {
+    render(<LeadInfoBlock lead={lead({})} />);
+    const input = openAmount();
+    fireEvent.change(input, { target: { value: "3 100 000" } });
+    fireEvent.blur(input);
+    await vi.waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ deal_amount: 3100000 }));
+  });
+
+  it.each(["-5", "три млн"])("«%s» — не сохраняем и говорим почему", async (value) => {
+    render(<LeadInfoBlock lead={lead({})} />);
+    const input = openAmount();
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Введите сумму числом");
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(input.value).toBe(value);
   });
 
   it("очищенное поле отправляет null — это осознанное удаление суммы", async () => {

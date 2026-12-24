@@ -39,6 +39,9 @@ export function InfoValueButton({
   );
 }
 
+/** Введено не то: сообщение для человека, поле остаётся открытым. */
+export class InputError extends Error {}
+
 /** Правка на месте: черновик, сохранение и ошибка рядом с полем. */
 export function useInlineEdit(saved: string, onSave?: (v: string | null) => Promise<unknown>) {
   const [editing, setEditing] = useState(false);
@@ -66,7 +69,11 @@ export function useInlineEdit(saved: string, onSave?: (v: string | null) => Prom
       setEditing(false);
     } catch (e) {
       // Не сохранилось — значение остаётся в поле, причина видна (BUG-50).
-      setError(apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."));
+      setError(
+        e instanceof InputError
+          ? e.message
+          : apiErrorDetail(e, "Не удалось сохранить. Попробуйте ещё раз."),
+      );
     } finally {
       setBusy(false);
     }

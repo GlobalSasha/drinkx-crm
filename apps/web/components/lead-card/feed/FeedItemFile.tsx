@@ -12,6 +12,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { useDownloadTaskFile } from "@/lib/hooks/use-task-files";
+import { openFileInNewTab } from "@/lib/open-file";
 import { InlineConfirm } from "@/components/ui/InlineConfirm";
 import type { FeedItemOut } from "@/lib/types";
 import { formatTimeShort } from "./_time";
@@ -70,13 +71,8 @@ export function FeedItemFile({ item, leadId }: Props) {
   const fileKind = item.file_kind ?? (payload.file_kind as string | undefined) ?? null;
   const caption = item.body ?? null;
 
-  async function open() {
-    try {
-      const { url } = await download.mutateAsync(item.id);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      /* ошибку показывает общее окно ErrorToast */
-    }
+  function open() {
+    void openFileInNewTab(async () => (await download.mutateAsync(item.id)).url);
   }
 
   return (

@@ -96,4 +96,14 @@ describe("PipelineList — «Мои лиды» на телефоне", () => {
     expect(screen.getByText("Просрочено на 3 дн.")).toBeInTheDocument();
     expect(screen.getByText("Проект · подготовка")).toBeInTheDocument();
   });
+
+  it("этап из ссылки открыт сразу; чужой этап — видны все", () => {
+    const leads = [lead("Первый", {}), lead("Второй", { stage_id: "s2" })];
+    const { unmount } = render(<PipelineList stages={stages} leads={leads} initialStageId="s2" />);
+    expect(screen.queryByText("Первый")).toBeNull();
+    expect(screen.getByText("Второй")).toBeTruthy();
+    unmount();
+    render(<PipelineList stages={stages} leads={leads} initialStageId="нет-такого" />);
+    expect(screen.getByText("Первый")).toBeTruthy();
+  });
 });

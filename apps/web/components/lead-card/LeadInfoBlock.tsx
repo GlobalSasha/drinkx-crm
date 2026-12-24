@@ -17,6 +17,7 @@ import {
   useRemoveParticipant,
 } from "@/lib/hooks/use-lead-participants";
 import { canManageLead } from "@/lib/lead-roles";
+import { parseAmount } from "@/lib/parse-amount";
 import { apiErrorDetail } from "@/lib/api-error";
 import { UserSelect } from "@/components/ui/UserSelect";
 import { Modal } from "@/components/ui/Modal";
@@ -33,7 +34,7 @@ import { Card } from "@/components/ui/Card";
 import { plural } from "@/lib/drive-files";
 import { PipelineMoveModal } from "@/components/lead-card/PipelineMoveModal";
 import { EnrichmentControl } from "./EnrichmentControl";
-import { INFO_INPUT, INFO_ROW, INFO_ROW_EDITABLE, InfoRow, InfoValueButton, InlineError, useInlineEdit } from "./InfoRow";
+import { INFO_INPUT, INFO_ROW, INFO_ROW_EDITABLE, InfoRow, InputError, InfoValueButton, InlineError, useInlineEdit } from "./InfoRow";
 import { equipmentNames } from "./DealItemsEditor";
 import { brandOfItems, DealItemsRow, dealItemsOf, itemsHaveAmounts } from "./DealItemsRow";
 
@@ -140,8 +141,8 @@ export function LeadInfoBlock({ lead, readOnly = false, onPipelineMoved }: Props
     // Не число — не сохраняем вовсе. Раньше сюда попадала отформатированная
     // строка «2 400 000 ₽», Number() давал NaN, а JSON превращал его в null:
     // сумма сделки стиралась от одного щелчка по полю (BUG-12).
-    const num = Number(v.replace(/\s+/g, "").replace(",", "."));
-    if (!Number.isFinite(num) || num < 0) return;
+    const num = parseAmount(v);
+    if (num === null) throw new InputError("Введите сумму числом, например 2 400 000.");
     return updateDeal.mutateAsync({ deal_amount: num });
   };
 
@@ -404,10 +405,11 @@ function AmountField({
       {edit.editing ? (
         <input
           {...edit.field}
-          type="number"
-          min={0}
-          step="1"
-          placeholder="2400000"
+          // Не type="number": Safari и Firefox отдают из него пустую строку,
+          // если набрать «2 400 000», и сумма стиралась.
+          type="text"
+          inputMode="decimal"
+          placeholder="2 400 000"
           aria-label={label}
           className={`${INFO_INPUT} mt-1`}
         />

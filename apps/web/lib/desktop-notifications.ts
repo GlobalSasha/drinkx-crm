@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api-client";
 import type { NotificationListOut, NotificationOut } from "@/lib/types";
+import { notificationPath } from "@/lib/notification-path";
 import { PUSH_CHANGE_EVENT, PUSH_ON_KEY, pushFlagOn } from "@/lib/push";
 
 /** Kinds worth a system pop-up: a new lead and a new inbound email. */
@@ -114,7 +115,9 @@ export function useDesktopNotifications(): void {
         const popup = new Notification(n.title, { body: n.body, tag: n.id });
         popup.onclick = () => {
           window.focus();
-          if (n.lead_id) router.push(`/leads/${n.lead_id}`);
+          const path = notificationPath(n);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          if (path) router.push(path as any);
           popup.close();
         };
       } catch {
