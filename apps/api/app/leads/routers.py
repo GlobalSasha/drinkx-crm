@@ -406,14 +406,17 @@ async def lead_forecast(
 
 @router.get("/trash", response_model=LeadListOut)
 async def list_trash(
+    q: str | None = Query(None, max_length=200),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
     user: Annotated[User, Depends(current_user)] = ...,
 ) -> LeadListOut:
     """Soft-deleted leads only — the Trash view. Declared before
-    `/{lead_id}` so the literal path wins."""
+    `/{lead_id}` so the literal path wins. Admin/head see every deleted
+    lead, a manager only their own — the same people `restore` lets in."""
     filters = dict(
+        q=q,
         page=page,
         page_size=page_size,
         assigned_to=None if user.role in ("admin", "head") else user.id,
