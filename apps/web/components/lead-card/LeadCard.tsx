@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Loader2, AlertTriangle } from "lucide-react";
@@ -35,6 +35,7 @@ import { MobileActionBar } from "./MobileActionBar";
 import { CallOutcomeSheet } from "./CallOutcomeSheet";
 import { OUTCOME_PREFILL, takePendingCall, type CallOutcome } from "@/lib/call-outcome";
 import { useFeed } from "@/lib/hooks/use-feed";
+import { useContacts } from "@/lib/hooks/use-contacts";
 import { useLeadTasks } from "@/lib/hooks/use-lead-tasks";
 import { useLeaveGuard } from "@/lib/hooks/use-leave-guard";
 import { useLeadProjects } from "@/lib/hooks/use-projects";
@@ -168,6 +169,20 @@ function EditableLeadCard({ leadId }: Props) {
     ? drive.data.enabled
     : activeTab === "documents";
   const tabs = TABS.filter((t) => t.key !== "documents" || showDocuments);
+  // Оба запроса карточка делает и так — лишних обращений к серверу нет.
+  const { data: contacts } = useContacts(leadId);
+  const tabCounts: Partial<Record<TabKey, number>> = {
+    tasks: leadTasks.counts?.open,
+    contacts: contacts?.length,
+  };
+  // На телефоне строка разделов листается: активный раздел держим на виду.
+  const tabListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = tabListRef.current;
+    const active = list?.querySelector<HTMLElement>('[data-state="active"]');
+    if (!list || !active) return;
+    list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+  }, [activeTab]);
   const driveOff = drive.data?.enabled === false;
   useEffect(() => {
     if (driveOff && activeTab === "documents") setActiveTab("activity");
@@ -401,25 +416,18 @@ function EditableLeadCard({ leadId }: Props) {
 
           {/* Right column — tab switcher + the active tab's content */}
           <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-            <div className="sm:hidden">
-              <label className="sr-only" htmlFor="lead-tab-select">Раздел</label>
-              <select
-                id="lead-tab-select"
-                value={activeTab}
-                onChange={(e) => setActiveTab(e.target.value as TabKey)}
-                className={`w-full px-4 py-2.5 type-label bg-white border border-brand-border rounded-full outline-none focus:border-brand-accent transition-colors ${C.color.text}`}
-              >
-                {tabs.map((tab) => (
-                  <option key={tab.key} value={tab.key}>{tab.label}</option>
-                ))}
-              </select>
-            </div>
-            <TabsList className="hidden sm:flex">
-              {tabs.map((tab) => (
-                <TabsTrigger key={tab.key} value={tab.key}>
-                  {tab.label}
-                </TabsTrigger>
-              ))}
+            <TabsList ref={tabListRef} aria-label="Разделы карточки">
+              {tabs.map((tab) => {
+                const count = tabCounts[tab.key];
+                return (
+                  <TabsTrigger key={tab.key} value={tab.key}>
+                    {tab.label}
+                    {!!count && (
+                      <span className="ml-1.5 type-caption tabular-nums text-brand-muted">{count}</span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
             </TabsList>
           </div>
 

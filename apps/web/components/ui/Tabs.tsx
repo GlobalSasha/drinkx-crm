@@ -7,8 +7,8 @@ import { cn } from "@/lib/cn";
 /**
  * Tabs primitive — Radix-backed for ARIA + keyboard nav (Tab, arrows,
  * Home/End come for free). Visual matches the existing hand-rolled
- * LeadCard tab strip: pill-padded triggers with an orange bottom-border
- * indicator on the active tab.
+ * LeadCard tab strip: text aligned with the content edge, orange underline as
+ * wide as the label. Не влезло по ширине — строка листается вбок.
  *
  *   <Tabs value={tab} onValueChange={setTab}>
  *     <TabsList>
@@ -28,7 +28,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "flex gap-0 border-b border-brand-border -mb-px overflow-x-auto",
+      "flex gap-6 border-b border-brand-border -mb-px overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
       className,
     )}
     {...props}
@@ -43,10 +43,10 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "px-4 py-2.5 type-body font-medium border-b-2 transition-colors duration-200 whitespace-nowrap",
-      "border-transparent text-brand-muted",
-      "data-[state=active]:border-brand-accent data-[state=active]:text-brand-accent-text",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-1 rounded-sm",
+      "shrink-0 py-2.5 coarse:min-h-11 type-body font-medium border-b-2 transition-colors duration-200 whitespace-nowrap",
+      "border-transparent text-brand-muted hover:text-brand-primary",
+      "data-[state=active]:border-brand-accent data-[state=active]:text-brand-primary data-[state=active]:font-semibold",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-accent",
       "disabled:opacity-40 disabled:pointer-events-none",
       className,
     )}
