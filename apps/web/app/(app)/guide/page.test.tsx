@@ -189,3 +189,18 @@ describe("Руководство — сводка «Главное за нояб
     expect(document.getElementById("duplicates")).toHaveAttribute("open");
   });
 });
+
+describe("Руководство — корзина лидов", () => {
+  afterEach(() => {
+    meMock.mockReset();
+    document.body.innerHTML = "";
+  });
+
+  it.each(["manager", "head"] as const)("%s: написано, как вернуть лид, ссылка из «Что нового» ведёт туда", (role) => {
+    renderAs(role);
+    expect(document.getElementById("trash")?.textContent).toContain("«Настройки» → «Корзина»");
+    expect(document.querySelector('a[href="#trash"]')).toBeTruthy();
+    expect(pageText()).not.toContain("Открыть корзину в CRM пока нельзя");
+    expect(pageText()).not.toContain("вернуть может администратор");
+  });
+});

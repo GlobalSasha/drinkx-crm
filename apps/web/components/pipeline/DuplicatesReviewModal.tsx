@@ -225,7 +225,7 @@ export function DuplicatesReviewModal({ pairs: allPairs, me, onClose }: Props) {
                   ) : (
                     <>
                       «{other.company_name}» уйдёт в корзину вместе со своей историей. Вернуть
-                      можно из корзины.
+                      можно в разделе «Настройки» → «Корзина».
                     </>
                   )}
                 </p>
