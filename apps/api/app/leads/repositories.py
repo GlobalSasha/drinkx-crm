@@ -660,16 +660,21 @@ async def list_trash(
     page: int = 1,
     page_size: int = 50,
     assigned_to: uuid.UUID | None = None,
+    q: str | None = None,
 ) -> tuple[list[Lead], int]:
     """Return (rows, total) of soft-deleted leads only, most recently
     deleted first. `assigned_to` narrows the view to one owner — a manager
-    only sees his own deleted leads."""
+    only sees his own deleted leads. `q` matches like the lead base search."""
+    from app.leads.selection import _text_condition
+
     base = select(Lead).where(
         Lead.workspace_id == workspace_id,
         Lead.deleted_at.isnot(None),
     )
     if assigned_to is not None:
         base = base.where(Lead.assigned_to == assigned_to)
+    if q and q.strip():
+        base = base.where(_text_condition(q.strip()))
 
     count_result = await db.execute(select(func.count()).select_from(base.subquery()))
     total: int = count_result.scalar_one()
@@ -683,7 +688,7 @@ async def list_trash(
         )
         .outerjoin(Contact, Contact.id == Lead.primary_contact_id)
         .options(defer(Lead.ai_data), defer(Lead.agent_state))
-        .order_by(Lead.deleted_at.desc())
+        .order_by(Lead.deleted_at.desc(), Lead.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

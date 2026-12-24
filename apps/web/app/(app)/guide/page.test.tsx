@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Руководство обязано совпадать с тем, что человек реально может сделать.
@@ -187,5 +187,22 @@ describe("Руководство — сводка «Главное за нояб
     renderAs("manager");
     fireEvent.click(screen.getByRole("link", { name: "Дубли в воронке" }));
     expect(document.getElementById("duplicates")).toHaveAttribute("open");
+  });
+});
+
+describe("Руководство — корзина лидов", () => {
+  afterEach(() => {
+    meMock.mockReset();
+    window.history.replaceState(null, "", "/");
+    document.body.innerHTML = "";
+  });
+
+  it.each(["manager", "head"] as const)("%s: написано, как вернуть лид, ссылка из «Что нового» раскрывает инструкцию", async (role) => {
+    renderAs(role);
+    expect(document.getElementById("trash")?.textContent).toContain("«Настройки» → «Корзина»");
+    fireEvent.click(document.querySelector('a[href="#trash"]')!);
+    await waitFor(() => expect(document.getElementById("trash")).toHaveAttribute("open"));
+    expect(pageText()).not.toContain("Открыть корзину в CRM пока нельзя");
+    expect(pageText()).not.toContain("вернуть может администратор");
   });
 });

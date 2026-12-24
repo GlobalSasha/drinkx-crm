@@ -25,6 +25,7 @@ import {
   Settings as SettingsIcon,
   Sparkles,
   Split,
+  Trash2,
   UploadCloud,
   User,
   Users,
@@ -39,6 +40,7 @@ import { ChannelsSection } from "@/components/settings/ChannelsSection";
 import { CostsSection } from "@/components/settings/CostsSection";
 import { CustomFieldsSection } from "@/components/settings/CustomFieldsSection";
 import { LeadSourcesSection } from "@/components/settings/LeadSourcesSection";
+import { LeadTrashSection } from "@/components/settings/LeadTrashSection";
 import { PipelinesSection } from "@/components/settings/PipelinesSection";
 import { TeamSection } from "@/components/settings/TeamSection";
 import { TemplatesSection } from "@/components/settings/TemplatesSection";
@@ -55,6 +57,7 @@ type SectionKey =
   | "catalog"
   | "appearance"
   | "base_update"
+  | "trash"
   | "notifications"
   | "api";
 
@@ -78,6 +81,7 @@ const SECTIONS: SectionDef[] = [
   { key: "catalog",       label: "Каталог КП",   icon: <Package size={15} />,  ready: true  },
   { key: "appearance",    label: "Внешний вид",  icon: <Paintbrush size={15} />, ready: true },
   { key: "base_update",   label: "Обновление базы", icon: <UploadCloud size={15} />, ready: true },
+  { key: "trash",         label: "Корзина",      icon: <Trash2 size={15} />,   ready: true  },
   { key: "notifications", label: "Уведомления",  icon: <BellRing size={15} />, ready: false },
   { key: "api",           label: "API",          icon: <KeyRound size={15} />, ready: false },
 ];
@@ -218,6 +222,7 @@ function SettingsPageInner() {
           {active === "catalog" && <CatalogSection />}
           {active === "appearance" && <AppearanceSection />}
           {active === "base_update" && <BaseUpdateSection />}
+          {active === "trash" && <LeadTrashSection />}
           {active !== "pipelines" &&
             active !== "team" &&
             active !== "channels" &&
@@ -228,7 +233,8 @@ function SettingsPageInner() {
             active !== "lead_sources" &&
             active !== "catalog" &&
             active !== "appearance" &&
-            active !== "base_update" && (
+            active !== "base_update" &&
+            active !== "trash" && (
               <div className="bg-brand-bg/60 border border-brand-border rounded-card px-6 py-12 text-center">
                 <p className="text-sm text-brand-muted">Эта секция появится позже.</p>
               </div>

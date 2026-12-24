@@ -14,8 +14,8 @@ interface Props {
 }
 
 /**
- * One-click confirm. Delete is a soft delete (Trash, restorable by an
- * admin), so typing the company name was friction without protection.
+ * One-click confirm. Delete is a soft delete (Trash, restorable in
+ * «Настройки → Корзина»), so typing the company name was friction without protection.
  * On success, navigates back to /pipeline — the lead row is gone.
  */
 export function DeleteConfirmModal({ leadId, companyName, onClose }: Props) {
@@ -51,7 +51,7 @@ export function DeleteConfirmModal({ leadId, companyName, onClose }: Props) {
             <p className={`type-caption ${C.color.muted} mt-1`}>
               «{companyName}» пропадёт из воронки и поиска вместе с
               контактами и задачами. Если удалили по ошибке, лид можно
-              вернуть — напишите администратору.
+              вернуть: «Настройки» → «Корзина».
             </p>
           </div>
         </div>
