@@ -58,6 +58,7 @@ export function useUpdateForm() {
 export function useDeleteForm() {
   const qc = useQueryClient();
   return useMutation<WebFormOut, ApiError, string>({
+    meta: { errorMessage: "Не удалось удалить форму" },
     mutationFn: (id) => api.delete<WebFormOut>(`/api/forms/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["forms"] });
@@ -73,6 +74,7 @@ export function useToggleFormActive() {
     ApiError,
     { id: string; is_active: boolean }
   >({
+    meta: { errorMessage: "Не удалось включить или выключить форму" },
     mutationFn: ({ id, is_active }) =>
       api.patch<WebFormOut>(`/api/forms/${id}`, { is_active }),
     onMutate: async ({ id, is_active }) => {
@@ -103,6 +105,7 @@ export function useToggleFormActive() {
 export function useRotateFormKey() {
   const qc = useQueryClient();
   return useMutation<WebFormOut, ApiError, string>({
+    meta: { errorMessage: "Не удалось сменить ключ формы" },
     mutationFn: (id) => api.post<WebFormOut>(`/api/forms/${id}/rotate-key`),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["forms"] });

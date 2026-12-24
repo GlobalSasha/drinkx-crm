@@ -53,6 +53,7 @@ export function usePipelines() {
 export function useSetDefaultPipeline() {
   const qc = useQueryClient();
   return useMutation<Pipeline, ApiError, string>({
+    meta: { errorMessage: "Не удалось сменить основную воронку" },
     mutationFn: (pipelineId) =>
       api.post<Pipeline>(`/pipelines/${pipelineId}/set-default`),
     onSuccess: () => {

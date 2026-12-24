@@ -1,18 +1,13 @@
 "use client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
+import { ErrorToast } from "@/components/ui/ErrorToast";
+import { createQueryClient } from "@/lib/query-client";
 import { initSentry } from "@/lib/sentry";
 import { captureClientException } from "@/lib/sentry-capture";
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 30_000, refetchOnWindowFocus: false },
-        },
-      })
-  );
+  const [client] = useState(createQueryClient);
   // Browser-only Sentry init guard — no-ops when DSN unset (current
   // production state). See apps/web/lib/sentry.ts for the lazy-require
   // logic that engages once @sentry/nextjs is pinned.
@@ -40,5 +35,10 @@ export function Providers({ children }: { children: ReactNode }) {
       window.removeEventListener("unhandledrejection", onRejection);
     };
   }, []);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      {children}
+      <ErrorToast />
+    </QueryClientProvider>
+  );
 }

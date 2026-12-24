@@ -114,6 +114,7 @@ export function useArchiveLeadTask(leadId: string) {
 export function useRestoreLeadTask(leadId: string) {
   const resetTaskCache = useTaskCacheReset();
   return useMutation<ActivityOut, ApiError, string>({
+    meta: { errorMessage: "Не удалось вернуть задачу из архива" },
     mutationFn: (activityId) =>
       api.post<ActivityOut>(`/leads/${leadId}/activities/${activityId}/restore`),
     onSuccess: () => resetTaskCache(leadId),

@@ -63,6 +63,7 @@ export function useScoreBreakdown(leadId: string, enabled: boolean) {
 export function useUpdateScoreDetails(leadId: string) {
   const qc = useQueryClient();
   return useMutation<LeadOut, ApiError, Record<string, number>>({
+    meta: { errorMessage: "Не удалось сохранить оценку" },
     mutationFn: (score_details) =>
       api.patch<LeadOut>(`/leads/${leadId}/score-details`, { score_details }),
     onSuccess: (lead) => {

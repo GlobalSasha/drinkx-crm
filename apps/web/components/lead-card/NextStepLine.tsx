@@ -12,6 +12,7 @@ import { AlertCircle, ArrowRight, ChevronDown, Plus, Square } from "lucide-react
 
 import { useCompleteLeadTask, useLeadTasks } from "@/lib/hooks/use-lead-tasks";
 import { C } from "@/lib/design-system";
+import { showActionError } from "@/lib/store/error-toast";
 
 interface Props {
   leadId: string;
@@ -144,7 +145,11 @@ export function NextStepLine({ leadId, ownerId, onPlanTask, quiet = false }: Pro
               <li key={t.id} className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => complete.mutate(t.id)}
+                  onClick={() =>
+                    complete.mutate(t.id, {
+                      onError: (err) => showActionError("Не удалось закрыть задачу", err),
+                    })
+                  }
                   disabled={complete.isPending}
                   aria-label={`Отметить выполненной: ${t.text}`}
                   className={`shrink-0 -ml-3 p-3 text-brand-muted hover:text-brand-accent transition-colors disabled:opacity-40 rounded-md ${C.focusRing}`}

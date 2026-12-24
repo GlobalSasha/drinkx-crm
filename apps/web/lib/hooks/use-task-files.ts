@@ -39,6 +39,7 @@ export function useUploadTaskFile(leadId: string, taskId: string) {
 export function useUploadLeadFile(leadId: string) {
   const qc = useQueryClient();
   return useMutation<TaskFileOut, Error, { file: File; caption?: string }>({
+    meta: { errorMessage: "Не удалось загрузить файл" },
     mutationFn: async ({ file, caption }) => {
       const form = new FormData();
       form.append("file", file);
@@ -54,6 +55,7 @@ export function useUploadLeadFile(leadId: string) {
 /** Fetch a 5-minute signed URL for an existing file Activity. */
 export function useDownloadTaskFile() {
   return useMutation<SignedDownloadOut, Error, string>({
+    meta: { errorMessage: "Не удалось открыть файл" },
     mutationFn: (activityId) => api.get<SignedDownloadOut>(`/activities/${activityId}/download`),
   });
 }
@@ -62,6 +64,7 @@ export function useDownloadTaskFile() {
 export function useDeleteTaskFile(leadId: string, taskId: string) {
   const qc = useQueryClient();
   return useMutation<void, Error, string>({
+    meta: { errorMessage: "Не удалось удалить файл" },
     mutationFn: (activityId) => api.delete<void>(`/activities/${activityId}/file`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["task-files", leadId, taskId] });

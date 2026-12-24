@@ -15,6 +15,7 @@ import { relativeTime } from "@/lib/relative-time";
 import { useDesktopPermission } from "@/lib/desktop-notifications";
 import { PushSettings } from "./PushSettings";
 import type { NotificationOut } from "@/lib/types";
+import { showActionError } from "@/lib/store/error-toast";
 
 const KIND_LABEL: Record<string, string> = {
   lead_transferred: "Передача",
@@ -383,7 +384,12 @@ export function NotificationsDrawer({ open, onClose }: Props) {
                       {isUnread && (
                         <button
                           type="button"
-                          onClick={() => markRead(n.id)}
+                          onClick={() =>
+                            markRead(n.id, {
+                              onError: (err) =>
+                                showActionError("Не удалось отметить уведомление прочитанным", err),
+                            })
+                          }
                           className="p-2 rounded-md text-brand-muted hover:bg-success/10 hover:text-success transition-colors"
                           aria-label="Прочитано"
                           title="Отметить прочитанным"

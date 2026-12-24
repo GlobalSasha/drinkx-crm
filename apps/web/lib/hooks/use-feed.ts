@@ -134,6 +134,7 @@ export interface CreateActivityIn {
 export function useCreateActivity(leadId: string) {
   const qc = useQueryClient();
   return useMutation<FeedItemOut, ApiError, CreateActivityIn>({
+    meta: { errorMessage: "Не удалось сохранить запись" },
     mutationFn: (body) =>
       api.post<FeedItemOut>(`/leads/${leadId}/activities`, body),
     onSuccess: (_item, body) => {
@@ -160,6 +161,7 @@ export function useUpdateComment(leadId: string) {
     ApiError,
     { activityId: string; body: string }
   >({
+    meta: { errorMessage: "Не удалось сохранить комментарий" },
     mutationFn: ({ activityId, body }) =>
       api.patch<FeedItemOut>(
         `/leads/${leadId}/activities/${activityId}/comment`,

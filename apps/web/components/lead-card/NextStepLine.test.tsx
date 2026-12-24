@@ -10,6 +10,7 @@ vi.mock("@/lib/hooks/use-lead-tasks", () => ({
 
 import { NextStepLine, describeDue } from "./NextStepLine";
 import type { MyTaskOut } from "@/lib/types";
+import { useErrorToast } from "@/lib/store/error-toast";
 
 function task(over: Partial<MyTaskOut> = {}): MyTaskOut {
   return {
@@ -88,7 +89,9 @@ describe("NextStepLine", () => {
     expect(screen.getByText("Позвонить")).toBeInTheDocument();
     expect(screen.getByText("Опрос")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Отметить выполненной: Опрос" }));
-    expect(completeMock).toHaveBeenCalledWith("t3");
+    expect(completeMock).toHaveBeenCalledWith("t3", expect.anything());
+    completeMock.mock.calls[0]![1].onError(new Error("500"));
+    expect(useErrorToast.getState().message).toBe("Не удалось закрыть задачу. Попробуйте ещё раз.");
   });
 
   it("не пишет «ещё», если задача одна", () => {

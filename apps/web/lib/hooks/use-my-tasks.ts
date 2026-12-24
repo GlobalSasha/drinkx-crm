@@ -38,6 +38,7 @@ export function useMyTasks() {
 export function useCompleteMyTask() {
   const resetTaskCache = useTaskCacheReset();
   return useMutation<unknown, ApiError, { leadId: string | null; taskId: string }>({
+    meta: { errorMessage: "Не удалось закрыть задачу" },
     mutationFn: ({ taskId }) => api.post(`/tasks/${taskId}/complete`),
     onSuccess: (_data, { leadId }) => resetTaskCache(leadId),
   });

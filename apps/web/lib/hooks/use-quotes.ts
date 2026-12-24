@@ -44,6 +44,7 @@ export function useCreateQuote(leadId: string) {
 export function useUpdateQuote(leadId: string, quoteId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось сохранить КП" },
     mutationFn: (body: QuoteUpdate) =>
       api.patch<QuoteOut>(`/api/quotes/${quoteId}`, body),
     onSuccess: (data) => {
@@ -56,6 +57,7 @@ export function useUpdateQuote(leadId: string, quoteId: string) {
 export function useSetQuoteStatus(leadId: string, quoteId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось сменить статус КП" },
     mutationFn: (status: QuoteStatus) =>
       api.post<QuoteOut>(`/api/quotes/${quoteId}/status`, { status }),
     onSuccess: (data) => {
@@ -68,6 +70,7 @@ export function useSetQuoteStatus(leadId: string, quoteId: string) {
 export function useDeleteQuote(leadId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось удалить КП" },
     mutationFn: (quoteId: string) => api.delete(`/api/quotes/${quoteId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: listKey(leadId) }),
   });
@@ -76,6 +79,7 @@ export function useDeleteQuote(leadId: string) {
 export function useApplyToDeal(leadId: string, quoteId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Не удалось перенести итог КП в сделку" },
     mutationFn: () =>
       api.post<QuoteOut>(`/api/quotes/${quoteId}/apply-to-deal`, {}),
     onSuccess: (data) => {

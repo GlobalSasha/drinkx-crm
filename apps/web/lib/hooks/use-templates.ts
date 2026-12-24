@@ -47,6 +47,7 @@ export function useUpdateTemplate(id: string) {
 export function useDeleteTemplate() {
   const qc = useQueryClient();
   return useMutation<void, ApiError, string>({
+    meta: { errorMessage: "Не удалось удалить шаблон" },
     mutationFn: (id) => api.delete<void>(`/templates/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });
