@@ -99,6 +99,8 @@ function EditableLeadCard({ leadId }: Props) {
     ? (tabParam as TabKey)
     : "activity";
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
+  const headerRef = useRef<HTMLElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [gateTarget, setGateTarget] = useState<Stage | null>(null);
   const [lostStage, setLostStage] = useState<Stage | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -238,6 +240,20 @@ function EditableLeadCard({ leadId }: Props) {
     if (isSuccess && data.length === 0) setProjectDialog((open) => open ?? "offer");
   }
 
+  /** Кнопки левой колонки стоят ниже начала вкладок: без прокрутки вкладка
+   *  открывается за верхним краем экрана, и нажатие кажется неработающим. */
+  function openTabFromLeft(tab: TabKey) {
+    setActiveTab(tab);
+    const header = headerRef.current;
+    const tabs = tabsRef.current;
+    if (!header || !tabs) return;
+    // Высота закреплённой шапки разная: длинное название занимает две строки.
+    // На телефоне шапка не закреплена — там отступ задаёт класс scroll-mt-20.
+    tabs.style.scrollMarginTop =
+      getComputedStyle(header).position === "sticky" ? `${header.offsetHeight + 16}px` : "";
+    tabs.scrollIntoView({ block: "start" });
+  }
+
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
@@ -329,7 +345,7 @@ function EditableLeadCard({ leadId }: Props) {
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabKey)}>
       {/* Sticky header — 2 rows per spec. Sticky on md+ only: on a phone it
           is ~half the screen and would leave no room above the keyboard. */}
-      <header className="md:sticky md:top-0 z-20 bg-white border-b border-brand-border">
+      <header ref={headerRef} className="md:sticky md:top-0 z-20 bg-white border-b border-brand-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4">
           <LeadCardHeader
             lead={lead}
@@ -408,14 +424,14 @@ function EditableLeadCard({ leadId }: Props) {
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <LeadLeftColumn
               lead={lead}
-              onOpenTab={(t) => setActiveTab(t as TabKey)}
+              onOpenTab={(t) => openTabFromLeft(t as TabKey)}
               readOnly={!canManage}
               onPipelineMoved={(stage) => void offerProject(stage)}
             />
           </div>
 
           {/* Right column — tab switcher + the active tab's content */}
-          <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <div ref={tabsRef} className="min-w-0 scroll-mt-20 lg:col-start-2 lg:row-start-1">
             <TabsList ref={tabListRef} aria-label="Разделы карточки">
               {tabs.map((tab) => {
                 const count = tabCounts[tab.key];
