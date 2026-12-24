@@ -2,7 +2,9 @@
 // «Сводка за 5 дней» on the head/admin /today: what clients said in manager
 // comments, retold by the AI worker overnight, and the leads that came in.
 // The CRM keeps a line only if it names leads with comments in the period, so
-// every line opens the lead it is about. New leads come from the base, no AI.
+// every line opens the lead it is about. Lines carry the date of the last
+// comment, freshest first; «новое» = commented since the previous digest. New
+// leads come from the base, no AI.
 // Data: GET /company/digest.
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -14,6 +16,7 @@ import {
   TrendingUp,
   UserPlus,
 } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { C } from "@/lib/design-system";
 import { plural } from "@/lib/today-summary";
@@ -146,7 +149,19 @@ function DigestLine({ item }: { item: DigestItem }) {
         <span className="type-body font-medium text-brand-primary group-hover:text-brand-accent-text">
           {client}
         </span>
-        <span className="type-body text-brand-primary">{text}</span>
+        <span className="type-body text-brand-primary">
+          {item.last_comment_at && (
+            <>
+              <span className="text-brand-muted tabular-nums">{shortDate(item.last_comment_at)} ·</span>{" "}
+            </>
+          )}
+          {text}
+          {item.is_new && (
+            <Badge variant="accent" className="ml-2">
+              новое
+            </Badge>
+          )}
+        </span>
         <ChevronRight
           size={16}
           className="hidden sm:block self-center text-brand-muted group-hover:text-brand-accent-text"

@@ -59,6 +59,24 @@ describe("DigestCard", () => {
     expect(screen.queryByText(/не обновлялась/)).not.toBeInTheDocument();
   });
 
+  it("dates each line and marks only the ones commented since the previous digest", () => {
+    const leads = [{ id: "l1", company_name: "А" }];
+    const items = [
+      { client: "Свежий", text: "ждёт счёт", leads, last_comment_at: "2026-11-27T10:00:00Z", is_new: true },
+      { client: "Старый", text: "думает", leads, last_comment_at: "2026-11-24T10:00:00Z", is_new: false },
+    ];
+    query.current.data = {
+      digest: { ...digest, sections: [{ key: "progress", title: "Продвинулись", items }] },
+      stale: false,
+      new_leads_from: "2026-11-23T00:00:00Z",
+      new_leads: [],
+    };
+    render(<DigestCard />);
+    expect(screen.getByRole("link", { name: /Свежий.*27\.11 · ждёт счёт.*новое/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Старый.*24\.11 · думает/ })).toBeInTheDocument();
+    expect(screen.getAllByText("новое")).toHaveLength(1);
+  });
+
   it("lists new leads, eight first, and expands to all", () => {
     render(<DigestCard />);
     expect(screen.getByText("Новые лиды · 10")).toBeInTheDocument();

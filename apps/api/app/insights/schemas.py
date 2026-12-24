@@ -143,6 +143,8 @@ class DigestItemOut(BaseModel):
     client: str | None  # None in digests written before the label existed
     text: str
     leads: list[DigestLead]
+    last_comment_at: datetime | None = None  # newest comment behind the line
+    is_new: bool = False  # that comment came after the previous digest
 
 
 class DigestSectionOut(BaseModel):

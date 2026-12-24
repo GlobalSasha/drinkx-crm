@@ -295,6 +295,10 @@ export interface DigestItem {
   client: string | null; // null in digests written before the label existed
   text: string;
   leads: { id: string; company_name: string }[];
+  /** Дата последнего комментария, по которому написана строка. */
+  last_comment_at?: string | null;
+  /** Комментарий появился после предыдущей сводки. */
+  is_new?: boolean;
 }
 
 export type BudgetTierKey = "contract" | "close" | "thinking";

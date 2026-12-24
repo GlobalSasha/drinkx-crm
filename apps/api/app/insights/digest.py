@@ -20,6 +20,7 @@ from app.insights.services import _COMMENT_TEXT, _COMMENT_WHERE, scrub
 DIGEST_DAYS = 5
 MAX_PERIOD_DAYS = 31  # the worker echoes the period it was given; anything wider is a bug
 DIGEST_STALE_HOURS = 36  # the worker runs nightly; more than a day and a half means it broke
+PREVIOUS_GAP_HOURS = 12  # a manual rerun the same night is not «the previous digest»
 MAX_LINE = 400
 MAX_CLIENT = 80
 
@@ -123,6 +124,20 @@ async def company_digest(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
     if latest is not None:
         rows = await _period_comments(db, workspace_id, latest.period_from, latest.period_to)
         rows = [r for r in rows if r.body.strip()]
+        last_comment: dict[uuid.UUID, datetime] = {}
+        for r in rows:
+            last_comment[r.lead_id] = max(r.created_at, last_comment.get(r.lead_id, r.created_at))
+        # «Новое» = the lead got a comment the previous digest could not know about.
+        previous_to = (await db.execute(
+            select(CommentDigest.period_to)
+            .where(
+                CommentDigest.workspace_id == workspace_id,
+                CommentDigest.period_to
+                <= latest.period_to - timedelta(hours=PREVIOUS_GAP_HOURS),
+            )
+            .order_by(CommentDigest.period_to.desc())
+            .limit(1)
+        )).scalar_one_or_none()
         ids = {uuid.UUID(i) for s in latest.sections for it in s["items"] for i in it["lead_ids"]}
         names = {}
         if ids:
@@ -137,8 +152,15 @@ async def company_digest(db: AsyncSession, *, workspace_id: uuid.UUID) -> dict:
                 leads = [{"id": uuid.UUID(i), "company_name": names[uuid.UUID(i)]}
                          for i in it["lead_ids"] if uuid.UUID(i) in names]
                 if leads:  # a line about a lead deleted since is dropped
-                    items.append({"client": it.get("client") or None, "text": it["text"],
-                                  "leads": leads})
+                    dates = [last_comment[ld["id"]] for ld in leads if ld["id"] in last_comment]
+                    last = max(dates, default=None)
+                    items.append({
+                        "client": it.get("client") or None, "text": it["text"], "leads": leads,
+                        "last_comment_at": last,
+                        "is_new": bool(last and previous_to and last >= previous_to),
+                    })
+            # Freshest first; a line whose comments were deleted since goes last.
+            items.sort(key=lambda i: i["last_comment_at"] or latest.period_from, reverse=True)
             if items and s["key"] in SECTIONS:
                 sections.append({"key": s["key"], "title": SECTIONS[s["key"]], "items": items})
         digest = {
