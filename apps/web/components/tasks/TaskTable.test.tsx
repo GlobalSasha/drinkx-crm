@@ -70,4 +70,10 @@ describe("TaskTable", () => {
     expect(onComplete).toHaveBeenCalledWith(row);
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("просрочка названа один раз, столбца «Тип» нет", () => {
+    render(<TaskTable rows={[{ ...rowWithLead(), due: "2020-01-01T10:00:00Z" }]} onComplete={noop} />);
+    expect(screen.getAllByText(/просрочено/)).toHaveLength(1);
+    expect(screen.queryByRole("columnheader", { name: "Тип" })).not.toBeInTheDocument();
+  });
 });
