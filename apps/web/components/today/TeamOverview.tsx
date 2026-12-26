@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, ArrowDown, ArrowUp } from "lucide-react";
 
 import { pageContainerVariants } from "@/components/ui/PageContainer";
@@ -264,16 +265,20 @@ function AlertsStrip({ alerts }: { alerts?: ManagerAlert[] }) {
   return (
     <div className="flex flex-wrap gap-2 mb-5">
       {alerts.map((a, i) => (
-        <span
+        // Ведёт к менеджеру, а не в воронку: она считает «застрявших» по сроку
+        // этапа, и число там не сошлось бы с этим.
+        <Link
           key={`${a.type}-${a.user_id}-${i}`}
-          className="inline-flex items-center gap-2 rounded-full bg-brand-soft border border-brand-accent/15 px-4 py-2 type-label text-brand-accent-text"
+          href={`/team/${a.user_id}` as `/team/${string}`}
+          className={`inline-flex items-center gap-2 coarse:min-h-11 rounded-full bg-brand-soft border border-brand-accent/15 px-4 py-2 type-label text-brand-accent-text hover:border-brand-accent/40 transition-colors ${C.focusRing}`}
         >
           <span
             className={`size-1.5 rounded-full shrink-0 ${a.type === "silent" ? "bg-warning" : "bg-rose"}`}
             aria-hidden
           />
           {alertText(a)}
-        </span>
+          <ChevronRight size={14} className="shrink-0" aria-hidden />
+        </Link>
       ))}
     </div>
   );
@@ -421,6 +426,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 ];
 
 function ManagerTable({ managers }: { managers: ManagerRow[] }) {
+  const router = useRouter();
   const [sortKey, setSortKey] = useState<SortKey>("active_minutes");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
 
@@ -469,12 +475,21 @@ function ManagerTable({ managers }: { managers: ManagerRow[] }) {
                   </button>
                 </th>
               ))}
+              <td className="w-9" />
             </tr>
           </thead>
           <tbody>
             {sorted.map((m) => {
               return (
-                <tr key={m.user_id} className="border-b border-brand-bg last:border-0 hover:bg-brand-bg/60">
+                <tr
+                  key={m.user_id}
+                  // Для клавиатуры и новой вкладки остаётся ссылка на имени;
+                  // по ней переход делает она сама.
+                  onClick={(e) => {
+                    if (!(e.target as HTMLElement).closest("a")) router.push(`/team/${m.user_id}`);
+                  }}
+                  className="border-b border-brand-bg last:border-0 cursor-pointer hover:bg-brand-bg/60"
+                >
                   <td className="px-5 py-4">
                     <Link
                       href={`/team/${m.user_id}` as `/team/${string}`}
@@ -505,6 +520,9 @@ function ManagerTable({ managers }: { managers: ManagerRow[] }) {
                     className={`px-4 py-4 text-right type-body tabular-nums whitespace-nowrap ${lastActiveTone(m.last_active_at)}`}
                   >
                     {lastActiveText(m.last_active_at)}
+                  </td>
+                  <td className="pr-4">
+                    <ChevronRight size={16} className="text-brand-muted" aria-hidden />
                   </td>
                 </tr>
               );
