@@ -34,6 +34,7 @@ import type { User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { pageContainerVariants } from "@/components/ui/PageContainer";
 import { FilterChip } from "@/components/ui/FilterChip";
+import { LoadError } from "@/components/ui/LoadError";
 import { C } from "@/lib/design-system";
 import { useAllLeads } from "@/lib/hooks/use-leads";
 import { usePipelines } from "@/lib/hooks/use-pipelines";
@@ -212,7 +213,7 @@ function RottingCounter() {
   const me = useMe();
   const count = myRotting(data?.items, me.data?.id).length;
   const note = isError
-    ? "—"
+    ? "не загрузилось"
     : count === 0
       ? "движение в норме"
       : "без движения 7+ дн";
@@ -232,7 +233,7 @@ function PipelineCounter() {
   const leads = data?.items ?? [];
   const count = leads.filter((l) => l.assignment_status === "assigned").length;
   const note = isError
-    ? "—"
+    ? "не загрузилось"
     : count === 0
       ? "пока ничего"
       : `${pluralRu(count, ["активный лид", "активных лида", "активных лидов"])}`;
@@ -252,7 +253,7 @@ function PipelineCounter() {
 type PeriodFilter = "all" | "today" | "overdue";
 
 function TaskListWidget() {
-  const { items, counts, hasMore, isLoading, isError } = useMyTasks();
+  const { items, counts, hasMore, isLoading, isLoadingError, refetch } = useMyTasks();
   const completeTask = useCompleteMyTask();
 
   const allRows: TaskRow[] = useMemo(() => items.map(myTaskToRow), [items]);
@@ -345,10 +346,10 @@ function TaskListWidget() {
             <Skeleton className="h-9" />
           </div>
         )}
-        {!isLoading && isError && (
-          <p className={`type-caption ${C.color.mutedLight}`}>—</p>
+        {isLoadingError && (
+          <LoadError text="Не удалось загрузить задачи." onRetry={refetch} />
         )}
-        {!isLoading && !isError && (
+        {!isLoading && !isLoadingError && (
           <TaskTable
             rows={rows}
             onComplete={handleComplete}
@@ -363,7 +364,7 @@ function TaskListWidget() {
         {/* Виджет держит одну страницу. Когда задач больше, честно об этом
             говорим и уводим на полный список, а не молча показываем часть
             как всё. */}
-        {!isLoading && !isError && hasMore && (
+        {!isLoading && !isLoadingError && hasMore && (
           <p className={`mt-2 type-caption ${C.color.mutedLight}`}>
             Показаны первые {allRows.length} из {totalCount} —{" "}
             <Link href="/tasks" className="text-brand-accent-text hover:underline">
@@ -383,12 +384,17 @@ function TaskListWidget() {
 // ─── Funnel widget ─────────────────────────────────────────
 
 function FunnelWidget() {
-  const { data: pipelines, isLoading: pipelinesLoading, isError: pipelinesError } =
-    usePipelines();
-  const { data: leadsData, isLoading: leadsLoading, isError: leadsError } =
-    useAllLeads(TODAY_LEADS_FILTER);
-  const isLoading = pipelinesLoading || leadsLoading;
-  const isError = pipelinesError || leadsError;
+  const pipelinesQuery = usePipelines();
+  const leadsQuery = useAllLeads(TODAY_LEADS_FILTER);
+  const pipelines = pipelinesQuery.data;
+  const leadsData = leadsQuery.data;
+  const isLoadingError = pipelinesQuery.isLoadingError || leadsQuery.isLoadingError;
+  const isLoading = !isLoadingError && (pipelinesQuery.isLoading || leadsQuery.isLoading);
+
+  function retry() {
+    if (pipelinesQuery.isLoadingError) void pipelinesQuery.refetch();
+    if (leadsQuery.isLoadingError) void leadsQuery.refetch();
+  }
 
   const stages = useMemo(() => {
     const firstPipeline = pipelines?.[0];
@@ -420,8 +426,6 @@ function FunnelWidget() {
     }));
   }, [pipelines, leadsData]);
 
-  const visibleStages = stages.slice(0, 6);
-
   return (
     <div className="bg-white border border-brand-border rounded-card p-5 h-full flex flex-col">
       <WidgetHeader
@@ -438,15 +442,15 @@ function FunnelWidget() {
             <Skeleton className="h-5" />
           </>
         )}
-        {!isLoading && isError && (
-          <p className={`type-caption ${C.color.mutedLight}`}>—</p>
+        {isLoadingError && (
+          <LoadError text="Не удалось загрузить воронку." onRetry={retry} />
         )}
-        {!isLoading && !isError && visibleStages.length === 0 && (
+        {!isLoading && !isLoadingError && stages.length === 0 && (
           <p className={`type-caption ${C.color.mutedLight}`}>
             Воронка ещё не настроена
           </p>
         )}
-        {!isLoading && !isError && visibleStages.map((s, index) => (
+        {!isLoading && !isLoadingError && stages.map((s, index) => (
           <Link
             key={s.id}
             href={`/pipeline?stage=${s.id}&pipeline=${pipelines?.[0]?.id}`}
@@ -486,14 +490,13 @@ function FunnelWidget() {
 // ─── Notifications widget (full-width strip) ───────────────
 
 function NotifWidget() {
-  const { data, isLoading, isError } = useNotificationsList({ unread: false });
+  const { data, isLoading, isLoadingError, refetch } = useNotificationsList({ unread: false });
   const markRead = useMarkRead();
   const items = useMemo(() => (data?.items ?? []).slice(0, 4), [data]);
   return (
     <div className="bg-white border border-brand-border rounded-card p-5 h-full flex flex-col">
       <WidgetHeader
         title="Уведомления"
-        subtitle="Что произошло сегодня"
         icon={<Bell size={16} className="text-brand-muted" />}
       />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-6">
@@ -505,15 +508,17 @@ function NotifWidget() {
             <Skeleton className="h-12" />
           </>
         )}
-        {!isLoading && isError && (
-          <p className={`type-caption ${C.color.mutedLight} col-span-full`}>—</p>
+        {isLoadingError && (
+          <div className="col-span-full">
+            <LoadError text="Не удалось загрузить уведомления." onRetry={refetch} />
+          </div>
         )}
-        {!isLoading && !isError && items.length === 0 && (
+        {!isLoading && !isLoadingError && items.length === 0 && (
           <p className={`type-caption ${C.color.mutedLight} col-span-full`}>
             Уведомлений пока нет
           </p>
         )}
-        {!isLoading && !isError && items.map((n) => {
+        {!isLoading && !isLoadingError && items.map((n) => {
           const isUnread = n.read_at == null;
           const dotColor = isUnread ? "bg-brand-accent" : "bg-brand-muted";
           const path = notificationPath(n);

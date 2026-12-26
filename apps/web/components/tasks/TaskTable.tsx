@@ -5,22 +5,12 @@ import { Check, ArrowUpRight, ListChecks } from "lucide-react";
 import { C } from "@/lib/design-system";
 import { type TaskRow, formatDueDateTime, isOverdue } from "@/lib/tasks";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/Empty";
-import { Badge } from "@/components/ui/Badge";
 
 interface Props {
   rows: TaskRow[];
   onComplete: (row: TaskRow) => void;
   isCompleting?: boolean;
   emptyText?: string;
-}
-
-// «Тип» column. Tasks are all manager-entered (no follow-up / no AI),
-// so the badge only distinguishes overdue vs a normal task.
-function TypeBadge({ row }: { row: TaskRow }) {
-  if (isOverdue(row)) {
-    return <Badge variant="rose">просрочено</Badge>;
-  }
-  return <Badge variant="success">задача</Badge>;
 }
 
 export function TaskTable({ rows, onComplete, isCompleting, emptyText }: Props) {
@@ -49,7 +39,6 @@ export function TaskTable({ rows, onComplete, isCompleting, emptyText }: Props) 
             <th className="px-2 py-2 type-table-header text-brand-muted">Задача</th>
             <th className="px-2 py-2 type-table-header text-brand-muted">Клиент</th>
             <th className="px-2 py-2 type-table-header text-brand-muted">Срок</th>
-            <th className="px-2 py-2 type-table-header text-brand-muted">Тип</th>
             <th className="w-9 px-1 py-2" />
           </tr>
         </thead>
@@ -132,11 +121,6 @@ export function TaskTable({ rows, onComplete, isCompleting, emptyText }: Props) 
                     {formatDueDateTime(row.due)}
                     {overdue && " · просрочено"}
                   </span>
-                </td>
-
-                {/* Тип */}
-                <td className="px-2 py-2.5 align-top">
-                  <TypeBadge row={row} />
                 </td>
 
                 {/* Action */}
